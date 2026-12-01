@@ -38,6 +38,7 @@ Plan Atlas collects the plans Claude Code produces, organizes them by project an
 - **Central plan store.** Plans from every project live in one place, grouped by project. Plans already in `~/.claude/plans` are imported automatically, and plans stored anywhere else can be imported from a file or folder. Source files are never modified.
 - **Plans as documents.** A consistent structure (Overview, Requirements & Scope, Technical Analysis, Task Breakdown, Risks & Rollback) with a section outline that follows your reading position.
 - **Task tracking.** Each task carries a status, a complexity score from 1 to 5 and a recommended model and effort level. Update tasks from a board by drag and drop.
+- **Flow view.** Each plan has a Flow tab showing which tasks depend on each other, which can run in parallel and the critical path.
 - **Live activity.** See which task Claude is working on and what each subagent is doing, nested under the relevant plan. Raw tool calls are available on demand.
 - **Knowledge map.** Topics come from a shared, editable taxonomy. A graph shows how plans relate through dependencies and shared topics.
 - **Search.** Full-text search across plans, tasks and topics, insensitive to diacritics.

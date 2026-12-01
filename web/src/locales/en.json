@@ -107,6 +107,7 @@
   "drawer.topicPlans": "{n} plans have this topic:",
   "plan.tabDocs": "Document",
   "plan.tabTasks": "Tasks",
+  "plan.tabFlow": "Flow",
   "plan.onThisPage": "On this page",
   "plan.tasksDone": "{done}/{total} tasks done",
   "plan.tasks": "Tasks",
@@ -265,5 +266,12 @@
   "doc.copyLink": "Copy a link to this section",
   "doc.linkCopied": "Link copied",
   "doc.linkCopyFailed": "Could not copy the link",
-  "doc.backToTop": "Back to top"
+  "doc.backToTop": "Back to top",
+  "flow.lead": "Tasks left to right in the order they can be done. Tasks in the same column can run in parallel; click a task for details.",
+  "flow.wave": "Wave {n}",
+  "flow.independent": "Independent",
+  "flow.legendParallel": "Same column = can run in parallel",
+  "flow.legendCritical": "Bold line = longest chain (critical path)",
+  "flow.warnCycle": "{task} and {dep} depend on each other in a loop",
+  "flow.warnUnknown": "{task} depends on {dep}, which is not in this plan"
 }

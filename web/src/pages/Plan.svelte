@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import BoardColumns from '../components/BoardColumns.svelte';
   import DocView from '../components/DocView.svelte';
+  import FlowView from '../components/FlowView.svelte';
   import Icon from '../components/Icon.svelte';
   import Toc from '../components/Toc.svelte';
   import TocMenu from '../components/TocMenu.svelte';
@@ -70,6 +71,9 @@
   const done = $derived(plan ? plan.tasks.filter((x) => x.status === 'done').length : 0);
   const total = $derived(plan?.tasks.length ?? 0);
   const active = $derived($activity.some((a) => a.plan_id === id && a.agents.length > 0));
+  const running = $derived(
+    new Set($activity.filter((a) => a.plan_id === id && a.agents.length > 0).map((a) => a.task_id)),
+  );
   const status = $derived(
     plan ? planStatus(done, total, active || plan.tasks.some((x) => x.status !== 'todo')) : null,
   );
@@ -334,6 +338,9 @@
       <a class:on={tab === 'tasks'} href="#/plan/{encodeURIComponent(plan.id)}/tasks">
         ✅ {$t('plan.tabTasks')} ({total})
       </a>
+      <a class:on={tab === 'flow'} href="#/plan/{encodeURIComponent(plan.id)}/flow">
+        🔀 {$t('plan.tabFlow')}
+      </a>
     </nav>
 
     {#if tab === 'tasks'}
@@ -341,6 +348,13 @@
         <p class="lead tasks-lead">{$t('plan.lead')}</p>
         {#if moveError}<div class="empty err">{moveError}</div>{/if}
         <BoardColumns {items} onMove={move} />
+      {:else}
+        <div class="empty tasks-lead">{$t('plan.noTasks')}</div>
+      {/if}
+    {:else if tab === 'flow'}
+      {#if total}
+        <p class="lead tasks-lead">{$t('flow.lead')}</p>
+        <FlowView planId={plan.id} tasks={plan.tasks} {running} />
       {:else}
         <div class="empty tasks-lead">{$t('plan.noTasks')}</div>
       {/if}

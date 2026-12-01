@@ -107,6 +107,7 @@
   "drawer.topicPlans": "Có {n} plan thuộc chủ đề này:",
   "plan.tabDocs": "Tài liệu",
   "plan.tabTasks": "Các việc",
+  "plan.tabFlow": "Luồng",
   "plan.onThisPage": "Trên trang này",
   "plan.tasksDone": "{done}/{total} việc xong",
   "plan.tasks": "Các việc",
@@ -265,5 +266,12 @@
   "doc.copyLink": "Sao chép liên kết tới mục này",
   "doc.linkCopied": "Đã sao chép liên kết",
   "doc.linkCopyFailed": "Không sao chép được liên kết",
-  "doc.backToTop": "Lên đầu trang"
+  "doc.backToTop": "Lên đầu trang",
+  "flow.lead": "Các việc xếp từ trái sang phải theo thứ tự có thể làm. Việc cùng cột có thể chạy song song; bấm vào việc để xem chi tiết.",
+  "flow.wave": "Đợt {n}",
+  "flow.independent": "Độc lập",
+  "flow.legendParallel": "Cùng cột = chạy song song được",
+  "flow.legendCritical": "Đường đậm = chuỗi dài nhất (critical path)",
+  "flow.warnCycle": "{task} và {dep} phụ thuộc vòng tròn vào nhau",
+  "flow.warnUnknown": "{task} phụ thuộc {dep}, nhưng việc này không có trong plan"
 }
