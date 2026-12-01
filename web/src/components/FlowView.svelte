@@ -1,6 +1,6 @@
 <script lang="ts">
   import { drawer } from '../lib/drawer';
-  import { layoutFlow, lineage, type FlowWarning } from '../lib/flow';
+  import { layoutFlow, lineage, type FlowEdge, type FlowWarning } from '../lib/flow';
   import type { Task } from '../lib/generated/Task';
   import type { TaskStatus } from '../lib/generated/TaskStatus';
   import { t } from '../lib/i18n';
@@ -27,16 +27,19 @@
 
   const layout = $derived(layoutFlow(tasks));
   const byId = $derived(new Map(tasks.map((x) => [x.id, x])));
-  const rows = $derived(Math.max(0, ...layout.nodes.map((n) => n.row + 1)));
+  const rows = $derived(
+    Math.max(
+      0,
+      ...layout.nodes.map((n) => n.row + 1),
+      ...layout.edges.flatMap((e) => e.via.map((v) => v.row + 1)),
+    ),
+  );
+  const slotX = (wave: number) => PAD + (wave - 1) * (W + GX);
+  const slotY = (row: number) => PAD + HEAD + row * (H + GY);
   const width = $derived(PAD * 2 + layout.waves * W + Math.max(0, layout.waves - 1) * GX);
   const height = $derived(PAD * 2 + HEAD + rows * H + Math.max(0, rows - 1) * GY);
   const pos = $derived(
-    new Map(
-      layout.nodes.map((n) => [
-        n.id,
-        { x: PAD + (n.wave - 1) * (W + GX), y: PAD + HEAD + n.row * (H + GY) },
-      ]),
-    ),
+    new Map(layout.nodes.map((n) => [n.id, { x: slotX(n.wave), y: slotY(n.row) }])),
   );
 
   let hovered = $state<string | null>(null);
@@ -54,17 +57,30 @@
     const task = byId.get(id);
     return task ? `${id} · ${task.name} · ${$t(`status.${task.status}`)}` : id;
   };
-  const edgePath = (from: string, to: string) => {
-    const a = pos.get(from)!;
-    const b = pos.get(to)!;
+  const curve = (x1: number, y1: number, x2: number, y2: number) => {
+    const mx = (x1 + x2) / 2;
+    return ` C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+  };
+  const edgePath = (e: FlowEdge) => {
+    const a = pos.get(e.from)!;
+    const b = pos.get(e.to)!;
     const x1 = a.x + W;
     const y1 = a.y + H / 2;
     const x2 = b.x;
     const y2 = b.y + H / 2;
-    // A broken (cycle) edge may point backwards; bow it out so it stays visible.
-    const mx = x2 > x1 ? (x1 + x2) / 2 : x1 + GX / 2;
-    const mx2 = x2 > x1 ? mx : x2 - GX / 2;
-    return `M${x1},${y1} C${mx},${y1} ${mx2},${y2} ${x2},${y2}`;
+    if (x2 <= x1) {
+      // A broken (cycle) edge may point backwards; bow it out so it stays visible.
+      return `M${x1},${y1} C${x1 + GX / 2},${y1} ${x2 - GX / 2},${y2} ${x2},${y2}`;
+    }
+    // Through each reserved slot as a straight line, curving between columns.
+    let d = `M${x1},${y1}`;
+    let [x, y] = [x1, y1];
+    for (const v of e.via) {
+      const vy = slotY(v.row) + H / 2;
+      d += curve(x, y, slotX(v.wave), vy) + ` L${slotX(v.wave) + W},${vy}`;
+      [x, y] = [slotX(v.wave) + W, vy];
+    }
+    return d + curve(x, y, x2, y2);
   };
   const warnText = (w: FlowWarning) =>
     $t(w.code === 'cycle' ? 'flow.warnCycle' : 'flow.warnUnknown', { task: w.task, dep: w.dep });
@@ -92,8 +108,9 @@
           viewBox="0 0 10 10"
           refX="9"
           refY="5"
-          markerWidth="7"
-          markerHeight="7"
+          markerUnits="userSpaceOnUse"
+          markerWidth="9"
+          markerHeight="9"
           orient="auto-start-reverse"
         >
           <path d="M0,0 L10,5 L0,10 z" class="arrow" />
@@ -110,7 +127,7 @@
           class:critical={e.critical}
           class:broken={e.broken}
           class:dim={lit && !(lit.has(e.from) && lit.has(e.to))}
-          d={edgePath(e.from, e.to)}
+          d={edgePath(e)}
           marker-end="url(#flow-arrow)"
         />
       {/each}

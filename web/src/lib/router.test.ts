@@ -36,6 +36,9 @@ describe('router', () => {
     expect(formatRoute({ page: 'plan', plan: 'P', tab: 'tasks', anchor: 'x' })).toBe(
       '#/plan/P/tasks',
     );
+    expect(parseRoute('#/plan/P/flow')).toEqual({ page: 'plan', plan: 'P', tab: 'flow' });
+    expect(parseRoute('#/plan/P/flow/x')).toEqual({ page: 'plan', plan: 'P', tab: 'flow' });
+    expect(formatRoute({ page: 'plan', plan: 'P', tab: 'flow' })).toBe('#/plan/P/flow');
     expect(parseRoute('#/board')).toEqual({ page: 'board' });
     expect(parseRoute('#/map')).toEqual({ page: 'map' });
   });

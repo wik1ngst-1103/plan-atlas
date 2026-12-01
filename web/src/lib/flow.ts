@@ -12,8 +12,18 @@ import type { Task } from './generated/Task';
 export type FlowWarning = { code: 'cycle' | 'unknown_dep'; task: string; dep: string };
 /** `wave` is 1-based, `row` is 0-based within its wave. */
 export type FlowNode = { id: string; wave: number; row: number; critical: boolean };
-/** `from` is the dependency, `to` the task that depends on it. */
-export type FlowEdge = { from: string; to: string; critical: boolean; broken: boolean };
+/**
+ * `from` is the dependency, `to` the task that depends on it. An edge that skips
+ * waves passes through one reserved slot per skipped wave (`via`, in wave order),
+ * so it never runs through another task's box.
+ */
+export type FlowEdge = {
+  from: string;
+  to: string;
+  critical: boolean;
+  broken: boolean;
+  via: { wave: number; row: number }[];
+};
 export type FlowLayout = {
   /** Number of wave columns (0 when every task is independent). */
   waves: number;
@@ -71,7 +81,13 @@ export function layoutFlow(tasks: Pick<Task, 'id' | 'depends_on'>[]): FlowLayout
   const edges: FlowEdge[] = [];
   for (const id of order)
     for (const dep of deps.get(id)!)
-      edges.push({ from: dep, to: id, critical: false, broken: broken.has(key(dep, id)) });
+      edges.push({
+        from: dep,
+        to: id,
+        critical: false,
+        broken: broken.has(key(dep, id)),
+        via: [],
+      });
   const live = edges.filter((e) => !e.broken);
   const preds = new Map<string, string[]>(order.map((id) => [id, []]));
   const succs = new Map<string, string[]>(order.map((id) => [id, []]));
@@ -95,20 +111,51 @@ export function layoutFlow(tasks: Pick<Task, 'id' | 'depends_on'>[]): FlowLayout
   const independent = order.filter((id) => !touched.has(id));
   const waves = Math.max(0, ...connected.map(waveOf));
 
-  // 5. Rows: plan order, then barycenter sweeps to reduce crossings.
+  // 5. Rows: plan order, then barycenter sweeps to reduce crossings. Edges that
+  // skip waves get one placeholder per skipped wave, ordered like a task.
   const columns: string[][] = Array.from({ length: waves }, () => []);
   for (const id of connected) columns[waveOf(id) - 1].push(id);
+  const up = new Map<string, string[]>(connected.map((id) => [id, [...preds.get(id)!]]));
+  const down = new Map<string, string[]>(connected.map((id) => [id, [...succs.get(id)!]]));
+  const slots = new Map<FlowEdge, string[]>();
+  live.forEach((e, n) => {
+    const [a, b] = [waveOf(e.from), waveOf(e.to)];
+    if (b - a < 2) return;
+    const chain = [e.from];
+    for (let w = a + 1; w < b; w++) {
+      const slot = `\u0000${n}:${w}`;
+      columns[w - 1].push(slot);
+      up.set(slot, []);
+      down.set(slot, []);
+      chain.push(slot);
+    }
+    chain.push(e.to);
+    for (let i = 1; i < chain.length; i++) {
+      down.get(chain[i - 1])!.push(chain[i]);
+      up.get(chain[i])!.push(chain[i - 1]);
+    }
+    // The direct link is replaced by the chain for ordering purposes.
+    down.set(
+      e.from,
+      down.get(e.from)!.filter((x) => x !== e.to),
+    );
+    up.set(
+      e.to,
+      up.get(e.to)!.filter((x) => x !== e.from),
+    );
+    slots.set(e, chain.slice(1, -1));
+  });
   const row = new Map<string, number>();
   const setRows = (col: string[]) => col.forEach((id, i) => row.set(id, i));
   columns.forEach(setRows);
   for (let s = 0; s < SWEEPS; s++) {
-    const down = s % 2 === 0;
-    const range = down ? columns.keys() : [...columns.keys()].reverse();
+    const downward = s % 2 === 0;
+    const range = downward ? columns.keys() : [...columns.keys()].reverse();
     for (const k of range) {
       const col = columns[k];
       const weight = new Map(
         col.map((id, i) => {
-          const near = (down ? preds : succs).get(id)!;
+          const near = (downward ? up : down).get(id)!;
           const w = near.length ? near.reduce((a, n) => a + row.get(n)!, 0) / near.length : i;
           return [id, w] as const;
         }),
@@ -117,6 +164,8 @@ export function layoutFlow(tasks: Pick<Task, 'id' | 'depends_on'>[]): FlowLayout
       setRows(col);
     }
   }
+  for (const [e, chain] of slots)
+    e.via = chain.map((slot, i) => ({ wave: waveOf(e.from) + 1 + i, row: row.get(slot)! }));
 
   // 6. Critical path: the longest chain, ties broken by plan order.
   const onPath = new Set<string>();

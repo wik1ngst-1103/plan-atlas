@@ -1,6 +1,6 @@
 import { readable } from 'svelte/store';
 
-export type PlanTab = 'docs' | 'tasks';
+export type PlanTab = 'docs' | 'tasks' | 'flow';
 export type Route =
   | { page: 'home' }
   | { page: 'project'; project: string }
@@ -24,9 +24,10 @@ export function parseRoute(hash: string): Route {
     case 'plan':
       if (!a) return { page: 'home' };
       // "#/plan/<id>/docs/<heading>": a link to one section of the document.
-      return b !== 'tasks' && c
+      if (b === 'tasks' || b === 'flow') return { page: 'plan', plan: a, tab: b };
+      return c
         ? { page: 'plan', plan: a, tab: 'docs', anchor: c }
-        : { page: 'plan', plan: a, tab: b === 'tasks' ? 'tasks' : 'docs' };
+        : { page: 'plan', plan: a, tab: 'docs' };
     case 'board':
       return { page: 'board' };
     case 'map':

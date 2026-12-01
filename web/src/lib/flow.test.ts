@@ -95,6 +95,15 @@ describe('layoutFlow', () => {
     expect(node(l, 'C').row).toBe(1);
   });
 
+  it('long_edge_routes_around_boxes', () => {
+    const l = layoutFlow([t('A'), t('B', 'A'), t('C', 'A'), t('D', 'C'), t('E', 'B', 'D')]);
+    expect(node(l, 'E').wave).toBe(4);
+    const be = l.edges.find((e) => e.from === 'B' && e.to === 'E')!;
+    expect(be.via.map((v) => v.wave)).toEqual([3]);
+    expect(be.via[0].row).not.toBe(node(l, 'D').row);
+    expect(l.edges.find((e) => e.from === 'A' && e.to === 'B')!.via).toEqual([]);
+  });
+
   it('lineage', () => {
     const l = layoutFlow([t('T1'), t('T2', 'T1'), t('T3', 'T1'), t('T4', 'T2', 'T3')]);
     expect(lineage(l, 'T2')).toEqual(new Set(['T1', 'T2', 'T4']));
