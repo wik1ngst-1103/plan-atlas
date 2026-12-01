@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- **Flow** tab on the plan page (next to Document and Tasks): a left-to-right diagram of the plan's tasks built from `depends_on`. Tasks in the same column (wave) can run in parallel, unconnected tasks are listed as independent, and the longest chain (critical path) is drawn in bold. Boxes are colored by status, pulse while an agent works on them, and open the task panel on click. Dependency loops and dependencies on unknown tasks are reported without hiding the rest of the diagram.
+
 ## [0.1.1] - 2026-11-27
 
 ### Changed
