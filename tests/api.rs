@@ -636,3 +636,188 @@ fn activity_changed_event_serializes_with_type_tag() {
     let v = serde_json::to_value(LiveEvent::ActivityChanged).unwrap();
     assert_eq!(v, serde_json::json!({ "type": "activity_changed" }));
 }
+
+const FEAT_SPEC: &str = "# Feature Specification: Reviews\n\n## User Scenarios\n\nText.\n";
+
+fn make_feature(e: &Env) -> (String, std::path::PathBuf) {
+    let f = plan_atlas::feature::ops::create_feature_op(
+        &e.state.store,
+        &e.state.tax,
+        &e.paths,
+        "shop",
+        "Reviews",
+        None,
+        FEAT_SPEC,
+        Some("# Requirements\n- [ ] CHK001 No implementation details\n"),
+        "2026-12-02",
+    )
+    .unwrap();
+    (f.meta.id, f.dir)
+}
+
+fn patch_json(uri: &str, body: &str, header: bool) -> Request<Body> {
+    let mut b = req("PATCH", uri).header("content-type", "application/json");
+    if header {
+        b = b.header("x-plan-atlas", "1");
+    }
+    b.body(Body::from(body.to_string())).unwrap()
+}
+
+#[tokio::test]
+async fn feature_read_endpoints() {
+    let e = env();
+    let (id, _) = make_feature(&e);
+    let (st, v) = call(
+        &e.app,
+        req("GET", "/api/features").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v[0]["id"], id.as_str());
+    let (_, v) = call(
+        &e.app,
+        req("GET", "/api/features?project=other")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(v.as_array().unwrap().len(), 0);
+    let (st, v) = call(
+        &e.app,
+        req("GET", &format!("/api/features/{id}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v["feature"]["meta"]["id"], id.as_str());
+    assert!(v["plan"].is_null());
+    let (st, v) = call(
+        &e.app,
+        req("GET", "/api/projects/shop/constitution")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(v["markdown"].is_null());
+    let (st, _) = call(
+        &e.app,
+        req("GET", "/api/plans?standalone=1")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn patch_checklist_updates_file() {
+    let e = env();
+    let (id, dir) = make_feature(&e);
+    let (st, v) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/checklists/requirements/CHK001"),
+            r#"{"checked":true}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["meta"]["id"], id.as_str());
+    let text = std::fs::read_to_string(dir.join("checklists/requirements.md")).unwrap();
+    assert!(text.contains("- [x] CHK001"), "{text}");
+}
+
+#[tokio::test]
+async fn patch_track_confirms() {
+    let e = env();
+    let (id, _) = make_feature(&e);
+    let (st, v) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/track"),
+            r#"{"proposed":["clarify","checklist"],"confirmed":true}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["meta"]["track"]["confirmed"], true);
+    assert_eq!(
+        v["meta"]["track"]["proposed"],
+        serde_json::json!(["clarify", "checklist"])
+    );
+    assert!(v["meta"]["track"]["confirmed_at"].is_string());
+}
+
+#[tokio::test]
+async fn feature_patch_without_header_forbidden() {
+    let e = env();
+    let (id, _) = make_feature(&e);
+    let (st, _) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/checklists/requirements/CHK001"),
+            r#"{"checked":true}"#,
+            false,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/track"),
+            r#"{"proposed":[],"confirmed":true}"#,
+            false,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn unknown_feature_404() {
+    let e = env();
+    let (st, _) = call(
+        &e.app,
+        req("GET", "/api/features/FEAT-nope-001")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = call(
+        &e.app,
+        patch_json(
+            "/api/features/FEAT-nope-001/track",
+            r#"{"proposed":[],"confirmed":true}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn doc_path_outside_feature_404() {
+    let e = env();
+    let (id, _) = make_feature(&e);
+    for p in [
+        "../../etc/passwd",
+        "spec.md",
+        "checklists/requirements.md",
+        "",
+    ] {
+        let (st, _) = call(
+            &e.app,
+            req("GET", &format!("/api/features/{id}/doc?path={p}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "{p}");
+    }
+}
