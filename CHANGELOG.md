@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The task board, plan pages and MCP task tools failed with `internal error: missing field 'covers'` for plans indexed by 0.2.0 or earlier. Plan data cached by older versions is read again, and the database (schema v4) re-indexes every plan file on the next launch.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added

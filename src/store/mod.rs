@@ -30,7 +30,11 @@ const MIGRATE_V2: &str = include_str!("schema_v2.sql");
 /// v2 → v3: feature folders. Idempotent like v2; the `plans.feature` column
 /// is added separately (see `add_feature_column`).
 const MIGRATE_V3: &str = include_str!("schema_v3.sql");
-const SCHEMA_VERSION: i64 = 3;
+/// v3 → v4: no table changes; clears every cached plan hash so the next
+/// scan re-parses the files with the current parser (cached JSON written by an
+/// older version lacks fields the parser now derives).
+const MIGRATE_V4: &str = "UPDATE plans SET hash = '';";
+const SCHEMA_VERSION: i64 = 4;
 
 /// `ALTER TABLE ... ADD COLUMN` fails if the column exists, so check first.
 fn add_feature_column(conn: &Connection) -> rusqlite::Result<()> {
@@ -229,6 +233,7 @@ impl Store {
                 tx.execute_batch(MIGRATE_V2)?;
                 add_feature_column(&tx)?;
                 tx.execute_batch(MIGRATE_V3)?;
+                tx.execute_batch(MIGRATE_V4)?;
                 tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             }
             tx.commit()?;

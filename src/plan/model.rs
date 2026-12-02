@@ -69,9 +69,14 @@ pub struct Task {
     pub depends_on: Vec<String>,
     pub status: TaskStatus,
     pub tags: Vec<String>,
+    // Added in 0.3.0: `default` keeps plan JSON cached by older versions readable.
+    #[serde(default)]
     pub story: Option<String>,
+    #[serde(default)]
     pub covers: Vec<String>,
+    #[serde(default)]
     pub converge: Option<u32>,
+    #[serde(default)]
     pub gap: Option<Gap>,
     pub body_md: String,
 }
@@ -126,6 +131,7 @@ pub struct Plan {
     pub tags: Vec<String>,
     pub related: Vec<Relation>,
     pub created: Option<String>,
+    #[serde(default)]
     pub feature: Option<String>,
     pub sections: Vec<Section>,
     pub tasks: Vec<Task>,

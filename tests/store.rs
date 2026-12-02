@@ -389,7 +389,7 @@ fn migrates_v1_database_to_v2() {
     let v: i64 = c
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 3);
+    assert_eq!(v, 4);
     let plans: i64 = c
         .query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0))
         .unwrap();
@@ -485,7 +485,7 @@ fn concurrent_first_open_creates_schema_once() {
         let v: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 3);
+        assert_eq!(v, 4);
     }
 }
 
@@ -564,7 +564,7 @@ fn feature_fts_rows(db: &Path) -> i64 {
 }
 
 #[test]
-fn migrates_v2_to_v3() {
+fn migrates_v2_to_current() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("i.db");
     let p = plan("a-001", "demo", &[], &[]);
@@ -588,14 +588,14 @@ fn migrates_v2_to_v3() {
         .unwrap()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 3);
+    assert_eq!(v, 4);
     assert_eq!(s.get_plan("a-001").unwrap().unwrap(), p);
     let plans = s.list_plans(&PlanFilter::default()).unwrap();
     assert_eq!(plans.len(), 1);
     assert_eq!(plans[0].feature, None);
     assert!(s.list_features(None).unwrap().is_empty());
     drop(s);
-    // reopening a v3 database is a no-op
+    // reopening an up-to-date database is a no-op
     let s = Store::open(&db, tax).unwrap();
     assert!(s.get_plan("a-001").unwrap().is_some());
 }
@@ -700,4 +700,69 @@ fn upsert_updates_feature_membership_with_same_hash() {
     s.upsert_plan(&p).unwrap();
     let listed = s.list_plans(&PlanFilter::default()).unwrap();
     assert_eq!(listed[0].feature, None);
+}
+
+/// Plan JSON as v0.2.0 cached it: no task `story`/`covers`/`converge`/`gap`,
+/// no plan `feature`.
+fn v0_2_plan_json(p: &Plan) -> String {
+    let mut v = serde_json::to_value(p).unwrap();
+    v.as_object_mut().unwrap().remove("feature");
+    for t in v["tasks"].as_array_mut().unwrap() {
+        let t = t.as_object_mut().unwrap();
+        for k in ["story", "covers", "converge", "gap"] {
+            t.remove(k);
+        }
+    }
+    v.to_string()
+}
+
+#[test]
+fn reads_plans_cached_by_older_versions() {
+    for from in [2, 3] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("i.db");
+        let p = plan("a-001", "demo", &[], &[]);
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(include_str!("../src/store/schema.sql"))
+                .unwrap();
+            conn.execute_batch(include_str!("../src/store/schema_v2.sql"))
+                .unwrap();
+            if from == 3 {
+                conn.execute_batch("ALTER TABLE plans ADD COLUMN feature TEXT")
+                    .unwrap();
+                conn.execute_batch(include_str!("../src/store/schema_v3.sql"))
+                    .unwrap();
+            }
+            let json = v0_2_plan_json(&p);
+            conn.execute(
+                "INSERT INTO plans (id, project, title, path, json, hash, created, structured, warnings_count)
+                 VALUES (?1, 'demo', ?2, '/plans/a-001.md', ?3, 'hash-a-001', NULL, 1, 0)",
+                rusqlite::params![p.id, p.title, json],
+            )
+            .unwrap();
+            for (pos, t) in p.tasks.iter().enumerate() {
+                let mut tj = serde_json::to_value(t).unwrap();
+                for k in ["story", "covers", "converge", "gap"] {
+                    tj.as_object_mut().unwrap().remove(k);
+                }
+                conn.execute(
+                    "INSERT INTO tasks (plan_id, id, pos, name, status, complexity, json)
+                     VALUES (?1, ?2, ?3, ?4, 'todo', 2, ?5)",
+                    rusqlite::params![p.id, t.id, pos as i64, t.name, tj.to_string()],
+                )
+                .unwrap();
+            }
+            conn.pragma_update(None, "user_version", from).unwrap();
+        }
+        let s = Store::open(&db, Arc::new(Taxonomy::embedded_default())).unwrap();
+        assert_eq!(s.get_plan("a-001").unwrap().unwrap(), p, "from v{from}");
+        assert_eq!(s.list_tasks(&TaskFilter::default()).unwrap().len(), 2);
+        // The cached hash is cleared so the next scan re-parses every file.
+        let hash: String = Connection::open(&db)
+            .unwrap()
+            .query_row("SELECT hash FROM plans", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hash, "", "from v{from}");
+    }
 }
