@@ -5,7 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use plan_atlas::setup::{
-    McpStatus, SKILL_TEMPLATE, install, is_ephemeral_exe, merge_hooks, render_skill, uninstall,
+    McpStatus, SKILL_TEMPLATE, STEP_SKILLS, install, is_ephemeral_exe, merge_hooks, render_skill,
+    uninstall,
 };
 use plan_atlas::taxonomy::Taxonomy;
 use serde_json::{Value, json};
@@ -121,8 +122,11 @@ fn install_writes_skill_settings_and_backup() {
         None,
     )
     .unwrap();
-    assert_eq!(r.skill_path, home.path().join("skills/plan-atlas/SKILL.md"));
-    assert!(r.skill_path.is_file());
+    assert_eq!(
+        r.skill_paths[0],
+        home.path().join("skills/plan-atlas/SKILL.md")
+    );
+    assert!(r.skill_paths.iter().all(|p| p.is_file()));
     assert!(r.settings_changed);
     let backup = r.backup.expect("backup made");
     assert!(
@@ -262,13 +266,143 @@ fn skill_covers_plan_mode_repo_plans_and_deferred_tools() {
     assert!(skill.contains("ToolSearch"));
     assert!(skill.contains("deferred is not unavailable"));
     assert!(skill.contains("ExitPlanMode"));
-    assert!(skill.contains("write it there too AND register it"));
+    assert!(skill.contains("Plan Atlas is the single store"));
     assert!(skill.contains("Mention the effort in the prompt"));
     assert!(
         !skill.contains("TASK-000"),
         "example must not depend on a missing task"
     );
     assert!(!skill.contains("not in the repo"));
+}
+
+const ALL_SKILLS: [&str; 10] = [
+    "plan-atlas",
+    "atlas-constitution",
+    "atlas-specify",
+    "atlas-clarify",
+    "atlas-plan",
+    "atlas-checklist",
+    "atlas-tasks",
+    "atlas-analyze",
+    "atlas-implement",
+    "atlas-converge",
+];
+
+#[test]
+fn install_writes_all_skills() {
+    let home = tempfile::tempdir().unwrap();
+    let r = install(
+        home.path(),
+        Path::new(BIN),
+        &Taxonomy::embedded_default(),
+        None,
+    )
+    .unwrap();
+    let expected: Vec<_> = ALL_SKILLS
+        .iter()
+        .map(|n| home.path().join("skills").join(n).join("SKILL.md"))
+        .collect();
+    assert_eq!(r.skill_paths, expected);
+    for name in ALL_SKILLS {
+        let path = home.path().join("skills").join(name).join("SKILL.md");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.starts_with(&format!("---\nname: {name}\n")),
+            "{name}: bad frontmatter"
+        );
+        assert!(text.contains("\ndescription: "), "{name}: no description");
+    }
+}
+
+#[test]
+fn uninstall_removes_all_skills() {
+    let home = tempfile::tempdir().unwrap();
+    install(
+        home.path(),
+        Path::new(BIN),
+        &Taxonomy::embedded_default(),
+        None,
+    )
+    .unwrap();
+    // A skill that is not ours survives.
+    let other = home.path().join("skills/other");
+    fs::create_dir_all(&other).unwrap();
+    let r = uninstall(home.path(), None).unwrap();
+    assert_eq!(r.skill_paths.len(), ALL_SKILLS.len());
+    for name in ALL_SKILLS {
+        assert!(!home.path().join("skills").join(name).exists(), "{name}");
+    }
+    assert!(other.is_dir());
+}
+
+#[test]
+fn orchestrator_has_credits_and_no_repo_copy_rule() {
+    let skill = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
+    assert!(skill.contains("github/spec-kit"));
+    assert!(skill.contains("obra/superpowers"));
+    assert!(skill.contains("## Credits"));
+    assert!(!skill.contains("write it there too"));
+    assert!(skill.contains("docs/superpowers/"));
+    for step in [
+        "atlas-specify",
+        "atlas-clarify",
+        "atlas-plan",
+        "atlas-checklist",
+        "atlas-tasks",
+        "atlas-analyze",
+        "atlas-implement",
+        "atlas-converge",
+        "atlas-constitution",
+    ] {
+        assert!(skill.contains(step), "orchestrator should name {step}");
+    }
+}
+
+/// Every `mcp__plan-atlas__<tool>` a skill mentions is a real tool.
+#[test]
+fn skills_name_only_real_tools() {
+    const TOOLS: [&str; 18] = [
+        "list_plans",
+        "search_plans",
+        "get_plan",
+        "get_taxonomy",
+        "create_plan",
+        "update_plan",
+        "start_task",
+        "complete_task",
+        "create_feature",
+        "update_spec",
+        "set_track",
+        "get_feature",
+        "list_features",
+        "write_doc",
+        "write_checklist",
+        "record_converge",
+        "get_constitution",
+        "update_constitution",
+    ];
+    let orchestrator = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
+    let mut texts = vec![("plan-atlas", orchestrator.as_str())];
+    texts.extend(STEP_SKILLS.iter().copied());
+    assert_eq!(STEP_SKILLS.len(), 9);
+    for (name, text) in texts {
+        for part in text.split("mcp__plan-atlas__").skip(1) {
+            let tool: String = part
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+                .collect();
+            assert!(
+                TOOLS.contains(&tool.as_str()),
+                "{name}: unknown tool {tool}"
+            );
+        }
+    }
+    for tool in TOOLS {
+        assert!(
+            orchestrator.contains(&format!("mcp__plan-atlas__{tool}")),
+            "orchestrator should list {tool}"
+        );
+    }
 }
 
 #[cfg(unix)]

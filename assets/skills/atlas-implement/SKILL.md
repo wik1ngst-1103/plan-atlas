@@ -1,0 +1,36 @@
+---
+name: atlas-implement
+description: Use when executing the tasks of a Plan Atlas feature plan — implementing, coding or building the planned tasks one by one, alone or with subagents (superpowers executing-plans / subagent-driven-development). Checks the checklist gate first, marks tasks with start_task / complete_task, and saves notes and reports produced during a task with write_doc under docs/ instead of the repository.
+---
+
+# atlas-implement — execute the tasks
+
+Spec-driven step (spec-kit `/implement`; superpowers executing-plans / subagent-driven-development). Keep those skills' discipline (TDD, verification, reviews); Plan Atlas only changes where things are tracked and stored.
+
+Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_plan,mcp__plan-atlas__start_task,mcp__plan-atlas__complete_task,mcp__plan-atlas__write_doc,mcp__plan-atlas__update_plan`).
+
+## Checklist gate
+
+1. Call `mcp__plan-atlas__get_feature` (`feature_id`).
+2. If `feature.derived.gate_open` is `false`, some checklist (including `requirements.md`) has unticked items. Show a table `Checklist | Total | Ticked | Open` from `feature.checklists`, then **stop and ask** whether to proceed anyway. Continue only on an explicit yes.
+3. If analyze is enabled and `analysis.md` is missing or flagged stale, or it has unresolved CRITICAL findings, say so and ask before continuing.
+
+## Executing tasks
+
+- Take tasks from `plan` / `mcp__plan-atlas__get_plan` in dependency order (`depends_on`), skipping tasks already `done`. Tasks without mutual dependencies may run in parallel.
+- Right before working on a task: `mcp__plan-atlas__start_task` (`plan_id`, `task_id`).
+- Implement it, following the task's description, `covers` (the FR/SC ids it must satisfy) and the design docs. Write the failing test first when the project uses TDD.
+- When it is finished **and verified** (tests pass): `mcp__plan-atlas__complete_task` (`plan_id`, `task_id`).
+- When dispatching a subagent, pass the task's model (explicit `model`/`effort`, otherwise the complexity default from the `plan-atlas` skill) and the effort in the prompt.
+- If the plan turns out wrong, revise it with `mcp__plan-atlas__update_plan` (full Markdown) and tell the user.
+
+## Documents produced during a task
+
+Notes, investigation results, reports, decision records, API notes, review summaries — anything worth keeping — go to Plan Atlas, not the repository:
+
+`mcp__plan-atlas__write_doc` (`feature_id`, `path: "docs/<name>.md"`, `markdown`, `task_id`, `step: "implement"`), `<name>` matching `[a-z0-9][a-z0-9-]*`. Never write such files into the repo (for example `docs/superpowers/`). Source code, tests and the project's own docs that the task is meant to change are of course edited in the repo as usual.
+
+## Exit and next
+
+- Done when every task in the plan is `done` (converge tasks included).
+- Next: `atlas-converge`.

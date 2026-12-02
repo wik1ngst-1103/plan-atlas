@@ -32,7 +32,7 @@ enum Command {
     Mcp,
     /// Handle a Claude Code hook event (called by Claude Code)
     Hook,
-    /// Install the Skill, hooks and MCP server into Claude Code
+    /// Install the Skills, hooks and MCP server into Claude Code
     Setup {
         /// Do not ask for confirmation
         #[arg(long, short)]

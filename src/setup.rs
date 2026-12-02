@@ -19,6 +19,47 @@ use crate::taxonomy::Taxonomy;
 
 pub const SKILL_TEMPLATE: &str = include_str!("../assets/skill/SKILL.md.tmpl");
 
+/// The workflow step skills installed next to the orchestrator skill:
+/// (directory name, `SKILL.md` content).
+pub const STEP_SKILLS: &[(&str, &str)] = &[
+    (
+        "atlas-constitution",
+        include_str!("../assets/skills/atlas-constitution/SKILL.md"),
+    ),
+    (
+        "atlas-specify",
+        include_str!("../assets/skills/atlas-specify/SKILL.md"),
+    ),
+    (
+        "atlas-clarify",
+        include_str!("../assets/skills/atlas-clarify/SKILL.md"),
+    ),
+    (
+        "atlas-plan",
+        include_str!("../assets/skills/atlas-plan/SKILL.md"),
+    ),
+    (
+        "atlas-checklist",
+        include_str!("../assets/skills/atlas-checklist/SKILL.md"),
+    ),
+    (
+        "atlas-tasks",
+        include_str!("../assets/skills/atlas-tasks/SKILL.md"),
+    ),
+    (
+        "atlas-analyze",
+        include_str!("../assets/skills/atlas-analyze/SKILL.md"),
+    ),
+    (
+        "atlas-implement",
+        include_str!("../assets/skills/atlas-implement/SKILL.md"),
+    ),
+    (
+        "atlas-converge",
+        include_str!("../assets/skills/atlas-converge/SKILL.md"),
+    ),
+];
+
 const SERVER_NAME: &str = "plan-atlas";
 const HOOK_TIMEOUT_SECS: u64 = 5;
 /// Events we listen to; `true` = the event takes a tool matcher.
@@ -50,8 +91,9 @@ pub enum McpStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupReport {
-    /// Skill file written (install) or skill directory removed (uninstall).
-    pub skill_path: PathBuf,
+    /// Skill files written (install) or skill directories removed
+    /// (uninstall); the orchestrator skill first, then the step skills.
+    pub skill_paths: Vec<PathBuf>,
     pub settings_changed: bool,
     pub backup: Option<PathBuf>,
     pub mcp: McpStatus,
@@ -96,6 +138,14 @@ pub fn settings_path(claude_home: &Path) -> PathBuf {
 
 pub fn skill_dir(claude_home: &Path) -> PathBuf {
     claude_home.join("skills").join(SERVER_NAME)
+}
+
+/// Every skill directory we own: the orchestrator, then the step skills.
+pub fn skill_dirs(claude_home: &Path) -> Vec<PathBuf> {
+    let skills = claude_home.join("skills");
+    std::iter::once(skill_dir(claude_home))
+        .chain(STEP_SKILLS.iter().map(|(name, _)| skills.join(name)))
+        .collect()
 }
 
 /// `"<bin>" hook`; the path is quoted so spaces survive the shell.
@@ -423,23 +473,28 @@ pub fn install(
     let old = read_settings(&settings_file)?;
     let new = merge_hooks(old.clone().unwrap_or_else(|| json!({})), bin);
 
-    let dir = skill_dir(claude_home);
-    fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
-    let skill_path = dir.join("SKILL.md");
-    write_atomic(&skill_path, render_skill(SKILL_TEMPLATE, tax).as_bytes())
-        .with_context(|| format!("cannot write {}", skill_path.display()))?;
+    let contents = std::iter::once(render_skill(SKILL_TEMPLATE, tax))
+        .chain(STEP_SKILLS.iter().map(|(_, text)| text.to_string()));
+    let mut skill_paths = Vec::new();
+    for (dir, text) in skill_dirs(claude_home).into_iter().zip(contents) {
+        fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+        let path = dir.join("SKILL.md");
+        write_atomic(&path, text.as_bytes())
+            .with_context(|| format!("cannot write {}", path.display()))?;
+        skill_paths.push(path);
+    }
 
     let (settings_changed, backup) = write_settings(&settings_file, old.as_ref(), &new)?;
     let mcp = register_mcp(claude_cli, bin);
     Ok(SetupReport {
-        skill_path,
+        skill_paths,
         settings_changed,
         backup,
         mcp,
     })
 }
 
-/// Remove our hook handlers, the skill directory and the MCP registration.
+/// Remove our hook handlers, the skill directories and the MCP registration.
 pub fn uninstall(claude_home: &Path, claude_cli: Option<&Path>) -> Result<SetupReport> {
     let settings_file = settings_path(claude_home);
     let old = read_settings(&settings_file)?;
@@ -447,15 +502,17 @@ pub fn uninstall(claude_home: &Path, claude_cli: Option<&Path>) -> Result<SetupR
         Some(v) => write_settings(&settings_file, Some(v), &remove_hooks(v.clone()))?,
         None => (false, None),
     };
-    let dir = skill_dir(claude_home);
-    match fs::remove_dir_all(&dir) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("cannot remove {}", dir.display())),
+    let skill_paths = skill_dirs(claude_home);
+    for dir in &skill_paths {
+        match fs::remove_dir_all(dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("cannot remove {}", dir.display())),
+        }
     }
     let mcp = unregister_mcp(claude_cli);
     Ok(SetupReport {
-        skill_path: dir,
+        skill_paths,
         settings_changed,
         backup,
         mcp,
@@ -552,8 +609,9 @@ pub fn run_setup(yes: bool) -> Result<(), String> {
     let settings = settings_path(&home);
     println!("plan-atlas setup will:");
     println!(
-        "  - write the Skill to {}",
-        skill_dir(&home).join("SKILL.md").display()
+        "  - write the Skills (plan-atlas and {} atlas-* step skills) to {}",
+        STEP_SKILLS.len(),
+        home.join("skills").display()
     );
     println!(
         "  - add hooks (PreToolUse, SubagentStart, SubagentStop, SessionEnd) running `{}` to {} (backed up first)",
@@ -580,7 +638,9 @@ pub fn run_setup(yes: bool) -> Result<(), String> {
     let tax = crate::taxonomy::Taxonomy::load(&paths);
     let r = install(&home, &bin, &tax, claude.as_deref()).map_err(|e| format!("{e:#}"))?;
     println!("Done:");
-    println!("  Skill: {}", r.skill_path.display());
+    for path in &r.skill_paths {
+        println!("  Skill: {}", path.display());
+    }
     print_settings(&r, &settings);
     print_mcp(&r.mcp);
     set_setup_done(&paths, true)
@@ -614,7 +674,9 @@ pub fn run_uninstall(yes: bool) -> Result<(), String> {
         .as_deref()
         .map_or("claude".to_string(), |p| p.display().to_string());
     println!("plan-atlas uninstall-claude will:");
-    println!("  - delete {}", skill_dir(&home).display());
+    for dir in skill_dirs(&home) {
+        println!("  - delete {}", dir.display());
+    }
     println!(
         "  - remove only plan-atlas hook handlers from {} (backed up first)",
         settings.display()
@@ -629,7 +691,9 @@ pub fn run_uninstall(yes: bool) -> Result<(), String> {
     }
     let r = uninstall(&home, claude.as_deref()).map_err(|e| format!("{e:#}"))?;
     println!("Done:");
-    println!("  Skill: removed {}", r.skill_path.display());
+    for dir in &r.skill_paths {
+        println!("  Skill: removed {}", dir.display());
+    }
     print_settings(&r, &settings);
     print_mcp(&r.mcp);
     let paths = crate::config::Paths::resolve();
