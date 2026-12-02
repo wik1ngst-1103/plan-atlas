@@ -96,3 +96,13 @@ fn dir_name() {
     );
     assert_eq!(feature_dir_name(12, "!!!"), "012-feature");
 }
+
+#[test]
+fn append_keeps_title_on_first_write_only() {
+    let new = "# Security Checklist: shop\n\n## A\n- [ ] CHK001 x\n";
+    let first = append_checklist(None, new);
+    assert!(first.starts_with("# Security Checklist: shop\n\n## A\n"));
+    let more = append_checklist(Some(&first), "# Other\n## B\n- [ ] CHK001 y\n");
+    assert!(more.starts_with(&first) && !more.contains("# Other"));
+    assert!(more.contains("CHK002 y"));
+}

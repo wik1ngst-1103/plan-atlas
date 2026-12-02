@@ -171,6 +171,7 @@ pub fn append_checklist(existing: Option<&str>, new_md: &str) -> String {
         out.push('\n');
     }
     let mut in_fence = false;
+    let mut want_title = existing.is_none_or(|e| e.trim().is_empty());
     for line in new_md.lines() {
         if is_fence(line.as_bytes()) {
             in_fence = !in_fence;
@@ -179,7 +180,11 @@ pub fn append_checklist(existing: Option<&str>, new_md: &str) -> String {
         if in_fence {
             continue;
         }
-        if line.starts_with("## ") {
+        if want_title && line.starts_with("# ") {
+            out.push_str(line.trim_end());
+            out.push_str("\n\n");
+            want_title = false;
+        } else if line.starts_with("## ") {
             if !out.is_empty() {
                 out.push('\n');
             }
