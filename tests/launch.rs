@@ -8,10 +8,16 @@ use plan_atlas::launch::{PortChoice, pick_port};
 use plan_atlas::server::{AppState, serve};
 use plan_atlas::store::Store;
 use plan_atlas::taxonomy::Taxonomy;
-use tokio::sync::broadcast;
+use tokio::sync::{Mutex, broadcast};
+
+/// These tests run one at a time. Binding port 0 on Windows can hand the
+/// "foreign" listener a port that another test's live Plan Atlas server is
+/// using, so the probe would find our server instead of a silent socket.
+static SERIAL: Mutex<()> = Mutex::const_new(());
 
 #[tokio::test]
 async fn second_instance_detected() {
+    let _serial = SERIAL.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::from_home(dir.path().to_path_buf());
     paths.ensure().unwrap();
@@ -35,6 +41,7 @@ async fn second_instance_detected() {
 
 #[tokio::test]
 async fn foreign_port_skipped() {
+    let _serial = SERIAL.lock().await;
     // Accepts connections but never answers: the probe must time out.
     let foreign = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = foreign.local_addr().unwrap().port();
@@ -70,6 +77,7 @@ fn health_ok(port: u16) -> bool {
 
 #[test]
 fn run_serves_health_with_no_open() {
+    let _serial = SERIAL.blocking_lock();
     let data = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))
