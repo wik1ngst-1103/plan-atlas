@@ -185,7 +185,7 @@ pub fn append_checklist(existing: Option<&str>, new_md: &str) -> String {
             out.push_str("\n\n");
             want_title = false;
         } else if line.starts_with("## ") {
-            if !out.is_empty() {
+            if !out.is_empty() && !out.ends_with("\n\n") {
                 out.push('\n');
             }
             out.push_str(line.trim_end());
