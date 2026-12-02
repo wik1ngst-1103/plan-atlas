@@ -106,9 +106,9 @@ fn parse_frontmatter(y: &str, warnings: &mut Vec<Warning>) -> Result<Frontmatter
     Ok(fm)
 }
 
-struct Heading {
-    level: u8,
-    title: String,
+pub(crate) struct Heading {
+    pub(crate) level: u8,
+    pub(crate) title: String,
     /// Byte range of the heading itself within the body text.
     start: usize,
     end: usize,
@@ -212,7 +212,7 @@ fn is_task_section(title: &str) -> bool {
 }
 
 /// Returns (yaml, rest). Frontmatter is delimited by `---` lines at file start.
-fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
+pub(crate) fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
     let Some(rest) = text.strip_prefix("---\n") else {
         return (None, text);
     };
@@ -226,7 +226,7 @@ fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
     (None, text)
 }
 
-fn scan_headings(body: &str) -> Vec<Heading> {
+pub(crate) fn scan_headings(body: &str) -> Vec<Heading> {
     let mut out = Vec::new();
     let mut current: Option<Heading> = None;
     for (ev, range) in Parser::new_ext(body, Options::empty()).into_offset_iter() {
@@ -278,7 +278,7 @@ fn body_of<'a>(body: &'a str, headings: &[Heading], i: usize) -> &'a str {
     body[from..to].trim()
 }
 
-fn build_sections(body: &str, headings: &[Heading]) -> Vec<Section> {
+pub(crate) fn build_sections(body: &str, headings: &[Heading]) -> Vec<Section> {
     let mut roots: Vec<Section> = Vec::new();
     for (i, h) in headings.iter().enumerate() {
         if h.level != 2 && h.level != 3 {
