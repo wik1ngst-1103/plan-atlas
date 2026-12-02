@@ -3,8 +3,10 @@
   import ChecklistView from '../components/ChecklistView.svelte';
   import DocTree from '../components/DocTree.svelte';
   import DocView from '../components/DocView.svelte';
+  import FeatureFlow from '../components/FeatureFlow.svelte';
   import FlowView from '../components/FlowView.svelte';
   import SpecView from '../components/SpecView.svelte';
+  import TrackBanner from '../components/TrackBanner.svelte';
   import { ApiError, api } from '../lib/api';
   import { featureNumber } from '../lib/featureText';
   import type { Feature } from '../lib/generated/Feature';
@@ -184,10 +186,10 @@
     {:else if tab === 'docs'}
       <DocTree featureId={meta.id} docs={feature.docs} />
     {:else}
-      <!-- TASK-013 fills this container with the step map and the track banner. -->
-      <div class="flowslot tabbody" data-testid="feature-flow">
-        <p class="lead">{$t('feature.flowSoon')}</p>
-      </div>
+      {#if !meta.track.confirmed}
+        <TrackBanner {feature} onConfirmed={(f) => (feature = f)} />
+      {/if}
+      <FeatureFlow {feature} {plan} />
     {/if}
   {/if}
 </div>
