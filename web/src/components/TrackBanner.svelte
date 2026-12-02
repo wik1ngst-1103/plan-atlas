@@ -23,8 +23,14 @@
     analyze: false,
   });
   let saving = $state(false);
+  // Seed the toggles only when the proposal itself changes, so a live refetch with the same
+  // proposal keeps the user's edits.
+  let seeded = '';
   $effect(() => {
     const p = track.proposed;
+    const key = OPT.filter((s) => p.includes(s)).join(',');
+    if (key === seeded) return;
+    seeded = key;
     picked = {
       clarify: p.includes('clarify'),
       checklist: p.includes('checklist'),

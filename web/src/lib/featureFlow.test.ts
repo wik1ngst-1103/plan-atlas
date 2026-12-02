@@ -69,6 +69,8 @@ describe('buildFlow', () => {
       sections: [],
     });
     const cols = buildFlow(f, null);
+    // Clarify is skipped in the fixture, yet its artifacts are still placed there.
+    expect(col(cols, 'clarify').view.state).toBe('skipped');
     expect(paths(col(cols, 'clarify'))).toEqual(['spec.md', 'notes/edge.md']);
     // No plan: no plan.md, no tasks summary.
     expect(paths(col(cols, 'plan'))).toEqual(['research.md', 'contracts/api.md']);

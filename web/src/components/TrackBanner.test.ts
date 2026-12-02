@@ -54,4 +54,20 @@ describe('TrackBanner', () => {
     expect(screen.getByText('Đề xuất bổ sung bước')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Xác nhận' })).toBeTruthy();
   });
+
+  it('keeps the user edits on a refetch with the same proposal, reseeds on a new one', async () => {
+    const f = unconfirmed();
+    const { rerender } = render(TrackBanner, { feature: f });
+    const box = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+    await fireEvent.click(box(/Clarify/));
+    expect(box(/Clarify/).checked).toBe(false);
+
+    await rerender({ feature: unconfirmed() }); // live refetch: same proposal, new object
+    expect(box(/Clarify/).checked).toBe(false);
+
+    const next = unconfirmed();
+    next.meta.track.proposed = ['clarify', 'checklist', 'analyze'];
+    await rerender({ feature: next });
+    expect([box(/Clarify/).checked, box(/Analyze/).checked]).toEqual([true, true]);
+  });
 });

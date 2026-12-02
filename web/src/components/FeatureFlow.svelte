@@ -153,6 +153,11 @@
       docs: docs.get(id) ?? [],
     }));
   });
+  /** Nothing to list under the box (implement lists task groups, not its summary). */
+  const isEmpty = (c: FlowColumn) =>
+    c.step === 'implement'
+      ? !groups.length
+      : !c.artifacts.length && !(c.step === 'clarify' && feature.spec.needs_clarification);
   const range = (ids: string[]) =>
     ids.length > 1 ? `${ids[0]}…${ids[ids.length - 1]}` : (ids[0] ?? '');
 </script>
@@ -286,8 +291,9 @@
           <div class="col" class:skipped={c.view.state === 'skipped'} data-col={c.step}>
             {#if c.view.state === 'skipped'}
               <p class="why">{$t('fflow.skippedWhy', { reason: reasonOf(c) })}</p>
-            {:else if !c.artifacts.length && !(c.step === 'clarify' && feature.spec.needs_clarification)}
-              <p class="none">{$t('fflow.nothing')}</p>
+            {/if}
+            {#if isEmpty(c)}
+              {#if c.view.state !== 'skipped'}<p class="none">{$t('fflow.nothing')}</p>{/if}
             {:else}
               <ul class="arts">
                 {#if c.step === 'clarify' && feature.spec.needs_clarification}

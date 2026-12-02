@@ -62,4 +62,27 @@ describe('FeatureFlow', () => {
       { type: 'doc', feature: 'P-003-product-reviews', path: 'research.md' },
     ]);
   });
+
+  it('still lists the artifacts of a skipped step under its reason', () => {
+    const f = makeFeature();
+    f.spec.has_clarifications = true; // clarify is skipped in the fixture
+    render(FeatureFlow, { feature: f, plan: makePlan() });
+    const col = document.querySelector('[data-col="clarify"]')!;
+    expect(col.classList.contains('skipped')).toBe(true);
+    expect(col.textContent).toContain('Skipped: Spec is clear');
+    expect(col.querySelector('[data-doc="spec.md"]')?.textContent).toContain('Clarifications');
+    // analysis.md exists while analyze is skipped.
+    expect(document.querySelector('[data-col="analyze"] [data-doc="analysis.md"]')).toBeTruthy();
+  });
+
+  it('shows "Nothing yet" under implement when it has no task to list', () => {
+    const f = makeFeature();
+    f.docs = f.docs.filter((d) => !d.task);
+    const plan = makePlan();
+    plan.tasks = plan.tasks.map((x) => ({ ...x, status: 'todo' as const }));
+    render(FeatureFlow, { feature: f, plan });
+    const col = document.querySelector('[data-col="implement"]')!;
+    expect(col.querySelector('ul')).toBe(null);
+    expect(col.textContent).toContain('Nothing yet');
+  });
 });
