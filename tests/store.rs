@@ -683,3 +683,21 @@ fn search_finds_spec_and_doc_text() {
     assert_eq!(s.search("plugh", 10).unwrap().features.len(), 1);
     assert!(s.search("nothingmatches", 10).unwrap().features.is_empty());
 }
+
+#[test]
+fn upsert_updates_feature_membership_with_same_hash() {
+    let (_d, s) = store();
+    let mut p = plan("PLAN-shop-003", "shop", &[], &[]);
+    s.upsert_plan(&p).unwrap();
+    p.feature = Some("003-product-reviews".into());
+    s.upsert_plan(&p).unwrap();
+    let got = s.get_plan("PLAN-shop-003").unwrap().unwrap();
+    assert_eq!(got.feature.as_deref(), Some("003-product-reviews"));
+    let listed = s.list_plans(&PlanFilter::default()).unwrap();
+    assert_eq!(listed[0].feature.as_deref(), Some("003-product-reviews"));
+
+    p.feature = None;
+    s.upsert_plan(&p).unwrap();
+    let listed = s.list_plans(&PlanFilter::default()).unwrap();
+    assert_eq!(listed[0].feature, None);
+}

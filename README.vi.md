@@ -207,6 +207,8 @@ Quy trình, tên các bước, mã `US`/`FR`/`SC`/`CHK` và ý tưởng checklis
 
 Khi đã tích hợp, Claude tạo plan qua MCP server, ghi nhận tiến độ từng việc và liên kết các plan liên quan. Plan viết trong plan mode của Claude Code được đăng ký sau khi bạn duyệt. Để hoàn tác toàn bộ, chạy `plan-atlas uninstall-claude`.
 
+**Nâng cấp:** nếu các Skill đã được cài, chạy phiên bản `plan-atlas` mới sẽ tự cập nhật chúng. Chạy lại `plan-atlas setup` nếu thiếu skill.
+
 ## Cấu hình
 
 | Thiết lập | Mặc định | Thay đổi bằng |

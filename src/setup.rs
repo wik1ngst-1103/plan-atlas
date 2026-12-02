@@ -462,6 +462,40 @@ fn unregister_mcp(claude_cli: Option<&Path>) -> McpStatus {
     }
 }
 
+/// Each skill's `SKILL.md` path and content: the orchestrator, then the steps.
+fn skill_files(claude_home: &Path, tax: &Taxonomy) -> Vec<(PathBuf, String)> {
+    let contents = std::iter::once(render_skill(SKILL_TEMPLATE, tax))
+        .chain(STEP_SKILLS.iter().map(|(_, text)| text.to_string()));
+    skill_dirs(claude_home)
+        .into_iter()
+        .map(|dir| dir.join("SKILL.md"))
+        .zip(contents)
+        .collect()
+}
+
+fn write_skill(path: &Path, text: &str) -> Result<()> {
+    let dir = path.parent().context("skill path has no parent")?;
+    fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    write_atomic(path, text.as_bytes()).with_context(|| format!("cannot write {}", path.display()))
+}
+
+/// Bring installed skills up to date after an upgrade: only when the
+/// orchestrator skill dir exists (setup ran before), write every skill file
+/// whose content differs. Returns the files written.
+pub fn refresh_skills(claude_home: &Path, tax: &Taxonomy) -> Result<Vec<PathBuf>> {
+    if !skill_dir(claude_home).is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut written = Vec::new();
+    for (path, text) in skill_files(claude_home, tax) {
+        if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+            write_skill(&path, &text)?;
+            written.push(path);
+        }
+    }
+    Ok(written)
+}
+
 /// Install everything. Settings are validated before any file is written.
 pub fn install(
     claude_home: &Path,
@@ -473,14 +507,9 @@ pub fn install(
     let old = read_settings(&settings_file)?;
     let new = merge_hooks(old.clone().unwrap_or_else(|| json!({})), bin);
 
-    let contents = std::iter::once(render_skill(SKILL_TEMPLATE, tax))
-        .chain(STEP_SKILLS.iter().map(|(_, text)| text.to_string()));
     let mut skill_paths = Vec::new();
-    for (dir, text) in skill_dirs(claude_home).into_iter().zip(contents) {
-        fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
-        let path = dir.join("SKILL.md");
-        write_atomic(&path, text.as_bytes())
-            .with_context(|| format!("cannot write {}", path.display()))?;
+    for (path, text) in skill_files(claude_home, tax) {
+        write_skill(&path, &text)?;
         skill_paths.push(path);
     }
 

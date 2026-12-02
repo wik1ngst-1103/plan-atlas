@@ -278,6 +278,22 @@ fn body_of<'a>(body: &'a str, headings: &[Heading], i: usize) -> &'a str {
     body[from..to].trim()
 }
 
+/// Text before the first H2/H3 with any H1 heading lines removed, trimmed.
+pub(crate) fn intro_text(body: &str, headings: &[Heading]) -> String {
+    let to = headings
+        .iter()
+        .find(|h| h.level == 2 || h.level == 3)
+        .map_or(body.len(), |h| h.start);
+    let mut out = String::new();
+    let mut from = 0;
+    for h in headings.iter().filter(|h| h.level == 1 && h.start < to) {
+        out.push_str(&body[from..h.start]);
+        from = h.end.min(to);
+    }
+    out.push_str(&body[from..to]);
+    out.trim().to_string()
+}
+
 pub(crate) fn build_sections(body: &str, headings: &[Heading]) -> Vec<Section> {
     let mut roots: Vec<Section> = Vec::new();
     for (i, h) in headings.iter().enumerate() {

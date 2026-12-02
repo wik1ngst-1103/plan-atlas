@@ -38,7 +38,7 @@ Order: setup → foundational (blocks every story) → one group per user story 
 ## Tool calls
 
 1. Rebuild the full plan Markdown (frontmatter and sections 01–05 unchanged), put the tasks under `## 04. Task Breakdown`, and save with `mcp__plan-atlas__update_plan` (`plan_id`, `markdown`). Fix any `warnings` with another `update_plan`.
-2. Re-check the analyze signal: if there are more than 15 tasks and `analyze` is not in `feature.meta.track.proposed`, call `mcp__plan-atlas__set_track` with `proposed` = the current steps plus `"analyze"`, `reasons` including `{"analyze": "<N> tasks"}`, and `confirmed: false`. Ask the user; on a yes call `set_track` again with `confirmed: true`. Do not continue until the track is confirmed again.
+2. Re-check the analyze signal: if there are more than 15 tasks and `analyze` is not in `feature.meta.track.proposed`, call `mcp__plan-atlas__set_track` with `proposed` = the current steps plus `"analyze"`, `reasons` = the existing `feature.meta.track.reasons` with `analyze` set to `"<N> tasks"` (`set_track` replaces the whole map, so keep the clarify and checklist reasons), and `confirmed: false`. Ask the user; on a yes call `set_track` again with `confirmed: true`. Do not continue until the track is confirmed again.
 
 ## Exit and next
 

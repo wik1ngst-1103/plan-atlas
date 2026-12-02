@@ -69,7 +69,7 @@ Also write a spec-quality checklist (always, not an optional step) and pass it a
    - `clarify` — the spec still has `[NEEDS CLARIFICATION]` or the scope is vague;
    - `checklist` — it touches security, API, UI, performance or data (one checklist per domain);
    - `analyze` — ≥ 2 user stories, or > ~15 tasks expected, or the project has a constitution.
-3. `mcp__plan-atlas__set_track` with `feature_id`, `proposed` (e.g. `["clarify", "checklist"]`), `reasons` (e.g. `{"clarify": "2 NEEDS CLARIFICATION markers", "checklist": "touches the public API"}`) and `confirmed: false`.
+3. `mcp__plan-atlas__set_track` with `feature_id`, `proposed` (e.g. `["clarify", "checklist"]`), `reasons` with one entry for EACH of `clarify`, `checklist` and `analyze` — why it is enabled or why it is skipped (e.g. `{"clarify": "2 NEEDS CLARIFICATION markers", "checklist": "touches the public API", "analyze": "small feature, no constitution"}`) — and `confirmed: false`.
 4. Show the user the spec summary and the proposed track with reasons; ask them to confirm or change it (in chat, or with one click in the Plan Atlas web app).
 5. When they answer in chat, call `set_track` again with the final `proposed`, `reasons` and `confirmed: true`. If they confirmed on the web, `get_feature` shows `track.confirmed: true`.
 

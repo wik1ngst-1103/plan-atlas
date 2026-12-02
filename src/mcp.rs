@@ -147,7 +147,9 @@ pub struct SetTrackArgs {
     pub feature_id: String,
     /// Optional steps to enable: any of "clarify", "checklist", "analyze".
     pub proposed: Vec<OptStep>,
-    /// Why each proposed step is enabled, keyed by step name.
+    /// One reason for EACH of "clarify", "checklist", "analyze" (keyed by step
+    /// name): why it is enabled, or why it is skipped. Replaces the stored
+    /// reasons, so pass the existing ones for steps you are not re-deciding.
     #[serde(default)]
     pub reasons: BTreeMap<String, String>,
     /// true only after the user confirmed the track (default false).

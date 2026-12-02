@@ -45,4 +45,13 @@ describe('ChecklistView', () => {
     await fireEvent.click(box);
     await waitFor(() => expect(box.checked).toBe(false));
   });
+
+  it('renders duplicate item ids without crashing', () => {
+    const item = { id: 'CHK001', text: 'Twice', checked: false, refs: [] };
+    render(ChecklistView, {
+      featureId: 'P-001-a',
+      checklists: [{ domain: 'ux', title: 'UX', items: [item, { ...item, text: 'Again' }] }],
+    });
+    expect(screen.getAllByRole('checkbox').length).toBe(2);
+  });
 });

@@ -378,3 +378,46 @@ fn constitution_roundtrip() {
     // Not indexed as a plan.
     assert!(env.store.plan_ids_for_project("shop").unwrap().is_empty());
 }
+
+#[test]
+fn spec_writes_refuse_invalid_frontmatter() {
+    let env = Env::new();
+    let f = env.create("Reviews");
+    let id = &f.meta.id;
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let path = f.dir.join("spec.md");
+    let broken = [
+        "---\nid: FEAT-shop-001\ntrack: [unclosed\n---\n# Reviews\n",
+        "---\nid: FEAT-shop-001\nstatus: active\ntrack:\n  proposed: [clarify]\n  confirmed: yes-please\n---\n# Reviews\n",
+    ];
+    for text in broken {
+        std::fs::write(&path, text).unwrap();
+        let r = update_spec_op(s, t, p, id, SPEC);
+        assert!(
+            matches!(&r, Err(OpError::Invalid(m)) if m.contains("spec.md frontmatter is invalid")),
+            "{r:?}"
+        );
+        let r = set_track_op(s, t, p, id, vec![], BTreeMap::new(), true, TODAY);
+        assert!(matches!(r, Err(OpError::Invalid(_))), "{r:?}");
+        let r = record_converge_op(s, t, p, id, 0, TODAY);
+        assert!(matches!(r, Err(OpError::Invalid(_))), "{r:?}");
+        assert_eq!(read(&path), text);
+    }
+    // No frontmatter at all is still adopted.
+    std::fs::write(&path, "# Reviews\n\nBody.\n").unwrap();
+    let out = record_converge_op(s, t, p, id, 1, TODAY).unwrap();
+    assert_eq!(out.meta.converge.len(), 1);
+}
+
+#[test]
+fn write_checklist_requires_items() {
+    let env = Env::new();
+    let f = env.create("Reviews");
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let r = write_checklist_op(s, t, p, &f.meta.id, "security", "# Security\n\nNothing.\n");
+    assert!(matches!(r, Err(OpError::Invalid(_))), "{r:?}");
+    assert!(!f.dir.join("checklists/security.md").exists());
+    let fenced = "# Security\n~~~\n- [ ] CHK001 in a fence\n~~~\n";
+    let r = write_checklist_op(s, t, p, &f.meta.id, "security", fenced);
+    assert!(matches!(r, Err(OpError::Invalid(_))), "{r:?}");
+}

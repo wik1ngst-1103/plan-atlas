@@ -32,8 +32,6 @@ const MIGRATE_V2: &str = include_str!("schema_v2.sql");
 const MIGRATE_V3: &str = include_str!("schema_v3.sql");
 const SCHEMA_VERSION: i64 = 3;
 
-/// A write transaction that takes SQLite's write lock up front, so it waits
-/// on `busy_timeout` instead of failing to upgrade a read lock mid-way.
 /// `ALTER TABLE ... ADD COLUMN` fails if the column exists, so check first.
 fn add_feature_column(conn: &Connection) -> rusqlite::Result<()> {
     let has: bool = conn.query_row(
@@ -47,6 +45,8 @@ fn add_feature_column(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// A write transaction that takes SQLite's write lock up front, so it waits
+/// on `busy_timeout` instead of failing to upgrade a read lock mid-way.
 pub(crate) fn immediate(conn: &Connection) -> rusqlite::Result<Transaction<'_>> {
     Transaction::new_unchecked(conn, TransactionBehavior::Immediate)
 }

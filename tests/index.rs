@@ -239,3 +239,17 @@ fn task_status_change_reindexes_feature() {
     assert_ne!(before, after);
     assert_eq!(after, expected.derived);
 }
+
+#[test]
+fn search_finds_doc_intro_text() {
+    let (_d, paths, store, idx) = setup();
+    let dir = feature_fixture(&paths);
+    write(
+        &dir.join("docs/notes.md"),
+        "# Notes\n\nThe zanzibarian approach wins.\n",
+    );
+    idx.full_scan().unwrap();
+    let r = store.search("zanzibarian", 10).unwrap();
+    assert_eq!(r.features.len(), 1);
+    assert_eq!(r.features[0].id, "FEAT-shop-003");
+}

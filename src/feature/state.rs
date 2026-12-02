@@ -96,8 +96,9 @@ fn reason_key(step: Step) -> &'static str {
     }
 }
 
+/// Has items and every one is ticked (an empty checklist is not ticked).
 fn fully_ticked(c: &Checklist) -> bool {
-    c.items.iter().all(|i| i.checked)
+    !c.items.is_empty() && c.items.iter().all(|i| i.checked)
 }
 
 pub fn derive(spec: &Spec, plan: Option<&Plan>, checklists: &[Checklist], docs: &[Doc]) -> Derived {
@@ -139,13 +140,13 @@ pub fn derive(spec: &Spec, plan: Option<&Plan>, checklists: &[Checklist], docs: 
                 },
                 Step::Plan => done_or_todo(plan.is_some()),
                 Step::Checklist => {
-                    let mut domain = checklists
+                    let domain: Vec<&Checklist> = checklists
                         .iter()
                         .filter(|c| c.domain != REQUIREMENTS)
-                        .peekable();
-                    if domain.peek().is_none() {
+                        .collect();
+                    if domain.iter().all(|c| c.items.is_empty()) {
                         StepState::Todo
-                    } else if domain.all(fully_ticked) {
+                    } else if domain.iter().all(|c| fully_ticked(c)) {
                         StepState::Done
                     } else {
                         StepState::Active

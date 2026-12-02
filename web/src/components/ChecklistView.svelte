@@ -53,7 +53,7 @@
         <small>{$t('checklist.progress', { done, total: c.items.length })}</small>
       </h3>
       <ul>
-        {#each c.items as i (i.id)}
+        {#each c.items as i, idx (`${c.domain}/${i.id}/${idx}`)}
           <li>
             <label>
               <input

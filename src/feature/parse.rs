@@ -5,8 +5,10 @@ use std::path::Path;
 use serde_yaml_ng::Value;
 
 use super::model::*;
+use crate::plan::model::Section;
 use crate::plan::model::Warning;
-use crate::plan::parse::{Heading, build_sections, scan_headings, split_frontmatter};
+use crate::plan::parse::{Heading, build_sections, intro_text, scan_headings, split_frontmatter};
+use crate::plan::write::is_fence;
 
 fn decode(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
@@ -20,6 +22,26 @@ fn h1_of(headings: &[Heading]) -> Option<String> {
         .find(|h| h.level == 1)
         .map(|h| h.title.clone())
         .filter(|t| !t.is_empty())
+}
+
+/// Level-2/3 sections, preceded by an untitled `intro` section holding any
+/// text before the first of them (so it is shown and searchable).
+fn doc_sections(body: &str, headings: &[Heading]) -> Vec<Section> {
+    let mut sections = build_sections(body, headings);
+    let intro = intro_text(body, headings);
+    if !intro.is_empty() {
+        sections.insert(
+            0,
+            Section {
+                level: 2,
+                title: String::new(),
+                anchor: "intro".to_string(),
+                body_md: intro,
+                children: Vec::new(),
+            },
+        );
+    }
+    sections
 }
 
 fn scalar(v: &Value) -> Option<String> {
@@ -143,7 +165,7 @@ pub fn parse_spec(bytes: &[u8], dir: &Path) -> Spec {
         has_clarifications: headings
             .iter()
             .any(|h| h.level == 2 && h.title == "Clarifications"),
-        sections: build_sections(body, &headings),
+        sections: doc_sections(body, &headings),
         warnings,
     }
 }
@@ -202,7 +224,7 @@ pub fn parse_checklist(bytes: &[u8], domain: &str) -> Checklist {
     let mut items = Vec::new();
     let mut in_fence = false;
     for line in body.lines() {
-        if line.trim_start().starts_with("```") {
+        if is_fence(line.as_bytes()) {
             in_fence = !in_fence;
             continue;
         }
@@ -269,6 +291,6 @@ pub fn parse_doc(bytes: &[u8], rel: &str) -> Doc {
             .get("step")
             .and_then(|v| serde_yaml_ng::from_value(v.clone()).ok()),
         tasks_hash: get_str(&map, "tasks_hash"),
-        sections: build_sections(body, &headings),
+        sections: doc_sections(body, &headings),
     }
 }

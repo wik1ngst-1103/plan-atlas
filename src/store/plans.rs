@@ -206,16 +206,16 @@ impl Store {
 
     fn upsert_in(&self, tx: &Connection, plan: &Plan) -> Result<()> {
         let path = path_str(&plan.source_path);
-        let existing: Option<(String, String)> = tx
+        let existing: Option<(String, String, Option<String>)> = tx
             .query_row(
-                "SELECT hash, path FROM plans WHERE id = ?1",
+                "SELECT hash, path, feature FROM plans WHERE id = ?1",
                 [&plan.id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
         if existing
             .as_ref()
-            .is_some_and(|(h, p)| *h == plan.content_hash && *p == path)
+            .is_some_and(|(h, p, f)| *h == plan.content_hash && *p == path && *f == plan.feature)
         {
             return Ok(());
         }

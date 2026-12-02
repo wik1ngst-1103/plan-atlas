@@ -160,6 +160,25 @@ fn first_run(paths: &Paths, config: &Config) {
     }
 }
 
+/// After an upgrade, rewrite the skills `plan-atlas setup` installed (never
+/// creates them when setup was declined).
+fn refresh_installed_skills(tax: &Taxonomy) {
+    let Some(home) = setup::claude_home() else {
+        return;
+    };
+    match setup::refresh_skills(&home, tax) {
+        Ok(written) if !written.is_empty() => {
+            println!(
+                "Updated {} Plan Atlas skill(s) in {}",
+                written.len(),
+                home.join("skills").display()
+            );
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("plan-atlas: warning: updating skills failed: {e:#}"),
+    }
+}
+
 /// Prune old events, scan everything and announce [`LiveEvent::IndexReady`],
 /// then import `~/.claude/plans` (rescanning and announcing again when
 /// anything was imported). Runs on a blocking thread.
@@ -221,6 +240,9 @@ pub async fn run(opts: ServeOpts) -> Result<()> {
             .context("first-run prompt")?;
     }
     let tax = Arc::new(Taxonomy::load(&paths));
+    if config.setup_done {
+        refresh_installed_skills(&tax);
+    }
     let store = Arc::new(Store::open(&paths.db, tax.clone())?);
 
     let port = match pick_port(opts.port.unwrap_or(config.port)).await {

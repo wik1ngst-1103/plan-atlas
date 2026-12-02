@@ -126,3 +126,43 @@ fn doc_frontmatter() {
     let d = parse_doc(b"nothing", "a/b.md");
     assert_eq!(d.title, "b");
 }
+
+#[test]
+fn doc_intro_text_becomes_a_section() {
+    let d = parse_doc(
+        b"---\ntask: TASK-001\n---\n# Research\n\nPrior art lives here.\n\nMore.\n\n## Options\nA or B\n",
+        "research.md",
+    );
+    assert_eq!(d.sections.len(), 2);
+    assert_eq!(d.sections[0].level, 2);
+    assert_eq!(d.sections[0].title, "");
+    assert_eq!(d.sections[0].anchor, "intro");
+    assert_eq!(d.sections[0].body_md, "Prior art lives here.\n\nMore.");
+    assert_eq!(d.sections[1].title, "Options");
+
+    // No headings at all: the whole body is the intro.
+    let d = parse_doc(b"Just some notes.\n", "docs/notes.md");
+    assert_eq!(d.sections.len(), 1);
+    assert_eq!(d.sections[0].anchor, "intro");
+    assert_eq!(d.sections[0].body_md, "Just some notes.");
+
+    // Only an H1 and blank lines: no intro.
+    let d = parse_doc(b"# Title\n\n\n## A\nx\n", "research.md");
+    assert_eq!(d.sections.len(), 1);
+    assert_eq!(d.sections[0].title, "A");
+
+    let s = parse_spec(
+        b"# Feature Specification: X\n\nSummary line.\n\n## Requirements\n- r\n",
+        Path::new("shop/001-x"),
+    );
+    assert_eq!(s.sections[0].anchor, "intro");
+    assert_eq!(s.sections[0].body_md, "Summary line.");
+}
+
+#[test]
+fn checklist_tilde_fence_hides_items() {
+    let md = "# C\n~~~\n- [ ] CHK009 fenced\n~~~\n- [ ] CHK001 real\n";
+    let c = parse_checklist(md.as_bytes(), "ux");
+    let ids: Vec<&str> = c.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, vec!["CHK001"]);
+}

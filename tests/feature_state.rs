@@ -353,3 +353,19 @@ fn all_tasks_done_no_rounds() {
     assert_eq!(view(&d, Step::Converge).state, StepState::Todo);
     assert_eq!(d.current, Some(Step::Converge));
 }
+
+#[test]
+fn empty_domain_checklist_is_not_ticked() {
+    let p = plan(vec![task("TASK-001", Todo, None)]);
+    let track = confirmed(vec![OptStep::Checklist]);
+    let cls = [checklist("security", &[])];
+    let d = derive(&spec(track.clone(), vec![]), Some(&p), &cls, &[]);
+    assert_eq!(view(&d, Step::Checklist).state, StepState::Todo);
+    assert!(!d.gate_open);
+
+    // A ticked checklist next to an empty one: not done, gate closed.
+    let cls = [checklist("security", &[]), checklist("api", &[true])];
+    let d = derive(&spec(track, vec![]), Some(&p), &cls, &[]);
+    assert_ne!(view(&d, Step::Checklist).state, StepState::Done);
+    assert!(!d.gate_open);
+}

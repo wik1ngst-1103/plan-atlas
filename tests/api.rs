@@ -821,3 +821,54 @@ async fn doc_path_outside_feature_404() {
         assert_eq!(st, StatusCode::NOT_FOUND, "{p}");
     }
 }
+
+#[tokio::test]
+async fn patch_track_keeps_all_reasons() {
+    let e = env();
+    let (id, _) = make_feature(&e);
+    let reasons: std::collections::BTreeMap<String, String> = [
+        ("clarify", "two open questions"),
+        ("checklist", "auth-heavy feature"),
+        ("analyze", "only 3 tasks"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), v.to_string()))
+    .collect();
+    plan_atlas::feature::ops::set_track_op(
+        &e.state.store,
+        &e.state.tax,
+        &e.paths,
+        &id,
+        vec![
+            plan_atlas::feature::OptStep::Clarify,
+            plan_atlas::feature::OptStep::Checklist,
+        ],
+        reasons.clone(),
+        false,
+        "2026-12-02",
+    )
+    .unwrap();
+    // The user turns checklist off and confirms.
+    let (st, v) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/track"),
+            r#"{"proposed":["clarify"],"confirmed":true}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(
+        v["meta"]["track"]["reasons"],
+        serde_json::to_value(&reasons).unwrap()
+    );
+    let checklist = v["derived"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "checklist")
+        .unwrap();
+    assert_eq!(checklist["state"], "skipped");
+    assert_eq!(checklist["reason"], "auth-heavy feature");
+}

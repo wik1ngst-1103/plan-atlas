@@ -55,6 +55,19 @@ describe('DocView', () => {
     setLocale('en');
   });
 
+  it('renders an untitled intro section without a heading', () => {
+    const { container } = render(DocView, {
+      planId: '',
+      sections: [s('', 'intro', 'Prior art lives here.'), s('Options', 'options', 'A or B')],
+      tasks: [],
+    });
+    expect(container.querySelectorAll('h2').length).toBe(1);
+    expect(container.querySelector('h2')?.id).toBe('options');
+    const intro = container.querySelector('section#intro')!;
+    expect(intro.textContent).toContain('Prior art lives here.');
+    expect(intro.querySelector('button.copy')).toBeNull();
+  });
+
   it('renders file-path headings as code with the label apart', () => {
     const { container } = render(DocView, {
       planId: 'P',

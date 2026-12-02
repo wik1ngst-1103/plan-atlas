@@ -74,21 +74,23 @@
     {#if plans.length && features.length}
       <h2 class="sect">{$t('feature.standalonePlans')}</h2>
     {/if}
-    <p class="lead">
-      {$t('project.lead', {
-        plans:
-          plans.length === 1
-            ? $t('project.planCountOne')
-            : $t('project.planCount', { n: plans.length }),
-        done,
-        total,
-      })}
-    </p>
-    <div class="grid">
-      {#each sorted as p (p.id)}
-        <PlanCard plan={p} labels={$topicLabels} />
-      {/each}
-    </div>
+    {#if plans.length}
+      <p class="lead">
+        {$t('project.lead', {
+          plans:
+            plans.length === 1
+              ? $t('project.planCountOne')
+              : $t('project.planCount', { n: plans.length }),
+          done,
+          total,
+        })}
+      </p>
+      <div class="grid">
+        {#each sorted as p (p.id)}
+          <PlanCard plan={p} labels={$topicLabels} />
+        {/each}
+      </div>
+    {/if}
   {/if}
 </div>
 

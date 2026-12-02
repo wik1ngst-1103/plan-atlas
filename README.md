@@ -207,6 +207,8 @@ The workflow, its step names, the `US`/`FR`/`SC`/`CHK` codes and the checklist i
 
 With the integration in place, Claude creates plans through the MCP server, records task progress, and links related plans. Plans written in Claude Code's plan mode are registered after you approve them. To revert all changes, run `plan-atlas uninstall-claude`.
 
+**Upgrading:** when the Skills are already installed, launching a new version of `plan-atlas` updates them in place. Run `plan-atlas setup` again if skills are missing.
+
 ## Configuration
 
 | Setting | Default | Override |

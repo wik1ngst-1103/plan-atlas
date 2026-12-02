@@ -507,21 +507,8 @@ async fn patch_track(
     let fid = id.clone();
     let feature = blocking(move || {
         let current = load_feature(&s, &fid)?;
-        let reasons = current
-            .meta
-            .track
-            .reasons
-            .into_iter()
-            .filter(|(step, _)| {
-                proposed.iter().any(|p| {
-                    serde_json::to_value(p)
-                        .ok()
-                        .as_ref()
-                        .and_then(|v| v.as_str())
-                        == Some(step)
-                })
-            })
-            .collect();
+        // Keep every reason: a step turned off shows why it is skipped.
+        let reasons = current.meta.track.reasons;
         crate::feature::ops::set_track_op(
             &s.store,
             &s.tax,

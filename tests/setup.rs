@@ -5,8 +5,8 @@ use std::fs;
 use std::path::Path;
 
 use plan_atlas::setup::{
-    McpStatus, SKILL_TEMPLATE, STEP_SKILLS, install, is_ephemeral_exe, merge_hooks, render_skill,
-    uninstall,
+    McpStatus, SKILL_TEMPLATE, STEP_SKILLS, install, is_ephemeral_exe, merge_hooks, refresh_skills,
+    render_skill, uninstall,
 };
 use plan_atlas::taxonomy::Taxonomy;
 use serde_json::{Value, json};
@@ -634,4 +634,27 @@ fn cli_setup_refuses_binary_in_temp_dir() {
         .failure()
         .stderr(predicates::str::contains("npm i -g plan-atlas"));
     assert!(!dir.path().join("claude").exists());
+}
+
+#[test]
+fn refresh_skills_rewrites_only_when_installed() {
+    let tax = Taxonomy::embedded_default();
+    // Never installed: nothing is created.
+    let home = tempfile::tempdir().unwrap();
+    assert!(refresh_skills(home.path(), &tax).unwrap().is_empty());
+    assert!(!home.path().join("skills").exists());
+
+    // Installed with an old orchestrator and a missing step skill.
+    let home = tempfile::tempdir().unwrap();
+    let skills = home.path().join("skills");
+    fs::create_dir_all(skills.join("plan-atlas")).unwrap();
+    fs::write(skills.join("plan-atlas/SKILL.md"), "old").unwrap();
+    let written = refresh_skills(home.path(), &tax).unwrap();
+    assert_eq!(written.len(), ALL_SKILLS.len());
+    for name in ALL_SKILLS {
+        let text = fs::read_to_string(skills.join(name).join("SKILL.md")).unwrap();
+        assert!(text.starts_with(&format!("---\nname: {name}\n")), "{name}");
+    }
+    // Already current: nothing rewritten.
+    assert!(refresh_skills(home.path(), &tax).unwrap().is_empty());
 }

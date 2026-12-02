@@ -135,21 +135,24 @@
 <article class="doc" use:localLinks>
   {#each sections as s (s.anchor)}
     {@const std = standardSection(s.title)}
-    <section class="sec" class:std={!!std}>
-      <div class="hrow h2row">
-        <h2 id={s.anchor} tabindex="-1">
-          {#if std}
-            <span class="marker num" aria-hidden="true">{std.n}</span>
-          {:else}
-            <span class="marker" aria-hidden="true"><Icon name="hash" size={15} /></span>
-          {/if}
-          <span class="htext">
-            {#if std}<span class="sr">{std.n}. </span>{std.name}{:else}{s.title}{/if}
-            {#if localName(s.title)}<small>{localName(s.title)}</small>{/if}
-          </span>
-        </h2>
-        {@render linkButton(s.anchor)}
-      </div>
+    <section class="sec" class:std={!!std} id={s.title ? undefined : s.anchor}>
+      <!-- An untitled section is the text before the first heading: no heading row. -->
+      {#if s.title}
+        <div class="hrow h2row">
+          <h2 id={s.anchor} tabindex="-1">
+            {#if std}
+              <span class="marker num" aria-hidden="true">{std.n}</span>
+            {:else}
+              <span class="marker" aria-hidden="true"><Icon name="hash" size={15} /></span>
+            {/if}
+            <span class="htext">
+              {#if std}<span class="sr">{std.n}. </span>{std.name}{:else}{s.title}{/if}
+              {#if localName(s.title)}<small>{localName(s.title)}</small>{/if}
+            </span>
+          </h2>
+          {@render linkButton(s.anchor)}
+        </div>
+      {/if}
       {@render body(s)}
       {#if showTasks(s)}
         <p class="hint">{$t('plan.taskHint')}</p>

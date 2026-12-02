@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 10 new MCP tools: `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`, `get_constitution`, `update_constitution`; `create_plan` accepts `feature_id`.
 - Feature page with **Flow**, **Spec**, **Plan**, **Checklists** and **Documents** tabs, a flow map of the workflow steps, checklist ticking and track confirmation on the web, and features on the project page and in search.
 - Task fields `story`, `covers`, `converge` and `gap` in plans.
+- Launching Plan Atlas updates already-installed Skills to the current version (it never installs them when setup was declined). Upgrading: run `plan-atlas setup` again if skills are missing.
 - README (English and Vietnamese) and the project site explain what installing Plan Atlas sets up.
 
 ### Changed

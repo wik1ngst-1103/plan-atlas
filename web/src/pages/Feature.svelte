@@ -116,7 +116,8 @@
   }
 </script>
 
-<div class="page">
+<!-- The flow map needs the full width; the other tabs keep the reading width. -->
+<div class="page" class:wide={tab === 'flow'}>
   {#if notFound}
     <div class="empty">
       {$t('feature.notFound')} <a href="#/home">{$t('feature.back')}</a>
@@ -195,6 +196,9 @@
 </div>
 
 <style>
+  .page.wide {
+    max-width: none;
+  }
   .hero {
     max-width: 860px;
   }

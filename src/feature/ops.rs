@@ -9,7 +9,7 @@ use serde_yaml_ng::{Mapping, Value};
 
 use super::load::Feature;
 use super::model::{ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, Step, Track};
-use super::parse::parse_spec;
+use super::parse::{parse_checklist, parse_spec};
 use super::state::tasks_hash;
 use super::write::{
     ChecklistError, append_checklist, feature_dir_name, next_feature_number, set_checklist_item,
@@ -109,6 +109,18 @@ fn read_text(path: &Path) -> Result<String, OpError> {
 fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
     let text = read_text(&dir.join(SPEC_FILE))?;
     let spec = parse_spec(text.as_bytes(), dir);
+    // Writing back a spec whose frontmatter failed to parse would replace
+    // track/converge/status with defaults. A spec without frontmatter is fine.
+    if let Some(w) = spec
+        .warnings
+        .iter()
+        .find(|w| w.code == "invalid_frontmatter")
+    {
+        return Err(OpError::Invalid(format!(
+            "spec.md frontmatter is invalid ({}); fix it before writing",
+            w.message
+        )));
+    }
     Ok((text, spec))
 }
 
@@ -171,12 +183,12 @@ pub fn create_feature_op(
     };
     let text = with_spec_frontmatter(spec_md, &meta).map_err(OpError::Invalid)?;
     let _lock = lock_dir(&dir)?;
+    write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)?;
     if let Some(md) = requirements_checklist {
         let path = dir.join(CHECKLISTS_DIR).join("requirements.md");
         std::fs::create_dir_all(dir.join(CHECKLISTS_DIR)).map_err(OpError::internal)?;
         write_atomic(&path, append_checklist(None, md).as_bytes()).map_err(OpError::internal)?;
     }
-    write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)?;
     reindex(store, tax, &dir)
 }
 
@@ -360,6 +372,14 @@ pub fn write_checklist_op(
     domain: &str,
     md: &str,
 ) -> Result<Feature, OpError> {
+    if parse_checklist(append_checklist(None, md).as_bytes(), domain)
+        .items
+        .is_empty()
+    {
+        return Err(OpError::Invalid(
+            "checklist has no `- [ ] CHK###` items".to_string(),
+        ));
+    }
     with_feature(store, tax, paths, feature_id, |dir| {
         let path = checklist_path(dir, domain)?;
         let existing = if path.is_file() {
