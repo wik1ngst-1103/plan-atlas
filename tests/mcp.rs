@@ -600,3 +600,85 @@ fn task_cli_unknown_task_fails() {
         .stdout("")
         .stderr(predicates::str::contains("TASK-404"));
 }
+
+/// Create a feature in project `my-repo` in-process (same database as the
+/// MCP server under test); returns (feature id, feature dir).
+fn create_feature(env: &Env, title: &str) -> (String, PathBuf) {
+    let paths = Paths::from_home(env.home());
+    paths.ensure().unwrap();
+    let tax = Taxonomy::embedded_default();
+    let store = Store::open(&paths.db, Arc::new(tax.clone())).unwrap();
+    let f = plan_atlas::feature::ops::create_feature_op(
+        &store,
+        &tax,
+        &paths,
+        "my-repo",
+        title,
+        None,
+        "# Feature Specification: X\n",
+        None,
+        "2026-12-02",
+    )
+    .unwrap();
+    (f.meta.id, f.dir)
+}
+
+#[test]
+fn create_plan_in_feature_once() {
+    let env = Env::new();
+    let (feature_id, dir) = create_feature(&env, "Product reviews");
+    let mut mcp = Mcp::start(&env);
+    let (err, out) = mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "feature_id": feature_id }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["plan_id"], "PLAN-my-repo-001");
+    let plan_path = dir.join("plan.md");
+    assert_eq!(Path::new(out["path"].as_str().unwrap()), plan_path);
+    let text = std::fs::read_to_string(&plan_path).unwrap();
+    assert!(text.contains("feature: 001-product-reviews\n"), "{text}");
+    assert!(text.contains("id: PLAN-my-repo-001\n"), "{text}");
+    let spec = std::fs::read_to_string(dir.join("spec.md")).unwrap();
+    assert!(spec.contains("status: active\n"), "{spec}");
+    // No flat plan file was written.
+    assert!(md_files(&env.plans().join("my-repo")).is_empty());
+    let (_, plan) = mcp.call("get_plan", json!({ "plan_id": "PLAN-my-repo-001" }));
+    assert_eq!(plan["feature"], "001-product-reviews");
+
+    let (err, out) = mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "feature_id": feature_id }),
+    );
+    assert!(err, "{out}");
+    assert_eq!(out, "feature already has a plan; use update_plan");
+
+    let (err, out) = mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "feature_id": "FEAT-my-repo-404" }),
+    );
+    assert!(err, "{out}");
+}
+
+#[test]
+fn plan_id_continues_project_counter_across_flat_and_feature_plans() {
+    let env = Env::new();
+    let (feature_id, _) = create_feature(&env, "Reviews");
+    let (_, other_dir) = create_feature(&env, "Wishlist");
+    let mut mcp = Mcp::start(&env);
+    let (_, flat) = mcp.call("create_plan", json!({ "markdown": FULL_PLAN }));
+    assert_eq!(flat["plan_id"], "PLAN-my-repo-001");
+    let (_, feat) = mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "feature_id": feature_id }),
+    );
+    assert_eq!(feat["plan_id"], "PLAN-my-repo-002");
+    // A feature plan.md not indexed yet still counts.
+    std::fs::write(
+        other_dir.join("plan.md"),
+        "---\nid: PLAN-my-repo-007\ntitle: Hand written\n---\n# Hand written\n",
+    )
+    .unwrap();
+    let (_, next) = mcp.call("create_plan", json!({ "markdown": FULL_PLAN }));
+    assert_eq!(next["plan_id"], "PLAN-my-repo-008");
+}

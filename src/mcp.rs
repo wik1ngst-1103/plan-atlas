@@ -15,6 +15,8 @@ use serde_yaml_ng::{Mapping, Value};
 use time::{OffsetDateTime, UtcOffset};
 
 use crate::config::Paths;
+use crate::feature::layout::is_feature_dir_name;
+use crate::feature::ops::{activate_spec, safe_feature_dir};
 use crate::index::index_file;
 use crate::ops::{OpError, lock_dir, safe_plan_path, set_task_status_op, valid_id};
 use crate::plan::{
@@ -26,6 +28,9 @@ use crate::taxonomy::Taxonomy;
 
 const SEARCH_LIMIT: usize = 20;
 const UNTITLED: &str = "Untitled plan";
+const CONSTITUTION_FILE: &str = "constitution.md";
+const SPEC_FILE: &str = "spec.md";
+const PLAN_FILE: &str = "plan.md";
 
 const INSTRUCTIONS: &str = "Plan Atlas stores implementation plans as Markdown files and tracks \
 their tasks. Before writing a plan, call get_taxonomy (tags must come from it) and search_plans \
@@ -79,6 +84,10 @@ pub struct CreatePlanArgs {
     pub markdown: String,
     /// Project name; defaults to the current git repository's directory name.
     pub project: Option<String>,
+    /// Feature id (e.g. FEAT-my-project-003): write the plan as the feature's
+    /// plan.md instead of a new file in the project. Fails if the feature
+    /// already has a plan (use update_plan).
+    pub feature_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -213,9 +222,16 @@ fn first_h1(body: &str) -> Option<String> {
     None
 }
 
-/// Set `id`, `project`, `created` in the frontmatter (creating one with a
-/// `title` if absent); everything else, including the body, is kept as is.
-fn with_frontmatter(md: &str, id: &str, project: &str, created: &str) -> Result<String, OpError> {
+/// Set `id`, `project`, `created` (and `feature` if given) in the frontmatter
+/// (creating one with a `title` if absent); everything else, including the
+/// body, is kept as is.
+fn with_frontmatter(
+    md: &str,
+    id: &str,
+    project: &str,
+    created: &str,
+    feature: Option<&str>,
+) -> Result<String, OpError> {
     let (yaml, body) = split_frontmatter(md);
     let mut map = match yaml {
         Some(y) if y.trim().is_empty() => Mapping::new(),
@@ -247,6 +263,9 @@ fn with_frontmatter(md: &str, id: &str, project: &str, created: &str) -> Result<
         );
     }
     set("created", created);
+    if let Some(f) = feature {
+        set("feature", f);
+    }
     let yaml = serde_yaml_ng::to_string(&Value::Mapping(map)).map_err(OpError::internal)?;
     Ok(format!("---\n{yaml}---\n{body}"))
 }
@@ -289,26 +308,37 @@ fn get_plan(ctx: &Ctx, plan_id: &str) -> Result<Plan, OpError> {
 }
 
 /// Plan ids of `project`: the index plus the frontmatter of every visible
-/// `*.md` in `dir` (files the index may not have picked up yet).
+/// `*.md` in `dir` and every feature folder's `plan.md` (files the index may
+/// not have picked up yet).
 fn known_plan_ids(ctx: &Ctx, project: &str, dir: &Path) -> Result<Vec<String>, OpError> {
     let mut ids = ctx
         .store
         .plan_ids_for_project(project)
         .map_err(OpError::internal)?;
+    let mut push = |path: &Path| {
+        if let Ok(bytes) = std::fs::read(path) {
+            ids.push(parse_plan(&bytes, path).id);
+        }
+    };
     for entry in std::fs::read_dir(dir).map_err(OpError::internal)?.flatten() {
         let path = entry.path();
-        let visible = !entry.file_name().to_string_lossy().starts_with('.');
-        if visible
-            && path.extension().is_some_and(|e| e == "md")
-            && let Ok(bytes) = std::fs::read(&path)
-        {
-            ids.push(parse_plan(&bytes, &path).id);
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == CONSTITUTION_FILE {
+            continue;
+        }
+        if path.extension().is_some_and(|e| e == "md") && path.is_file() {
+            push(&path);
+        } else if is_feature_dir_name(&name) && path.join(SPEC_FILE).is_file() {
+            push(&path.join(PLAN_FILE));
         }
     }
     Ok(ids)
 }
 
 fn create_plan(ctx: &Ctx, args: CreatePlanArgs) -> Result<WriteResult, OpError> {
+    if let Some(feature_id) = &args.feature_id {
+        return create_feature_plan(ctx, feature_id, &args.markdown);
+    }
     let project = match &args.project {
         Some(p) => sanitize_project(p),
         None => ctx.default_project.clone(),
@@ -317,9 +347,40 @@ fn create_plan(ctx: &Ctx, args: CreatePlanArgs) -> Result<WriteResult, OpError> 
     let _lock = lock_dir(&dir)?;
     let id = next_plan_id(&project, &known_plan_ids(ctx, &project, &dir)?);
     let created = ctx.today();
-    let text = with_frontmatter(&args.markdown, &id, &project, &created)?;
+    let text = with_frontmatter(&args.markdown, &id, &project, &created, None)?;
     let title = parse_plan(text.as_bytes(), Path::new(UNTITLED)).title;
     let path = free_path(&dir, &plan_file_name(&created, &title));
+    write_and_index(ctx, &path, text.as_bytes())
+}
+
+/// The feature's `plan.md`: id from the project counter (project dir lock,
+/// then the feature dir lock); spec status Draft → Active.
+fn create_feature_plan(ctx: &Ctx, feature_id: &str, md: &str) -> Result<WriteResult, OpError> {
+    let dir = safe_feature_dir(&ctx.store, &ctx.paths, feature_id)?;
+    let feature = ctx
+        .store
+        .get_feature(feature_id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| OpError::NotFound(format!("feature not found: {feature_id}")))?;
+    let project_dir = dir
+        .parent()
+        .ok_or_else(|| OpError::internal("feature dir has no parent"))?;
+    let project = feature.meta.project;
+    let dir_name = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or_else(|| OpError::internal("feature dir has no name"))?;
+    let _project_lock = lock_dir(project_dir)?;
+    let _lock = lock_dir(&dir)?;
+    let path = dir.join(PLAN_FILE);
+    if path.exists() {
+        return Err(OpError::Invalid(
+            "feature already has a plan; use update_plan".to_string(),
+        ));
+    }
+    let id = next_plan_id(&project, &known_plan_ids(ctx, &project, project_dir)?);
+    let text = with_frontmatter(md, &id, &project, &ctx.today(), Some(&dir_name))?;
+    activate_spec(&dir)?;
     write_and_index(ctx, &path, text.as_bytes())
 }
 
@@ -331,7 +392,7 @@ fn update_plan(ctx: &Ctx, args: UpdatePlanArgs) -> Result<WriteResult, OpError> 
     let _lock = lock_dir(dir)?;
     let old = get_plan(ctx, &args.plan_id)?;
     let created = old.created.unwrap_or_else(|| ctx.today());
-    let text = with_frontmatter(&args.markdown, &old.id, &old.project, &created)?;
+    let text = with_frontmatter(&args.markdown, &old.id, &old.project, &created, None)?;
     write_and_index(ctx, &path, text.as_bytes())
 }
 
@@ -541,7 +602,7 @@ mod tests {
     #[test]
     fn frontmatter_overwrites_only_assigned_keys() {
         let md = "---\nid: OLD\ntitle: T\nowner: a\n---\nbody\n---\n";
-        let out = with_frontmatter(md, "PLAN-p-001", "p", "2026-11-27").unwrap();
+        let out = with_frontmatter(md, "PLAN-p-001", "p", "2026-11-27", None).unwrap();
         assert_eq!(
             out,
             "---\nid: PLAN-p-001\ntitle: T\nowner: a\nproject: p\ncreated: 2026-11-27\n---\nbody\n---\n"
@@ -550,6 +611,6 @@ mod tests {
 
     #[test]
     fn invalid_frontmatter_is_an_error() {
-        assert!(with_frontmatter("---\n: [\n---\nx\n", "i", "p", "d").is_err());
+        assert!(with_frontmatter("---\n: [\n---\nx\n", "i", "p", "d", None).is_err());
     }
 }

@@ -3,6 +3,7 @@
 pub mod layout;
 pub mod load;
 pub mod model;
+pub mod ops;
 pub mod parse;
 pub mod state;
 pub mod write;
