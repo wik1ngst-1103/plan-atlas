@@ -53,4 +53,19 @@ describe('router', () => {
     const r = { page: 'plan', plan: 'PLAN-x-001', tab: 'tasks' } as const;
     expect(parseRoute(formatRoute(r))).toEqual(r);
   });
+
+  it('router_feature_routes_round_trip', () => {
+    expect(parseRoute('#/feature/PROJ-001-login')).toEqual({
+      page: 'feature',
+      feature: 'PROJ-001-login',
+      tab: 'flow',
+    });
+    for (const tab of ['flow', 'spec', 'plan', 'checklist', 'docs'] as const) {
+      const r = { page: 'feature', feature: 'a b', tab } as const;
+      expect(formatRoute(r)).toBe(`#/feature/a%20b/${tab}`);
+      expect(parseRoute(formatRoute(r))).toEqual(r);
+    }
+    expect(parseRoute('#/feature/x/nope')).toEqual({ page: 'feature', feature: 'x', tab: 'flow' });
+    expect(parseRoute('#/feature')).toEqual({ page: 'home' });
+  });
 });

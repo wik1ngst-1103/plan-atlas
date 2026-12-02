@@ -2,6 +2,7 @@
   import { drawer, type DrawerItem } from '../lib/drawer';
   import { t } from '../lib/i18n';
   import { knownPlans } from '../lib/planProject';
+  import DocPanel from './DocPanel.svelte';
   import ActivityPanel from './ActivityPanel.svelte';
   import ImportPanel from './ImportPanel.svelte';
   import PlanPanel from './PlanPanel.svelte';
@@ -22,7 +23,9 @@
           ? `topic|${x.tag}`
           : x.type === 'plan'
             ? `plan|${x.plan}`
-            : x.type;
+            : x.type === 'doc'
+              ? `doc|${x.feature}|${x.path}`
+              : x.type;
   const key = $derived(itemKey(top));
   const heading = $derived(
     !top
@@ -33,9 +36,11 @@
           ? $t('drawer.topic')
           : top.type === 'plan'
             ? $t('drawer.planSummary')
-            : top.type === 'import'
-              ? $t('import.title')
-              : $t('live.activityTitle'),
+            : top.type === 'doc'
+              ? $t('drawer.doc')
+              : top.type === 'import'
+                ? $t('import.title')
+                : $t('live.activityTitle'),
   );
 
   let aside: HTMLElement;
@@ -97,6 +102,8 @@
         <TopicPanel tag={top.tag} />
       {:else if top?.type === 'plan'}
         <PlanPanel plan={top.plan} />
+      {:else if top?.type === 'doc'}
+        <DocPanel feature={top.feature} path={top.path} />
       {:else if top?.type === 'activity'}
         <ActivityPanel />
       {:else if top?.type === 'import'}

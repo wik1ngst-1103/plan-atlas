@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { drawer } from '../lib/drawer';
+  import type { FeatureSummary } from '../lib/generated/FeatureSummary';
   import type { PlanSummary } from '../lib/generated/PlanSummary';
   import type { SearchResults } from '../lib/generated/SearchResults';
   import { t } from '../lib/i18n';
@@ -18,6 +19,7 @@
 
   type Item =
     | { kind: 'plan'; plan: PlanSummary }
+    | { kind: 'feature'; feature: FeatureSummary }
     | { kind: 'task'; row: SearchResults['tasks'][number] }
     | { kind: 'topic'; topic: SearchResults['topics'][number] };
 
@@ -99,6 +101,10 @@
     if (empty) return recent ? [{ key: 'recent', items: recent.map(planItem) }] : [];
     if (!results) return [];
     return [
+      {
+        key: 'features',
+        items: (results.features ?? []).map((feature): Item => ({ kind: 'feature', feature })),
+      },
       { key: 'plans', items: results.plans.map(planItem) },
       { key: 'tasks', items: results.tasks.map((row): Item => ({ kind: 'task', row })) },
       { key: 'topics', items: results.topics.map((topic): Item => ({ kind: 'topic', topic })) },
@@ -131,7 +137,9 @@
   function activate(item: Item | undefined) {
     if (!item) return;
     reset();
-    if (item.kind === 'plan') navigate({ page: 'plan', plan: item.plan.id, tab: 'docs' });
+    if (item.kind === 'feature')
+      navigate({ page: 'feature', feature: item.feature.id, tab: 'flow' });
+    else if (item.kind === 'plan') navigate({ page: 'plan', plan: item.plan.id, tab: 'docs' });
     else if (item.kind === 'task')
       drawer.open({ type: 'task', plan: item.row.plan_id, task: item.row.task.id });
     else drawer.open({ type: 'topic', tag: item.topic.tag });
@@ -223,7 +231,23 @@
                   onclick={() => activate(item)}
                   onkeydown={(e) => e.key === 'Enter' && activate(item)}
                 >
-                  {#if item.kind === 'plan'}
+                  {#if item.kind === 'feature'}
+                    <span class="ico" aria-hidden="true">🧩</span>
+                    <div class="m">
+                      <b>{@html hl(item.feature.title, words)}</b>
+                      <div class="s">
+                        <span class="dot" style="background:{$projectColor(item.feature.project)}"
+                        ></span>
+                        {$t('search.feature')}
+                        {@html hl(item.feature.project, words)} · {item.feature.current
+                          ? $t('feature.stepNow', { step: $t(`fstep.${item.feature.current}`) })
+                          : $t('feature.stepDone')}
+                      </div>
+                    </div>
+                    <span class="status st-{item.feature.status}">
+                      {$t(`feature.status.${item.feature.status}`)}
+                    </span>
+                  {:else if item.kind === 'plan'}
                     {@const st = statusOf(item.plan)}
                     <span class="ico" aria-hidden="true">📄</span>
                     <div class="m">

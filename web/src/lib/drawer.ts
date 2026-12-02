@@ -4,6 +4,7 @@ export type DrawerItem =
   | { type: 'task'; plan: string; task: string }
   | { type: 'topic'; tag: string }
   | { type: 'plan'; plan: string }
+  | { type: 'doc'; feature: string; path: string }
   | { type: 'activity' }
   | { type: 'import' };
 

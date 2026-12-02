@@ -1,10 +1,13 @@
 import { readable } from 'svelte/store';
 
 export type PlanTab = 'docs' | 'tasks' | 'flow';
+export type FeatureTab = 'flow' | 'spec' | 'plan' | 'checklist' | 'docs';
+const FEATURE_TABS: FeatureTab[] = ['flow', 'spec', 'plan', 'checklist', 'docs'];
 export type Route =
   | { page: 'home' }
   | { page: 'project'; project: string }
   | { page: 'plan'; plan: string; tab: PlanTab; anchor?: string }
+  | { page: 'feature'; feature: string; tab: FeatureTab }
   | { page: 'board' }
   | { page: 'map' };
 
@@ -28,6 +31,9 @@ export function parseRoute(hash: string): Route {
       return c
         ? { page: 'plan', plan: a, tab: 'docs', anchor: c }
         : { page: 'plan', plan: a, tab: 'docs' };
+    case 'feature':
+      if (!a) return { page: 'home' };
+      return { page: 'feature', feature: a, tab: FEATURE_TABS.find((x) => x === b) ?? 'flow' };
     case 'board':
       return { page: 'board' };
     case 'map':
@@ -44,6 +50,8 @@ export function formatRoute(r: Route): string {
       return `#/project/${e(r.project)}`;
     case 'plan':
       return `#/plan/${e(r.plan)}/${r.tab}${r.anchor && r.tab === 'docs' ? `/${e(r.anchor)}` : ''}`;
+    case 'feature':
+      return `#/feature/${e(r.feature)}/${r.tab}`;
     default:
       return `#/${r.page}`;
   }

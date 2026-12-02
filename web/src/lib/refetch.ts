@@ -4,7 +4,7 @@ const DEBOUNCE_MS = 300;
 
 /**
  * Call `cb` (debounced) when plans or tasks may have changed: plan_changed,
- * task_status, index_ready. `planId` limits plan/task events to one plan.
+ * task_status, feature_changed, index_ready. `planId` limits plan/task events to one plan.
  * Returns the unsubscribe function.
  */
 export function onDataChange(cb: () => void, planId?: string): () => void {
@@ -19,6 +19,7 @@ export function onDataChange(cb: () => void, planId?: string): () => void {
   const offs = [
     onEvent('plan_changed', mine),
     onEvent('task_status', mine),
+    onEvent('feature_changed', soon),
     onEvent('index_ready', soon),
   ];
   return () => {
