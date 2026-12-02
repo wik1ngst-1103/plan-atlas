@@ -418,6 +418,7 @@ counts, warning count), optionally for one project.",
             let f = PlanFilter {
                 project: args.project,
                 tag: None,
+                standalone: false,
             };
             ctx.store.list_plans(&f).map_err(OpError::internal)
         })

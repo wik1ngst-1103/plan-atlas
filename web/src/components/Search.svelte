@@ -46,7 +46,7 @@
       sel = 0;
     } catch {
       if (my === seq) {
-        results = { plans: [], tasks: [], topics: [] };
+        results = { plans: [], tasks: [], topics: [], features: [] };
         answered = text;
       }
     }

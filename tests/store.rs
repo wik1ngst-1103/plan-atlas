@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use plan_atlas::feature::{Feature, FeatureStatus, FeatureSummary, Step, load_feature};
 use plan_atlas::plan::{Plan, Relation, RelationKind, Section, Task, TaskStatus};
 use plan_atlas::store::{IncomingRelation, PlanFilter, Store, TaskBrief, TaskFilter};
 use plan_atlas::taxonomy::Taxonomy;
@@ -124,6 +125,7 @@ fn upsert_then_get_roundtrip() {
         .list_plans(&PlanFilter {
             project: None,
             tag: Some("tech/jwt".into()),
+            standalone: false,
         })
         .unwrap();
     assert_eq!(by_tag.len(), 1); // via task tag
@@ -387,7 +389,7 @@ fn migrates_v1_database_to_v2() {
     let v: i64 = c
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 2);
+    assert_eq!(v, 3);
     let plans: i64 = c
         .query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0))
         .unwrap();
@@ -483,7 +485,7 @@ fn concurrent_first_open_creates_schema_once() {
         let v: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 2);
+        assert_eq!(v, 3);
     }
 }
 
@@ -494,4 +496,190 @@ fn schema_v1_script_is_idempotent() {
     conn.execute_batch(sql).unwrap();
     conn.execute_batch(sql)
         .expect("re-running the schema is harmless");
+}
+
+const FEATURE_SPEC: &str = "---
+id: FEAT-shop-003
+project: shop
+feature: 003-product-reviews
+title: Đánh giá sản phẩm
+status: active
+track:
+  proposed: [checklist]
+  confirmed: true
+  confirmed_at: 2026-12-02
+---
+# Feature Specification: Đánh giá sản phẩm
+
+## Requirements
+- **FR-001**: Shoppers can post a review to the moderation queue.
+";
+
+const FEATURE_PLAN: &str = "---
+id: PLAN-shop-003
+project: shop
+title: Product reviews plan
+feature: 003-product-reviews
+---
+## 04. Task Breakdown
+
+### TASK-001: Review model
+- status: done
+
+### TASK-002: Review API
+- status: in_progress
+";
+
+fn write_file(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A feature dir under `root` loaded from disk, plus its plan.
+fn feature_fixture(root: &Path) -> (Feature, Plan) {
+    let dir = root.join("shop").join("003-product-reviews");
+    write_file(&dir.join("spec.md"), FEATURE_SPEC);
+    write_file(&dir.join("plan.md"), FEATURE_PLAN);
+    write_file(
+        &dir.join("checklists/security.md"),
+        "# Security\n- [ ] CHK001 Rate limited plugh\n",
+    );
+    write_file(
+        &dir.join("docs/notes.md"),
+        "# Notes\n\n## Spam\n\nHeuristics xyzzy\n",
+    );
+    let (f, plan) = load_feature(&Taxonomy::embedded_default(), &dir).unwrap();
+    (f, plan.unwrap())
+}
+
+fn feature_fts_rows(db: &Path) -> i64 {
+    Connection::open(db)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM search_fts WHERE kind IN ('feature', 'doc')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn migrates_v2_to_v3() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("i.db");
+    let p = plan("a-001", "demo", &[], &[]);
+    {
+        let conn = Connection::open(&db).unwrap();
+        conn.execute_batch(include_str!("../src/store/schema.sql"))
+            .unwrap();
+        conn.execute_batch(include_str!("../src/store/schema_v2.sql"))
+            .unwrap();
+        conn.execute(
+            "INSERT INTO plans (id, project, title, path, json, hash, created, structured, warnings_count)
+             VALUES (?1, 'demo', ?2, '/plans/a-001.md', ?3, 'hash-a-001', NULL, 1, 0)",
+            rusqlite::params![p.id, p.title, serde_json::to_string(&p).unwrap()],
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+    }
+    let tax = Arc::new(Taxonomy::embedded_default());
+    let s = Store::open(&db, tax.clone()).unwrap();
+    let v: i64 = Connection::open(&db)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, 3);
+    assert_eq!(s.get_plan("a-001").unwrap().unwrap(), p);
+    let plans = s.list_plans(&PlanFilter::default()).unwrap();
+    assert_eq!(plans.len(), 1);
+    assert_eq!(plans[0].feature, None);
+    assert!(s.list_features(None).unwrap().is_empty());
+    drop(s);
+    // reopening a v3 database is a no-op
+    let s = Store::open(&db, tax).unwrap();
+    assert!(s.get_plan("a-001").unwrap().is_some());
+}
+
+#[test]
+fn feature_roundtrip() {
+    let (d, s) = store();
+    let (f, p) = feature_fixture(d.path());
+    s.upsert_plan(&p).unwrap();
+    s.upsert_feature(&f).unwrap();
+    s.upsert_feature(&f).unwrap(); // re-upsert replaces, never duplicates
+    assert_eq!(s.get_feature("FEAT-shop-003").unwrap().unwrap(), f);
+    assert!(s.get_feature("nope").unwrap().is_none());
+    assert_eq!(s.feature_dir("FEAT-shop-003").unwrap(), Some(f.dir.clone()));
+    assert_eq!(s.all_feature_dirs().unwrap(), vec![f.dir.clone()]);
+
+    let list = s.list_features(Some("shop")).unwrap();
+    assert_eq!(
+        list,
+        vec![FeatureSummary {
+            id: "FEAT-shop-003".into(),
+            project: "shop".into(),
+            feature: "003-product-reviews".into(),
+            title: "Đánh giá sản phẩm".into(),
+            status: FeatureStatus::Active,
+            current: Some(Step::Implement),
+            task_count: 2,
+            done_count: 1,
+            checklist_pending: true,
+            proposal_pending: false,
+        }]
+    );
+    assert_eq!(s.list_features(None).unwrap().len(), 1);
+    assert!(s.list_features(Some("other")).unwrap().is_empty());
+    // 1 feature row + 1 checklist + 1 doc
+    assert_eq!(feature_fts_rows(&d.path().join("i.db")), 3);
+
+    assert_eq!(
+        s.delete_feature_by_dir(&f.dir).unwrap().as_deref(),
+        Some("FEAT-shop-003")
+    );
+    assert!(s.get_feature("FEAT-shop-003").unwrap().is_none());
+    assert_eq!(feature_fts_rows(&d.path().join("i.db")), 0);
+    assert!(s.search("xyzzy", 10).unwrap().features.is_empty());
+    assert_eq!(s.delete_feature_by_dir(&f.dir).unwrap(), None);
+}
+
+#[test]
+fn standalone_filter_hides_feature_plans() {
+    let (_d, s) = store();
+    let mut fp = plan("PLAN-shop-003", "shop", &[], &[]);
+    fp.feature = Some("003-product-reviews".into());
+    s.upsert_plan(&fp).unwrap();
+    s.upsert_plan(&plan("PLAN-shop-001", "shop", &[], &[]))
+        .unwrap();
+
+    let all = s.list_plans(&PlanFilter::default()).unwrap();
+    assert_eq!(all.len(), 2);
+    let linked = all.iter().find(|p| p.id == "PLAN-shop-003").unwrap();
+    assert_eq!(linked.feature.as_deref(), Some("003-product-reviews"));
+
+    let standalone = s
+        .list_plans(&PlanFilter {
+            standalone: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let ids: Vec<_> = standalone.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, vec!["PLAN-shop-001"]);
+}
+
+#[test]
+fn search_finds_spec_and_doc_text() {
+    let (d, s) = store();
+    let (f, p) = feature_fixture(d.path());
+    s.upsert_plan(&p).unwrap();
+    s.upsert_feature(&f).unwrap();
+
+    let r = s.search("danh gia", 10).unwrap();
+    assert_eq!(r.features.len(), 1);
+    assert_eq!(r.features[0].id, "FEAT-shop-003");
+    // spec body, doc body and checklist items are all searchable
+    assert_eq!(s.search("moderation", 10).unwrap().features.len(), 1);
+    assert_eq!(s.search("xyzzy", 10).unwrap().features.len(), 1);
+    assert_eq!(s.search("plugh", 10).unwrap().features.len(), 1);
+    assert!(s.search("nothingmatches", 10).unwrap().features.is_empty());
 }

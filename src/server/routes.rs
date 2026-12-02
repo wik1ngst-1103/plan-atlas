@@ -205,6 +205,7 @@ async fn plans(
         let f = PlanFilter {
             project: q.project,
             tag: q.tag,
+            standalone: false,
         };
         s.store.list_plans(&f).map(Json).map_err(ApiError::internal)
     })
