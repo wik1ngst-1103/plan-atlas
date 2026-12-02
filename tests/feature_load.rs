@@ -111,3 +111,15 @@ fn load_feature_without_plan_or_constitution() {
     assert!(!f.has_constitution);
     assert_eq!(f.derived.current, Some(Step::Specify));
 }
+
+#[cfg(unix)]
+#[test]
+fn load_feature_skips_symlink_loops() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = fixture(tmp.path());
+    std::os::unix::fs::symlink("..", dir.join("docs/up")).unwrap();
+    std::os::unix::fs::symlink(&dir, dir.join("self")).unwrap();
+    let (f, _) = load_feature(&Taxonomy::embedded_default(), &dir).unwrap();
+    let docs: Vec<_> = f.docs.iter().map(|d| d.path.as_str()).collect();
+    assert_eq!(docs, vec!["docs/notes.md", "research.md"]);
+}

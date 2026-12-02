@@ -89,8 +89,10 @@ fn collect_docs(dir: &Path, rel: &str, out: &mut Vec<Doc>) -> Result<()> {
         } else {
             format!("{rel}/{name}")
         };
+        // Never follow symlinked dirs: a loop (e.g. `docs/up -> ..`) recurses forever.
+        let is_link = std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink());
         if path.is_dir() {
-            if !(top && name == CHECKLISTS_DIR) {
+            if !is_link && !(top && name == CHECKLISTS_DIR) {
                 collect_docs(&path, &child_rel, out)?;
             }
         } else if is_md(&path) && !(top && (name == SPEC_FILE || name == PLAN_FILE)) {

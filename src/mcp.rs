@@ -266,7 +266,7 @@ fn free_path(dir: &Path, file_name: &str) -> PathBuf {
 /// Write, reindex and report the plan's warnings (parse + validate).
 fn write_and_index(ctx: &Ctx, path: &Path, bytes: &[u8]) -> Result<WriteResult, OpError> {
     write_atomic(path, bytes).map_err(OpError::internal)?;
-    let id = index_file(&ctx.store, &ctx.tax, path)
+    let id = index_file(&ctx.store, &ctx.tax, &ctx.paths.plans, path)
         .map_err(OpError::internal)?
         .ok_or_else(|| OpError::internal(format!("{} vanished", path.display())))?;
     let plan = get_plan(ctx, &id)?;

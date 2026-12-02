@@ -154,7 +154,7 @@ async fn import_upload(
         let report =
             import_uploads(&files, project.as_deref(), &s.paths).map_err(ApiError::internal)?;
         for p in &report.plans {
-            if let Err(e) = index_file(&s.store, &s.tax, &p.path) {
+            if let Err(e) = index_file(&s.store, &s.tax, &s.paths.plans, &p.path) {
                 eprintln!(
                     "plan-atlas: warning: indexing {} failed: {e:#}",
                     p.path.display()
@@ -378,6 +378,7 @@ fn live_type(ev: &LiveEvent) -> &'static str {
         LiveEvent::AgentStep { .. } => "agent_step",
         LiveEvent::IndexReady => "index_ready",
         LiveEvent::ActivityChanged => "activity_changed",
+        LiveEvent::FeatureChanged { .. } => "feature_changed",
     }
 }
 

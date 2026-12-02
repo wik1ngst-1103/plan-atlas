@@ -126,7 +126,7 @@ pub fn set_task_status_op(
         }
     })?;
     write_atomic(&path, &new).map_err(OpError::internal)?;
-    let id = index_file(store, tax, &path)
+    let id = index_file(store, tax, &paths.plans, &path)
         .map_err(OpError::internal)?
         .unwrap_or_else(|| plan_id.to_string());
     store

@@ -80,3 +80,162 @@ async fn watch_picks_up_new_file() {
     next_event(&mut rx, "demo-9").await;
     assert_eq!(count(&store), 0);
 }
+
+const SPEC: &str = "---
+id: FEAT-shop-003
+project: shop
+feature: 003-product-reviews
+title: Product reviews
+status: active
+created: 2026-12-01
+track:
+  proposed: [checklist]
+  confirmed: true
+  confirmed_at: 2026-12-02
+---
+# Feature Specification: Product reviews
+
+## Requirements
+- **FR-001**: Shoppers can post a review.
+";
+
+const FEATURE_PLAN: &str = "---
+id: PLAN-shop-003
+project: shop
+title: Product reviews plan
+feature: 003-product-reviews
+created: 2026-12-02
+---
+## 04. Task Breakdown
+
+### TASK-001: Review model
+- complexity: 2
+- status: done
+
+Body.
+
+### TASK-002: Review API
+- complexity: 3
+- depends_on: [TASK-001]
+- status: in_progress
+
+Body.
+";
+
+fn write(path: &std::path::Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// `<plans>/shop/003-product-reviews` with spec and plan, plus a flat plan.
+fn feature_fixture(paths: &Paths) -> std::path::PathBuf {
+    let dir = paths.plans.join("shop").join("003-product-reviews");
+    write(&dir.join("spec.md"), SPEC);
+    write(&dir.join("plan.md"), FEATURE_PLAN);
+    write(&dir.join("research.md"), "# Research\nPrior art\n");
+    write(
+        &paths.plans.join("shop").join("flat.md"),
+        &plan_md("demo-1"),
+    );
+    dir
+}
+
+#[test]
+fn scan_indexes_feature_and_its_plan() {
+    let (_d, paths, store, idx) = setup();
+    let dir = feature_fixture(&paths);
+
+    let r = idx.full_scan().unwrap();
+    assert_eq!((r.indexed, r.features, r.removed), (2, 1, 0));
+    assert_eq!(count(&store), 2);
+    let features = store.list_features(None).unwrap();
+    assert_eq!(features.len(), 1);
+    assert_eq!(features[0].id, "FEAT-shop-003");
+    assert_eq!(store.feature_dir("FEAT-shop-003").unwrap(), Some(dir));
+    let plan = store.get_plan("PLAN-shop-003").unwrap().unwrap();
+    assert_eq!(plan.feature.as_deref(), Some("003-product-reviews"));
+    // the feature's research.md is a doc, not a plan
+    let f = store.get_feature("FEAT-shop-003").unwrap().unwrap();
+    assert_eq!(f.docs.len(), 1);
+
+    // a rescan is stable
+    let r = idx.full_scan().unwrap();
+    assert_eq!((r.indexed, r.features, r.removed), (2, 1, 0));
+}
+
+#[test]
+fn scan_removes_deleted_feature() {
+    let (_d, paths, store, idx) = setup();
+    let dir = feature_fixture(&paths);
+    idx.full_scan().unwrap();
+    assert_eq!(store.list_features(None).unwrap().len(), 1);
+
+    std::fs::remove_dir_all(&dir).unwrap();
+    let r = idx.full_scan().unwrap();
+    assert_eq!(r.features, 0);
+    assert!(r.removed >= 2, "plan and feature removed: {r:?}");
+    assert!(store.list_features(None).unwrap().is_empty());
+    assert!(store.get_feature("FEAT-shop-003").unwrap().is_none());
+    assert!(store.get_plan("PLAN-shop-003").unwrap().is_none());
+    assert_eq!(count(&store), 1);
+}
+
+#[tokio::test]
+async fn watch_reindexes_feature_on_checklist_change() {
+    let (_d, paths, store, idx) = setup();
+    let dir = feature_fixture(&paths);
+    idx.full_scan().unwrap();
+    let (tx, mut rx) = broadcast::channel(64);
+    let idx = Indexer::new(
+        paths.clone(),
+        store.clone(),
+        Arc::new(Taxonomy::embedded_default()),
+    );
+    std::fs::create_dir_all(dir.join("checklists")).unwrap();
+    let _h = idx.watch(tx).unwrap();
+
+    write_atomic(
+        &dir.join("checklists").join("security.md"),
+        b"# Security\n- [ ] CHK001 Inputs validated\n",
+    )
+    .unwrap();
+    let found = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if let Ok(LiveEvent::FeatureChanged { feature_id }) = rx.recv().await
+                && feature_id == "FEAT-shop-003"
+            {
+                return;
+            }
+        }
+    })
+    .await;
+    assert!(found.is_ok(), "no FeatureChanged within 3 s");
+    let f = store.get_feature("FEAT-shop-003").unwrap().unwrap();
+    assert_eq!(f.checklists.len(), 1);
+    assert_eq!(f.checklists[0].items[0].id, "CHK001");
+    assert_eq!(f.checklists[0].items[0].text, "Inputs validated");
+}
+
+#[test]
+fn task_status_change_reindexes_feature() {
+    let (_d, paths, store, idx) = setup();
+    let dir = feature_fixture(&paths);
+    idx.full_scan().unwrap();
+    let tax = Taxonomy::embedded_default();
+    let before = store.get_feature("FEAT-shop-003").unwrap().unwrap().derived;
+
+    plan_atlas::ops::set_task_status_op(
+        &store,
+        &tax,
+        &paths,
+        "PLAN-shop-003",
+        "TASK-002",
+        plan_atlas::plan::TaskStatus::Done,
+    )
+    .unwrap();
+
+    let after = store.get_feature("FEAT-shop-003").unwrap().unwrap().derived;
+    let (expected, _) = plan_atlas::feature::load_feature(&tax, &dir).unwrap();
+    assert_ne!(before, after);
+    assert_eq!(after, expected.derived);
+}

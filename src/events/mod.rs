@@ -31,6 +31,10 @@ pub enum LiveEvent {
     },
     /// The launcher's background initial scan (or a later import) finished.
     IndexReady,
+    /// A feature folder was (re)indexed or removed; refetch the feature.
+    FeatureChanged {
+        feature_id: String,
+    },
     /// The set of live agents changed (an agent started, stopped, went idle
     /// or its session was unlinked); refetch `/api/activity`.
     ActivityChanged,
