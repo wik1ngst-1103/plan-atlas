@@ -27,6 +27,10 @@ fn task(id: &str, name: &str, status: TaskStatus, tags: &[&str]) -> Task {
         depends_on: vec![],
         status,
         tags: tags.iter().map(|s| s.to_string()).collect(),
+        story: None,
+        covers: vec![],
+        converge: None,
+        gap: None,
         body_md: format!("body of {name}"),
     }
 }
@@ -45,6 +49,7 @@ fn plan(id: &str, project: &str, tags: &[&str], related: &[(&str, RelationKind)]
             })
             .collect(),
         created: Some("2026-11-01".into()),
+        feature: None,
         sections: vec![Section {
             level: 2,
             title: "Overview".into(),

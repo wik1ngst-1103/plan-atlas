@@ -4,7 +4,7 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use serde_yaml_ng::Value;
 
 use super::model::{
-    Effort, Model, Plan, Relation, RelationKind, Section, Task, TaskStatus, Warning,
+    Effort, Gap, Model, Plan, Relation, RelationKind, Section, Task, TaskStatus, Warning,
 };
 use super::slug::slugify;
 
@@ -15,6 +15,7 @@ struct Frontmatter {
     tags: Vec<String>,
     related: Vec<Relation>,
     created: Option<String>,
+    feature: Option<String>,
 }
 
 fn scalar_string(v: &Value) -> Option<String> {
@@ -54,15 +55,17 @@ fn parse_frontmatter(y: &str, warnings: &mut Vec<Warning>) -> Result<Frontmatter
         tags: Vec::new(),
         related: Vec::new(),
         created: None,
+        feature: None,
     };
     for (k, v) in &map {
         let Some(key) = k.as_str() else { continue };
         match key {
-            "id" | "project" | "title" | "created" => match scalar_string(v) {
+            "id" | "project" | "title" | "created" | "feature" => match scalar_string(v) {
                 Some(s) => match key {
                     "id" => fm.id = Some(s),
                     "project" => fm.project = Some(s),
                     "title" => fm.title = Some(s),
+                    "feature" => fm.feature = Some(s),
                     _ => fm.created = Some(s),
                 },
                 None if v.is_null() => {}
@@ -166,7 +169,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
         .filter(|t| !t.is_empty());
 
     let structured = fm.is_some() && has_tasks_section;
-    let (id, project, title, tags, related, created) = match fm {
+    let (id, project, title, tags, related, created, feature) = match fm {
         Some(f) => (
             f.id.unwrap_or_else(|| stem.clone()),
             f.project.unwrap_or_else(|| "unsorted".to_string()),
@@ -174,6 +177,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
             f.tags,
             f.related,
             f.created,
+            f.feature,
         ),
         None => (
             stem.clone(),
@@ -181,6 +185,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
             h1.unwrap_or_else(|| stem.clone()),
             Vec::new(),
             Vec::new(),
+            None,
             None,
         ),
     };
@@ -192,6 +197,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
         tags,
         related,
         created,
+        feature,
         sections,
         tasks,
         structured,
@@ -330,6 +336,10 @@ fn build_task(id: &str, name: &str, text: &str, warnings: &mut Vec<Warning>) -> 
         depends_on: Vec::new(),
         status: TaskStatus::Todo,
         tags: Vec::new(),
+        story: None,
+        covers: Vec::new(),
+        converge: None,
+        gap: None,
         body_md: String::new(),
     };
     let mut bad = |key: &str, value: &str| {
@@ -372,6 +382,19 @@ fn build_task(id: &str, name: &str, text: &str, warnings: &mut Vec<Warning>) -> 
             },
             "depends_on" => task.depends_on = parse_list(value),
             "tags" => task.tags = parse_list(value),
+            "story" => task.story = Some(value.to_string()).filter(|s| !s.is_empty()),
+            "covers" => task.covers = parse_list(value),
+            "converge" => match value.parse::<u32>() {
+                Ok(n) if n >= 1 => task.converge = Some(n),
+                _ => bad(key, value),
+            },
+            "gap" => match value.to_ascii_lowercase().as_str() {
+                "missing" => task.gap = Some(Gap::Missing),
+                "partial" => task.gap = Some(Gap::Partial),
+                "contradicts" => task.gap = Some(Gap::Contradicts),
+                "unrequested" => task.gap = Some(Gap::Unrequested),
+                _ => bad(key, value),
+            },
             _ => {}
         }
     }

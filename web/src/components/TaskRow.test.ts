@@ -15,6 +15,10 @@ const task: Task = {
   depends_on: [],
   status: 'in_progress',
   tags: [],
+  story: null,
+  covers: [],
+  converge: null,
+  gap: null,
   body_md: '',
 };
 
