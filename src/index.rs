@@ -13,6 +13,7 @@ use tokio::sync::broadcast;
 
 use crate::config::Paths;
 use crate::events::LiveEvent;
+use crate::feature::layout::{FileKind, classify};
 use crate::plan::{Plan, parse_plan, validate};
 use crate::store::Store;
 use crate::taxonomy::Taxonomy;
@@ -39,14 +40,9 @@ pub struct Indexer {
     tax: Arc<Taxonomy>,
 }
 
-/// Only visible `*.md` files under `root` count as plans.
+/// Only visible `*.md` files classified as plans count as plan files.
 fn is_plan_file(root: &Path, path: &Path) -> bool {
-    if path.extension().and_then(|e| e.to_str()) != Some("md") {
-        return false;
-    }
-    let rel = path.strip_prefix(root).unwrap_or(path);
-    !rel.components()
-        .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+    classify(root, path) == Some(FileKind::Plan)
 }
 
 /// The plans root as configured and canonicalized: watchers may report
