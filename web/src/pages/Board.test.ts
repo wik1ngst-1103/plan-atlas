@@ -18,6 +18,10 @@ const task = (id: string, name: string, status: Task['status'], tags: string[] =
   depends_on: [],
   status,
   tags,
+  story: null,
+  covers: [],
+  converge: null,
+  gap: null,
   body_md: '',
 });
 const rows: TaskRow[] = [

@@ -1,6 +1,7 @@
 //! `plan-atlas mcp`: an MCP server over stdio that lets Claude Code author
 //! plans and track task status.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,6 +16,12 @@ use serde_yaml_ng::{Mapping, Value};
 use time::{OffsetDateTime, UtcOffset};
 
 use crate::config::Paths;
+use crate::feature::layout::is_feature_dir_name;
+use crate::feature::model::{OptStep, Step};
+use crate::feature::ops::{
+    activate_spec, create_feature_op, get_constitution_op, record_converge_op, safe_feature_dir,
+    set_track_op, update_constitution_op, update_spec_op, write_checklist_op, write_doc_op,
+};
 use crate::index::index_file;
 use crate::ops::{OpError, lock_dir, safe_plan_path, set_task_status_op, valid_id};
 use crate::plan::{
@@ -26,11 +33,18 @@ use crate::taxonomy::Taxonomy;
 
 const SEARCH_LIMIT: usize = 20;
 const UNTITLED: &str = "Untitled plan";
+const CONSTITUTION_FILE: &str = "constitution.md";
+const SPEC_FILE: &str = "spec.md";
+const PLAN_FILE: &str = "plan.md";
 
 const INSTRUCTIONS: &str = "Plan Atlas stores implementation plans as Markdown files and tracks \
 their tasks. Before writing a plan, call get_taxonomy (tags must come from it) and search_plans \
 (to find related plans for the `related` field). Create plans with create_plan, revise them with \
-update_plan, and call start_task / complete_task when you begin and finish a task.";
+update_plan, and call start_task / complete_task when you begin and finish a task.\n\n\
+Use a feature (create_feature, then create_plan with feature_id) for work that changes \
+user-visible behavior or has two or more steps; the spec, checklists and design docs live in \
+Plan Atlas, never in the repository. Use plain plans (create_plan without feature_id) for small \
+work: bug fixes, config changes, dependency bumps, cleanup. If unsure which, ask the user.";
 
 const CREATE_PLAN_DESC: &str = "Create a new plan file and index it. Returns {plan_id, path, \
 warnings}. Before calling: call get_taxonomy (every tag must be one of its tags) and \
@@ -46,7 +60,10 @@ immediately followed by metadata lines: `- complexity: 1-5`, optionally `- model
 haiku|sonnet|opus` and `- effort: low|medium|high`, `- depends_on: [TASK-001]`, \
 `- status: todo`, `- tags: [<taxonomy tag>]`; then a free Markdown description.\n\n\
 The plan is never rejected for structure problems: fix anything reported in `warnings` with \
-update_plan. `project` defaults to the current git repository's directory name.";
+update_plan. `project` defaults to the current git repository's directory name.\n\n\
+With `feature_id` (e.g. FEAT-my-project-003) the plan is written as that feature's single \
+plan.md (project comes from the feature) and the feature's spec becomes active. It fails if \
+the feature already has a plan: use update_plan afterwards.";
 
 const UPDATE_PLAN_DESC: &str = "Replace the full Markdown of an existing plan (same structure \
 as create_plan) and reindex it. The plan keeps its id, project and created date; those \
@@ -79,6 +96,10 @@ pub struct CreatePlanArgs {
     pub markdown: String,
     /// Project name; defaults to the current git repository's directory name.
     pub project: Option<String>,
+    /// Feature id (e.g. FEAT-my-project-003): write the plan as the feature's
+    /// plan.md instead of a new file in the project. Fails if the feature
+    /// already has a plan (use update_plan).
+    pub feature_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -95,6 +116,103 @@ pub struct TaskArgs {
     pub plan_id: String,
     /// Task id within the plan, e.g. TASK-001.
     pub task_id: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateFeatureArgs {
+    /// Feature title.
+    pub title: String,
+    /// Short kebab-case name for the folder (NNN-short-name); defaults to the title.
+    pub short_name: Option<String>,
+    /// The full spec Markdown (frontmatter is assigned by the server).
+    pub spec_markdown: String,
+    /// Optional requirements quality checklist (`- [ ] CHKnnn ...` items), written
+    /// to checklists/requirements.md.
+    pub requirements_checklist: Option<String>,
+    /// Project name; defaults to the current git repository's directory name.
+    pub project: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateSpecArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// The full new spec Markdown.
+    pub spec_markdown: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetTrackArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// Optional steps to enable: any of "clarify", "checklist", "analyze".
+    pub proposed: Vec<OptStep>,
+    /// One reason for EACH of "clarify", "checklist", "analyze" (keyed by step
+    /// name): why it is enabled, or why it is skipped. Replaces the stored
+    /// reasons, so pass the existing ones for steps you are not re-deciding.
+    #[serde(default)]
+    pub reasons: BTreeMap<String, String>,
+    /// true only after the user confirmed the track (default false).
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct FeatureIdArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ProjectArgs {
+    /// Project name; defaults to the current git repository's directory name.
+    pub project: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WriteDocArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// One of research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md.
+    pub path: String,
+    /// The document Markdown.
+    pub markdown: String,
+    /// Task this document belongs to (recorded in its frontmatter).
+    pub task_id: Option<String>,
+    /// Workflow step it belongs to, e.g. "implement" (recorded in its frontmatter).
+    pub step: Option<Step>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WriteChecklistArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// Checklist domain, e.g. security, api, ui, performance, data: `[a-z0-9][a-z0-9-]*`.
+    pub domain: String,
+    /// Markdown with `- [ ] CHKnnn <question>` items; they are renumbered and appended.
+    pub markdown: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RecordConvergeArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// Number of gaps found between spec and implementation in this round.
+    pub gaps: u32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateConstitutionArgs {
+    /// Project name; defaults to the current git repository's directory name.
+    pub project: Option<String>,
+    /// The full constitution Markdown.
+    pub markdown: String,
+}
+
+#[derive(Debug, Serialize)]
+struct FeatureOut {
+    feature: crate::feature::load::Feature,
+    plan: Option<Plan>,
 }
 
 #[derive(Debug, Serialize)]
@@ -179,7 +297,7 @@ fn default_project(cwd: &Path) -> String {
 }
 
 /// Split `---\n<yaml>---\n<body>`; returns (yaml, body). Body is untouched.
-fn split_frontmatter(md: &str) -> (Option<&str>, &str) {
+pub(crate) fn split_frontmatter(md: &str) -> (Option<&str>, &str) {
     let rest = md.strip_prefix('\u{feff}').unwrap_or(md);
     let Some(rest) = rest
         .strip_prefix("---\n")
@@ -213,9 +331,16 @@ fn first_h1(body: &str) -> Option<String> {
     None
 }
 
-/// Set `id`, `project`, `created` in the frontmatter (creating one with a
-/// `title` if absent); everything else, including the body, is kept as is.
-fn with_frontmatter(md: &str, id: &str, project: &str, created: &str) -> Result<String, OpError> {
+/// Set `id`, `project`, `created` (and `feature` if given) in the frontmatter
+/// (creating one with a `title` if absent); everything else, including the
+/// body, is kept as is.
+fn with_frontmatter(
+    md: &str,
+    id: &str,
+    project: &str,
+    created: &str,
+    feature: Option<&str>,
+) -> Result<String, OpError> {
     let (yaml, body) = split_frontmatter(md);
     let mut map = match yaml {
         Some(y) if y.trim().is_empty() => Mapping::new(),
@@ -247,6 +372,9 @@ fn with_frontmatter(md: &str, id: &str, project: &str, created: &str) -> Result<
         );
     }
     set("created", created);
+    if let Some(f) = feature {
+        set("feature", f);
+    }
     let yaml = serde_yaml_ng::to_string(&Value::Mapping(map)).map_err(OpError::internal)?;
     Ok(format!("---\n{yaml}---\n{body}"))
 }
@@ -266,7 +394,7 @@ fn free_path(dir: &Path, file_name: &str) -> PathBuf {
 /// Write, reindex and report the plan's warnings (parse + validate).
 fn write_and_index(ctx: &Ctx, path: &Path, bytes: &[u8]) -> Result<WriteResult, OpError> {
     write_atomic(path, bytes).map_err(OpError::internal)?;
-    let id = index_file(&ctx.store, &ctx.tax, path)
+    let id = index_file(&ctx.store, &ctx.tax, &ctx.paths.plans, path)
         .map_err(OpError::internal)?
         .ok_or_else(|| OpError::internal(format!("{} vanished", path.display())))?;
     let plan = get_plan(ctx, &id)?;
@@ -289,26 +417,37 @@ fn get_plan(ctx: &Ctx, plan_id: &str) -> Result<Plan, OpError> {
 }
 
 /// Plan ids of `project`: the index plus the frontmatter of every visible
-/// `*.md` in `dir` (files the index may not have picked up yet).
+/// `*.md` in `dir` and every feature folder's `plan.md` (files the index may
+/// not have picked up yet).
 fn known_plan_ids(ctx: &Ctx, project: &str, dir: &Path) -> Result<Vec<String>, OpError> {
     let mut ids = ctx
         .store
         .plan_ids_for_project(project)
         .map_err(OpError::internal)?;
+    let mut push = |path: &Path| {
+        if let Ok(bytes) = std::fs::read(path) {
+            ids.push(parse_plan(&bytes, path).id);
+        }
+    };
     for entry in std::fs::read_dir(dir).map_err(OpError::internal)?.flatten() {
         let path = entry.path();
-        let visible = !entry.file_name().to_string_lossy().starts_with('.');
-        if visible
-            && path.extension().is_some_and(|e| e == "md")
-            && let Ok(bytes) = std::fs::read(&path)
-        {
-            ids.push(parse_plan(&bytes, &path).id);
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == CONSTITUTION_FILE {
+            continue;
+        }
+        if path.extension().is_some_and(|e| e == "md") && path.is_file() {
+            push(&path);
+        } else if is_feature_dir_name(&name) && path.join(SPEC_FILE).is_file() {
+            push(&path.join(PLAN_FILE));
         }
     }
     Ok(ids)
 }
 
 fn create_plan(ctx: &Ctx, args: CreatePlanArgs) -> Result<WriteResult, OpError> {
+    if let Some(feature_id) = &args.feature_id {
+        return create_feature_plan(ctx, feature_id, &args.markdown);
+    }
     let project = match &args.project {
         Some(p) => sanitize_project(p),
         None => ctx.default_project.clone(),
@@ -317,9 +456,40 @@ fn create_plan(ctx: &Ctx, args: CreatePlanArgs) -> Result<WriteResult, OpError> 
     let _lock = lock_dir(&dir)?;
     let id = next_plan_id(&project, &known_plan_ids(ctx, &project, &dir)?);
     let created = ctx.today();
-    let text = with_frontmatter(&args.markdown, &id, &project, &created)?;
+    let text = with_frontmatter(&args.markdown, &id, &project, &created, None)?;
     let title = parse_plan(text.as_bytes(), Path::new(UNTITLED)).title;
     let path = free_path(&dir, &plan_file_name(&created, &title));
+    write_and_index(ctx, &path, text.as_bytes())
+}
+
+/// The feature's `plan.md`: id from the project counter (project dir lock,
+/// then the feature dir lock); spec status Draft → Active.
+fn create_feature_plan(ctx: &Ctx, feature_id: &str, md: &str) -> Result<WriteResult, OpError> {
+    let dir = safe_feature_dir(&ctx.store, &ctx.paths, feature_id)?;
+    let feature = ctx
+        .store
+        .get_feature(feature_id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| OpError::NotFound(format!("feature not found: {feature_id}")))?;
+    let project_dir = dir
+        .parent()
+        .ok_or_else(|| OpError::internal("feature dir has no parent"))?;
+    let project = feature.meta.project;
+    let dir_name = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or_else(|| OpError::internal("feature dir has no name"))?;
+    let _project_lock = lock_dir(project_dir)?;
+    let _lock = lock_dir(&dir)?;
+    let path = dir.join(PLAN_FILE);
+    if path.exists() {
+        return Err(OpError::Invalid(
+            "feature already has a plan; use update_plan".to_string(),
+        ));
+    }
+    let id = next_plan_id(&project, &known_plan_ids(ctx, &project, project_dir)?);
+    let text = with_frontmatter(md, &id, &project, &ctx.today(), Some(&dir_name))?;
+    activate_spec(&dir)?;
     write_and_index(ctx, &path, text.as_bytes())
 }
 
@@ -331,7 +501,13 @@ fn update_plan(ctx: &Ctx, args: UpdatePlanArgs) -> Result<WriteResult, OpError> 
     let _lock = lock_dir(dir)?;
     let old = get_plan(ctx, &args.plan_id)?;
     let created = old.created.unwrap_or_else(|| ctx.today());
-    let text = with_frontmatter(&args.markdown, &old.id, &old.project, &created)?;
+    let text = with_frontmatter(
+        &args.markdown,
+        &old.id,
+        &old.project,
+        &created,
+        old.feature.as_deref(),
+    )?;
     write_and_index(ctx, &path, text.as_bytes())
 }
 
@@ -351,6 +527,26 @@ fn search_plans(ctx: &Ctx, args: SearchPlansArgs) -> Result<crate::store::Search
         found.topics.retain(|t| tags.contains(&t.tag));
     }
     Ok(found)
+}
+
+fn get_feature(ctx: &Ctx, feature_id: &str) -> Result<FeatureOut, OpError> {
+    let feature = ctx
+        .store
+        .get_feature(feature_id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| OpError::NotFound(format!("feature not found: {feature_id}")))?;
+    let plan = match &feature.plan_id {
+        Some(id) => ctx.store.get_plan(id).map_err(OpError::internal)?,
+        None => None,
+    };
+    Ok(FeatureOut { feature, plan })
+}
+
+fn project_or_default(ctx: &Ctx, project: Option<String>) -> String {
+    match project {
+        Some(p) => sanitize_project(&p),
+        None => ctx.default_project.clone(),
+    }
 }
 
 fn taxonomy(tax: &Taxonomy) -> TaxonomyOut<'_> {
@@ -418,6 +614,7 @@ counts, warning count), optionally for one project.",
             let f = PlanFilter {
                 project: args.project,
                 tag: None,
+                standalone: false,
             };
             ctx.store.list_plans(&f).map_err(OpError::internal)
         })
@@ -426,7 +623,7 @@ counts, warning count), optionally for one project.",
 
     #[tool(
         description = "Full-text search over all plans and tasks (accent-insensitive). Returns \
-{plans, tasks, topics}. Call this before create_plan to find plans to list under `related`. \
+{plans, tasks, topics, features}. Call this before create_plan to find plans to list under `related`. \
 `tags` keeps only results carrying all the given taxonomy tags.",
         annotations(read_only_hint = true)
     )]
@@ -472,6 +669,220 @@ and description. Plan and task tags must come from this list; call it before cre
         Parameters(args): Parameters<UpdatePlanArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         self.blocking(move |ctx| update_plan(ctx, args)).await
+    }
+
+    #[tool(
+        description = "Create a feature (spec-driven workflow) for work that changes \
+user-visible behavior or has two or more steps; small work (bug fixes, config, dependency bumps, \
+cleanup) uses plain create_plan instead. Allocates the next NNN number, creates the feature \
+folder and writes spec.md (frontmatter is assigned by the server). Write the spec for the WHAT \
+and WHY, not the how; mark unknowns with [NEEDS CLARIFICATION]. `requirements_checklist` \
+optionally writes checklists/requirements.md. Returns the feature (meta.id is the feature_id). \
+Next: call set_track to propose the optional steps."
+    )]
+    async fn create_feature(
+        &self,
+        Parameters(args): Parameters<CreateFeatureArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            let project = project_or_default(ctx, args.project);
+            create_feature_op(
+                &ctx.store,
+                &ctx.tax,
+                &ctx.paths,
+                &project,
+                &args.title,
+                args.short_name.as_deref(),
+                &args.spec_markdown,
+                args.requirements_checklist.as_deref(),
+                &ctx.today(),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Replace the spec Markdown of a feature. The server-managed frontmatter \
+(id, track, converge) is kept. A converged feature whose spec body changed becomes active again."
+    )]
+    async fn update_spec(
+        &self,
+        Parameters(args): Parameters<UpdateSpecArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            update_spec_op(
+                &ctx.store,
+                &ctx.tax,
+                &ctx.paths,
+                &args.feature_id,
+                &args.spec_markdown,
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Write the feature's track: which optional steps are enabled, with a \
+reason each. Enable clarify when the spec still has [NEEDS CLARIFICATION] or vague scope; \
+checklist when it touches security, API, UI, performance or data (one checklist per domain); \
+analyze when there are 2+ user stories, more than ~15 tasks, or the project has a constitution. \
+Call it right after the spec with confirmed=false, then ask the user; call it again with \
+confirmed=true once they agree. Do not start the plan step until the track is confirmed. \
+Re-proposing (e.g. enabling analyze after the tasks step) resets confirmed to false."
+    )]
+    async fn set_track(
+        &self,
+        Parameters(args): Parameters<SetTrackArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            set_track_op(
+                &ctx.store,
+                &ctx.tax,
+                &ctx.paths,
+                &args.feature_id,
+                args.proposed,
+                args.reasons,
+                args.confirmed,
+                &ctx.today(),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Get one feature in full: parsed spec, track, per-step state and the \
+current step (derived), checklists (items and ticked state), docs, and the linked plan. \
+Returns {feature, plan} (plan is null until create_plan with feature_id). Before implementing, \
+check that every checklist is fully ticked; if not, stop and ask the user whether to continue.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_feature(
+        &self,
+        Parameters(args): Parameters<FeatureIdArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| get_feature(ctx, &args.feature_id))
+            .await
+    }
+
+    #[tool(
+        description = "List features (id, project, title, status, current step, task and done \
+counts, whether a checklist is pending), optionally for one project.",
+        annotations(read_only_hint = true)
+    )]
+    async fn list_features(
+        &self,
+        Parameters(args): Parameters<ListPlansArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            ctx.store
+                .list_features(args.project.as_deref())
+                .map_err(OpError::internal)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Write a design or task document into the feature folder. `path` must be \
+one of research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md (no \
+`..`, no absolute paths). `task_id` and `step` are recorded in the document's frontmatter. \
+analysis.md also records the hash of the current task set, so it is flagged stale when tasks \
+change. Overwrites an existing file."
+    )]
+    async fn write_doc(
+        &self,
+        Parameters(args): Parameters<WriteDocArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            write_doc_op(
+                &ctx.store,
+                &ctx.tax,
+                &ctx.paths,
+                &args.feature_id,
+                &args.path,
+                &args.markdown,
+                args.task_id.as_deref(),
+                args.step,
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Create checklists/<domain>.md or append items to it (one checklist per \
+domain: security, api, ui, ...). Items are \"unit tests for requirements writing\": each asks \
+whether a requirement is complete, clear, consistent and measurable (e.g. \"Is the error \
+state specified for X?\"), never whether the code works. Write them as `- [ ] CHKnnn <question>`; \
+all items are generated unchecked and renumbered to continue after existing ones. Existing \
+items are never removed or ticked; the user ticks them in the web app."
+    )]
+    async fn write_checklist(
+        &self,
+        Parameters(args): Parameters<WriteChecklistArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            write_checklist_op(
+                &ctx.store,
+                &ctx.tax,
+                &ctx.paths,
+                &args.feature_id,
+                &args.domain,
+                &args.markdown,
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Record a converge round (comparing the finished work against the spec): \
+`gaps` is the number of gaps found. gaps=0 marks the feature converged; gaps>0 keeps it active \
+(create tasks for the gaps with update_plan). Only run a gaps=0 round once every task is done."
+    )]
+    async fn record_converge(
+        &self,
+        Parameters(args): Parameters<RecordConvergeArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            record_converge_op(
+                &ctx.store,
+                &ctx.tax,
+                &ctx.paths,
+                &args.feature_id,
+                args.gaps,
+                &ctx.today(),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read the project's constitution.md (project-wide principles). Returns \
+the Markdown, or null if the project has none. `project` defaults to the current repository.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_constitution(
+        &self,
+        Parameters(args): Parameters<ProjectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            let project = project_or_default(ctx, args.project);
+            get_constitution_op(&ctx.paths, &project)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Write the project's constitution.md (replaces the whole file). Optional, \
+once per project; a project with a constitution should enable the analyze step."
+    )]
+    async fn update_constitution(
+        &self,
+        Parameters(args): Parameters<UpdateConstitutionArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            let project = project_or_default(ctx, args.project);
+            update_constitution_op(&ctx.store, &ctx.tax, &ctx.paths, &project, &args.markdown)
+        })
+        .await
     }
 
     #[tool(
@@ -540,7 +951,7 @@ mod tests {
     #[test]
     fn frontmatter_overwrites_only_assigned_keys() {
         let md = "---\nid: OLD\ntitle: T\nowner: a\n---\nbody\n---\n";
-        let out = with_frontmatter(md, "PLAN-p-001", "p", "2026-11-27").unwrap();
+        let out = with_frontmatter(md, "PLAN-p-001", "p", "2026-11-27", None).unwrap();
         assert_eq!(
             out,
             "---\nid: PLAN-p-001\ntitle: T\nowner: a\nproject: p\ncreated: 2026-11-27\n---\nbody\n---\n"
@@ -549,6 +960,6 @@ mod tests {
 
     #[test]
     fn invalid_frontmatter_is_an_error() {
-        assert!(with_frontmatter("---\n: [\n---\nx\n", "i", "p", "d").is_err());
+        assert!(with_frontmatter("---\n: [\n---\nx\n", "i", "p", "d", None).is_err());
     }
 }

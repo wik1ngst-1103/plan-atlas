@@ -4,7 +4,7 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use serde_yaml_ng::Value;
 
 use super::model::{
-    Effort, Model, Plan, Relation, RelationKind, Section, Task, TaskStatus, Warning,
+    Effort, Gap, Model, Plan, Relation, RelationKind, Section, Task, TaskStatus, Warning,
 };
 use super::slug::slugify;
 
@@ -15,6 +15,7 @@ struct Frontmatter {
     tags: Vec<String>,
     related: Vec<Relation>,
     created: Option<String>,
+    feature: Option<String>,
 }
 
 fn scalar_string(v: &Value) -> Option<String> {
@@ -54,15 +55,17 @@ fn parse_frontmatter(y: &str, warnings: &mut Vec<Warning>) -> Result<Frontmatter
         tags: Vec::new(),
         related: Vec::new(),
         created: None,
+        feature: None,
     };
     for (k, v) in &map {
         let Some(key) = k.as_str() else { continue };
         match key {
-            "id" | "project" | "title" | "created" => match scalar_string(v) {
+            "id" | "project" | "title" | "created" | "feature" => match scalar_string(v) {
                 Some(s) => match key {
                     "id" => fm.id = Some(s),
                     "project" => fm.project = Some(s),
                     "title" => fm.title = Some(s),
+                    "feature" => fm.feature = Some(s),
                     _ => fm.created = Some(s),
                 },
                 None if v.is_null() => {}
@@ -103,9 +106,9 @@ fn parse_frontmatter(y: &str, warnings: &mut Vec<Warning>) -> Result<Frontmatter
     Ok(fm)
 }
 
-struct Heading {
-    level: u8,
-    title: String,
+pub(crate) struct Heading {
+    pub(crate) level: u8,
+    pub(crate) title: String,
     /// Byte range of the heading itself within the body text.
     start: usize,
     end: usize,
@@ -166,7 +169,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
         .filter(|t| !t.is_empty());
 
     let structured = fm.is_some() && has_tasks_section;
-    let (id, project, title, tags, related, created) = match fm {
+    let (id, project, title, tags, related, created, feature) = match fm {
         Some(f) => (
             f.id.unwrap_or_else(|| stem.clone()),
             f.project.unwrap_or_else(|| "unsorted".to_string()),
@@ -174,6 +177,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
             f.tags,
             f.related,
             f.created,
+            f.feature,
         ),
         None => (
             stem.clone(),
@@ -181,6 +185,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
             h1.unwrap_or_else(|| stem.clone()),
             Vec::new(),
             Vec::new(),
+            None,
             None,
         ),
     };
@@ -192,6 +197,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
         tags,
         related,
         created,
+        feature,
         sections,
         tasks,
         structured,
@@ -206,7 +212,7 @@ fn is_task_section(title: &str) -> bool {
 }
 
 /// Returns (yaml, rest). Frontmatter is delimited by `---` lines at file start.
-fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
+pub(crate) fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
     let Some(rest) = text.strip_prefix("---\n") else {
         return (None, text);
     };
@@ -220,7 +226,7 @@ fn split_frontmatter(text: &str) -> (Option<&str>, &str) {
     (None, text)
 }
 
-fn scan_headings(body: &str) -> Vec<Heading> {
+pub(crate) fn scan_headings(body: &str) -> Vec<Heading> {
     let mut out = Vec::new();
     let mut current: Option<Heading> = None;
     for (ev, range) in Parser::new_ext(body, Options::empty()).into_offset_iter() {
@@ -272,7 +278,23 @@ fn body_of<'a>(body: &'a str, headings: &[Heading], i: usize) -> &'a str {
     body[from..to].trim()
 }
 
-fn build_sections(body: &str, headings: &[Heading]) -> Vec<Section> {
+/// Text before the first H2/H3 with any H1 heading lines removed, trimmed.
+pub(crate) fn intro_text(body: &str, headings: &[Heading]) -> String {
+    let to = headings
+        .iter()
+        .find(|h| h.level == 2 || h.level == 3)
+        .map_or(body.len(), |h| h.start);
+    let mut out = String::new();
+    let mut from = 0;
+    for h in headings.iter().filter(|h| h.level == 1 && h.start < to) {
+        out.push_str(&body[from..h.start]);
+        from = h.end.min(to);
+    }
+    out.push_str(&body[from..to]);
+    out.trim().to_string()
+}
+
+pub(crate) fn build_sections(body: &str, headings: &[Heading]) -> Vec<Section> {
     let mut roots: Vec<Section> = Vec::new();
     for (i, h) in headings.iter().enumerate() {
         if h.level != 2 && h.level != 3 {
@@ -330,6 +352,10 @@ fn build_task(id: &str, name: &str, text: &str, warnings: &mut Vec<Warning>) -> 
         depends_on: Vec::new(),
         status: TaskStatus::Todo,
         tags: Vec::new(),
+        story: None,
+        covers: Vec::new(),
+        converge: None,
+        gap: None,
         body_md: String::new(),
     };
     let mut bad = |key: &str, value: &str| {
@@ -372,6 +398,19 @@ fn build_task(id: &str, name: &str, text: &str, warnings: &mut Vec<Warning>) -> 
             },
             "depends_on" => task.depends_on = parse_list(value),
             "tags" => task.tags = parse_list(value),
+            "story" => task.story = Some(value.to_string()).filter(|s| !s.is_empty()),
+            "covers" => task.covers = parse_list(value),
+            "converge" => match value.parse::<u32>() {
+                Ok(n) if n >= 1 => task.converge = Some(n),
+                _ => bad(key, value),
+            },
+            "gap" => match value.to_ascii_lowercase().as_str() {
+                "missing" => task.gap = Some(Gap::Missing),
+                "partial" => task.gap = Some(Gap::Partial),
+                "contradicts" => task.gap = Some(Gap::Contradicts),
+                "unrequested" => task.gap = Some(Gap::Unrequested),
+                _ => bad(key, value),
+            },
             _ => {}
         }
     }

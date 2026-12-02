@@ -18,6 +18,7 @@ const plan = (id: string, title: string, created: string): PlanSummary => ({
   done_count: 1,
   structured: true,
   warnings_count: 0,
+  feature: null,
   tasks: [],
 });
 const task = (id: string, name: string): Task => ({
@@ -29,6 +30,10 @@ const task = (id: string, name: string): Task => ({
   depends_on: [],
   status: 'todo',
   tags: [],
+  story: null,
+  covers: [],
+  converge: null,
+  gap: null,
   body_md: '',
 });
 const results = (title: string): SearchResults => ({
@@ -43,6 +48,7 @@ const results = (title: string): SearchResults => ({
     },
   ],
   topics: [{ tag: 'domain/security', plans: 1, tasks: 2 }],
+  features: [],
 });
 
 type Pending = { q: string; resolve: (body: unknown) => void };
@@ -199,7 +205,7 @@ describe('Search', () => {
 
     await fireEvent.input(input, { target: { value: 'zzz' } });
     await new Promise((r) => setTimeout(r, 140));
-    pending[0].resolve({ plans: [], tasks: [], topics: [] });
+    pending[0].resolve({ plans: [], tasks: [], topics: [], features: [] });
     await settle();
     expect(screen.getByText(/No results for “zzz”/)).toBeTruthy();
 

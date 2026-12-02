@@ -150,6 +150,42 @@
     </div>
   </section>
 
+  <section class="flow" aria-labelledby="flow-title">
+    <div class="container">
+      <div class="head">
+        <h2 id="flow-title" data-i18n="flTitle">From idea to checked work, one step at a time</h2>
+        <p class="lead" data-i18n="flLead">For anything a user will see, Claude follows a spec-driven workflow: specify, plan, tasks, implement, converge. Everything it writes is saved in Plan Atlas, and the Flow tab shows where the feature is.</p>
+      </div>
+      <figure class="shot shot--wide">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/shots/feature-flow-dark.webp" data-i18n-srcset="flDark">
+          <img src="assets/shots/feature-flow-light.webp" data-i18n-src="flImg" width="2000" height="760" loading="lazy" decoding="async"
+               alt="The Flow tab of a feature: boxes for Specify, Clarify, Plan, Checklist, Tasks, Analyze, Implement and Converge, each with the documents it produced, and a loop arrow from Converge back to Implement."
+               data-i18n-attr="alt:flAlt">
+        </picture>
+      </figure>
+      <table class="pieces flow__steps">
+        <thead><tr><th scope="col" data-i18n="flThStep">Step</th><th scope="col" data-i18n="flThDoes">What happens</th><th scope="col" data-i18n="flThSaved">Saved in Plan Atlas as</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" data-i18n="fl1">Specify</th><td data-i18n="fl1d">Turn the idea into user stories, requirements (FR) and success criteria (SC)</td><td><code>spec.md</code></td></tr>
+          <tr><th scope="row" data-i18n="fl2">Plan</th><td data-i18n="fl2d">Architecture, research, data model and contracts</td><td><code>plan.md</code>, <code>research.md</code>, <code>data-model.md</code></td></tr>
+          <tr><th scope="row" data-i18n="fl3">Tasks</th><td data-i18n="fl3d">Dependency-ordered tasks, each tied to a story and the requirements it covers</td><td data-i18n="fl3w">Section 04 of <code>plan.md</code></td></tr>
+          <tr><th scope="row" data-i18n="fl4">Implement</th><td data-i18n="fl4d">Do the tasks one by one; notes and reports from each task are kept</td><td><code>docs/*.md</code></td></tr>
+          <tr><th scope="row" data-i18n="fl5">Converge</th><td data-i18n="fl5d">Check the finished work against the spec; gaps become new tasks until a round finds none</td><td data-i18n="fl5w">New tasks, round count in <code>spec.md</code></td></tr>
+        </tbody>
+      </table>
+      <table class="pieces flow__steps">
+        <thead><tr><th scope="col" data-i18n="flThOpt">Optional step</th><th scope="col" data-i18n="flThWhen">Turned on when</th><th scope="col" data-i18n="flThSaved2">Saved as</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" data-i18n="fo1">Clarify</th><td data-i18n="fo1d">The spec still has open questions or vague scope</td><td data-i18n="fo1w">A Clarifications section in the spec</td></tr>
+          <tr><th scope="row" data-i18n="fo2">Checklist</th><td data-i18n="fo2d">It touches security, API, UI, performance or data</td><td><code>checklists/&lt;domain&gt;.md</code></td></tr>
+          <tr><th scope="row" data-i18n="fo3">Analyze</th><td data-i18n="fo3d">2 or more user stories, more than about 15 tasks, or the project has a constitution</td><td><code>analysis.md</code></td></tr>
+        </tbody>
+      </table>
+      <p class="note" data-i18n="flNote">Small work, such as a bug fix, a config change or a dependency bump, stays a plain plan. Nothing is copied into your repository: specs, plans and notes live only in <code>~/.plan-atlas</code>.</p>
+    </div>
+  </section>
+
   <section class="band" aria-labelledby="team-title">
     <div class="container band__grid">
       <div class="band__text">
@@ -271,6 +307,10 @@
         <details>
           <summary data-i18n="q6">How do I uninstall it?</summary>
           <p data-i18n="a6">Run <code>plan-atlas uninstall-claude</code> to remove the Skill, hooks and MCP entry, then remove the binary the way you installed it. Your data is in <code>~/.plan-atlas</code>; delete it if you no longer need it.</p>
+        </details>
+        <details>
+          <summary data-i18n="q7">Do I have to run all 9 steps?</summary>
+          <p data-i18n="a7">No. Five steps are always the base: specify, plan, tasks, implement, converge. Clarify, checklist and analyze are optional; Claude proposes them from signals in the spec and you confirm on the web or in chat. Small work skips the workflow and stays a plain plan.</p>
         </details>
       </div>
     </div>

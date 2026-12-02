@@ -32,7 +32,7 @@ enum Command {
     Mcp,
     /// Handle a Claude Code hook event (called by Claude Code)
     Hook,
-    /// Install the Skill, hooks and MCP server into Claude Code
+    /// Install the Skills, hooks and MCP server into Claude Code
     Setup {
         /// Do not ask for confirmation
         #[arg(long, short)]
@@ -102,6 +102,7 @@ fn run(command: Command) -> Result<(), String> {
 }
 
 fn run_serve(args: ServeArgs) -> Result<(), String> {
+    plan_atlas::feature::init_local_offset();
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()

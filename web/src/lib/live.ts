@@ -9,6 +9,7 @@ export type LiveEvent =
   | { type: 'plan_changed'; plan_id: string }
   | { type: 'task_status'; plan_id: string; task_id: string; status: TaskStatus }
   | { type: 'agent_step'; plan_id: string; task_id: string; agent: AgentView }
+  | { type: 'feature_changed'; feature_id: string }
   | { type: 'index_ready' }
   | { type: 'activity_changed' };
 export type LiveEventType = LiveEvent['type'];
@@ -17,6 +18,7 @@ const NAMES: LiveEventType[] = [
   'plan_changed',
   'task_status',
   'agent_step',
+  'feature_changed',
   'index_ready',
   'activity_changed',
 ];

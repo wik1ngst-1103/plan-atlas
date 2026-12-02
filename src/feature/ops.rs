@@ -1,0 +1,481 @@
+//! Write operations on feature folders, shared by the MCP server and the REST
+//! API. Each one holds the feature dir's lock across read → write → reindex
+//! and returns the freshly indexed feature.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_yaml_ng::{Mapping, Value};
+
+use super::load::Feature;
+use super::model::{ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, Step, Track};
+use super::parse::{parse_checklist, parse_spec};
+use super::state::tasks_hash;
+use super::write::{
+    ChecklistError, append_checklist, feature_dir_name, next_feature_number, set_checklist_item,
+    with_spec_frontmatter,
+};
+use crate::config::Paths;
+use crate::index::index_feature_dir;
+use crate::mcp::split_frontmatter;
+use crate::ops::{OpError, lock_dir, valid_id};
+use crate::plan::{parse_plan, write_atomic};
+use crate::project::sanitize_project;
+use crate::store::Store;
+use crate::taxonomy::Taxonomy;
+
+const SPEC_FILE: &str = "spec.md";
+const PLAN_FILE: &str = "plan.md";
+const CHECKLISTS_DIR: &str = "checklists";
+const ANALYSIS_DOC: &str = "analysis.md";
+const CONSTITUTION_FILE: &str = "constitution.md";
+/// Top-level docs `write_doc` may write.
+const TOP_DOCS: [&str; 4] = [
+    "research.md",
+    "data-model.md",
+    "quickstart.md",
+    ANALYSIS_DOC,
+];
+/// Subdirs whose `<name>.md` files `write_doc` may write.
+const DOC_DIRS: [&str; 2] = ["contracts", "docs"];
+
+fn feature_not_found(feature_id: &str) -> OpError {
+    OpError::NotFound(format!("feature not found: {feature_id}"))
+}
+
+/// `[a-z0-9][a-z0-9-]*` (checklist domains, doc names).
+fn valid_name(name: &str) -> bool {
+    let mut b = name.bytes();
+    b.next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && b.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        && name.len() <= 100
+}
+
+/// The feature's folder, only if it resolves to somewhere under `paths.plans`.
+pub fn safe_feature_dir(
+    store: &Store,
+    paths: &Paths,
+    feature_id: &str,
+) -> Result<PathBuf, OpError> {
+    if !valid_id(feature_id) {
+        return Err(feature_not_found(feature_id));
+    }
+    let raw = store
+        .feature_dir(feature_id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| feature_not_found(feature_id))?;
+    let root = std::fs::canonicalize(&paths.plans).map_err(OpError::internal)?;
+    let canonical = std::fs::canonicalize(&raw).map_err(|_| feature_not_found(feature_id))?;
+    if canonical.starts_with(&root) && raw.join(SPEC_FILE).is_file() {
+        // Keep the stored path (see `safe_plan_path`).
+        Ok(raw)
+    } else {
+        Err(feature_not_found(feature_id))
+    }
+}
+
+/// Reindex the feature folder and return it from the store.
+fn reindex(store: &Store, tax: &Taxonomy, dir: &Path) -> Result<Feature, OpError> {
+    let id = index_feature_dir(store, tax, dir)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| OpError::internal(format!("{} has no spec.md", dir.display())))?;
+    store
+        .get_feature(&id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| feature_not_found(&id))
+}
+
+/// Under the feature dir's lock: run `f` on the dir, then reindex.
+fn with_feature(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    f: impl FnOnce(&Path) -> Result<(), OpError>,
+) -> Result<Feature, OpError> {
+    let dir = safe_feature_dir(store, paths, feature_id)?;
+    let _lock = lock_dir(&dir)?;
+    f(&dir)?;
+    reindex(store, tax, &dir)
+}
+
+fn read_text(path: &Path) -> Result<String, OpError> {
+    let bytes = std::fs::read(path).map_err(OpError::internal)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The spec's text and parsed form.
+fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
+    let text = read_text(&dir.join(SPEC_FILE))?;
+    let spec = parse_spec(text.as_bytes(), dir);
+    // Writing back a spec whose frontmatter failed to parse would replace
+    // track/converge/status with defaults. A spec without frontmatter is fine.
+    if let Some(w) = spec
+        .warnings
+        .iter()
+        .find(|w| w.code == "invalid_frontmatter")
+    {
+        return Err(OpError::Invalid(format!(
+            "spec.md frontmatter is invalid ({}); fix it before writing",
+            w.message
+        )));
+    }
+    Ok((text, spec))
+}
+
+/// Write `md` as spec.md with `meta` as its server-managed frontmatter.
+fn write_spec(dir: &Path, md: &str, meta: &FeatureMeta) -> Result<(), OpError> {
+    let text = with_spec_frontmatter(md, meta).map_err(OpError::Invalid)?;
+    write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)
+}
+
+/// Set spec status Draft → Active (a plan was created). Caller holds the
+/// feature dir's lock.
+pub fn activate_spec(dir: &Path) -> Result<(), OpError> {
+    let (text, spec) = read_spec(dir)?;
+    if spec.meta.status != FeatureStatus::Draft {
+        return Ok(());
+    }
+    let mut meta = spec.meta;
+    meta.status = FeatureStatus::Active;
+    write_spec(dir, &text, &meta)
+}
+
+/// Allocate the next `NNN-short-name` folder in the project, write spec.md
+/// (server-managed frontmatter) and, if given, `checklists/requirements.md`.
+#[allow(clippy::too_many_arguments)]
+pub fn create_feature_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    project: &str,
+    title: &str,
+    short_name: Option<&str>,
+    spec_md: &str,
+    requirements_checklist: Option<&str>,
+    today: &str,
+) -> Result<Feature, OpError> {
+    let project = sanitize_project(project);
+    let project_dir = paths.plans.join(&project);
+    // Numbering is serialized on the project dir (lock order: project, then feature).
+    let _project_lock = lock_dir(&project_dir)?;
+    let short = short_name.filter(|s| !s.trim().is_empty()).unwrap_or(title);
+    let mut n = next_feature_number(&project_dir);
+    // A numbered dir without spec.md is not a feature; never write into it.
+    let (name, dir) = loop {
+        let name = feature_dir_name(n, short);
+        let dir = project_dir.join(&name);
+        if !dir.exists() {
+            break (name, dir);
+        }
+        n += 1;
+    };
+    let meta = FeatureMeta {
+        id: format!("FEAT-{project}-{n:03}"),
+        project: project.clone(),
+        feature: name,
+        title: title.to_string(),
+        status: FeatureStatus::Draft,
+        created: Some(today.to_string()),
+        track: Track::default(),
+        converge: Vec::new(),
+    };
+    let text = with_spec_frontmatter(spec_md, &meta).map_err(OpError::Invalid)?;
+    let _lock = lock_dir(&dir)?;
+    write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)?;
+    if let Some(md) = requirements_checklist {
+        let path = dir.join(CHECKLISTS_DIR).join("requirements.md");
+        std::fs::create_dir_all(dir.join(CHECKLISTS_DIR)).map_err(OpError::internal)?;
+        write_atomic(&path, append_checklist(None, md).as_bytes()).map_err(OpError::internal)?;
+    }
+    reindex(store, tax, &dir)
+}
+
+/// Replace the spec body; keeps id/project/feature/created/track/converge.
+/// A converged spec whose body changed becomes active again.
+pub fn update_spec_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    spec_md: &str,
+) -> Result<Feature, OpError> {
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let (old_text, old) = read_spec(dir)?;
+        let mut meta = old.meta;
+        let changed = split_frontmatter(&old_text).1 != split_frontmatter(spec_md).1;
+        if changed && meta.status == FeatureStatus::Converged {
+            meta.status = FeatureStatus::Active;
+        }
+        write_spec(dir, spec_md, &meta)
+    })
+}
+
+/// Write `track`. Confirming sets `confirmed_at` the first time only; a new
+/// unconfirmed proposal keeps it.
+#[allow(clippy::too_many_arguments)]
+pub fn set_track_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    proposed: Vec<OptStep>,
+    reasons: BTreeMap<String, String>,
+    confirmed: bool,
+    today: &str,
+) -> Result<Feature, OpError> {
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let (text, spec) = read_spec(dir)?;
+        let mut meta = spec.meta;
+        let confirmed_at = match meta.track.confirmed_at.take() {
+            None if confirmed => Some(today.to_string()),
+            at => at,
+        };
+        meta.track = Track {
+            proposed,
+            reasons,
+            confirmed,
+            confirmed_at,
+        };
+        write_spec(dir, &text, &meta)
+    })
+}
+
+/// `rel_path` if it is one of the docs `write_doc` may write.
+fn check_doc_path(rel_path: &str) -> Result<(), OpError> {
+    let ok = TOP_DOCS.contains(&rel_path)
+        || rel_path.split_once('/').is_some_and(|(d, f)| {
+            DOC_DIRS.contains(&d) && f.strip_suffix(".md").is_some_and(valid_name)
+        });
+    if ok {
+        Ok(())
+    } else {
+        Err(OpError::Invalid(format!(
+            "invalid doc path {rel_path:?}: allowed are research.md, data-model.md, \
+             quickstart.md, analysis.md, contracts/<name>.md, docs/<name>.md \
+             (<name> = [a-z0-9][a-z0-9-]*)"
+        )))
+    }
+}
+
+/// Set (`Some`) or remove (`None`) keys in `md`'s frontmatter. Without any
+/// frontmatter and nothing to set, `md` is returned unchanged.
+fn set_frontmatter_keys(md: &str, keys: &[(&str, Option<Value>)]) -> Result<String, OpError> {
+    let (yaml, body) = split_frontmatter(md);
+    if yaml.is_none() && keys.iter().all(|(_, v)| v.is_none()) {
+        return Ok(md.to_string());
+    }
+    let mut map = match yaml.map(serde_yaml_ng::from_str::<Value>) {
+        None | Some(Ok(Value::Null)) => Mapping::new(),
+        Some(Ok(Value::Mapping(m))) => m,
+        Some(Ok(_)) => {
+            return Err(OpError::Invalid(
+                "frontmatter must be a YAML mapping".to_string(),
+            ));
+        }
+        Some(Err(e)) => {
+            return Err(OpError::Invalid(format!(
+                "frontmatter is not valid YAML: {e}"
+            )));
+        }
+    };
+    for (k, v) in keys {
+        match v {
+            Some(v) => {
+                map.insert(Value::String(k.to_string()), v.clone());
+            }
+            None => {
+                map.remove(*k);
+            }
+        }
+    }
+    let yaml = serde_yaml_ng::to_string(&Value::Mapping(map)).map_err(OpError::internal)?;
+    Ok(format!("---\n{yaml}---\n{body}"))
+}
+
+/// Write a design doc or task doc. `task`/`step` go into its frontmatter;
+/// `analysis.md` also records the current plan's `tasks_hash`.
+#[allow(clippy::too_many_arguments)]
+pub fn write_doc_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    rel_path: &str,
+    md: &str,
+    task_id: Option<&str>,
+    step: Option<Step>,
+) -> Result<Feature, OpError> {
+    check_doc_path(rel_path)?;
+    if let Some(t) = task_id
+        && !valid_id(t)
+    {
+        return Err(OpError::Invalid(format!("invalid task id: {t}")));
+    }
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let mut keys: Vec<(&str, Option<Value>)> = Vec::new();
+        if let Some(t) = task_id {
+            keys.push(("task", Some(Value::String(t.to_string()))));
+        }
+        if let Some(s) = step {
+            keys.push((
+                "step",
+                Some(serde_yaml_ng::to_value(s).map_err(OpError::internal)?),
+            ));
+        }
+        if rel_path == ANALYSIS_DOC {
+            let plan_path = dir.join(PLAN_FILE);
+            let hash = if plan_path.is_file() {
+                let bytes = std::fs::read(&plan_path).map_err(OpError::internal)?;
+                Some(Value::String(tasks_hash(&parse_plan(&bytes, &plan_path))))
+            } else {
+                None
+            };
+            keys.push(("tasks_hash", hash));
+        }
+        let text = set_frontmatter_keys(md, &keys)?;
+        let path = dir.join(rel_path);
+        let parent = path
+            .parent()
+            .ok_or_else(|| OpError::internal("doc path has no parent"))?;
+        std::fs::create_dir_all(parent).map_err(OpError::internal)?;
+        // A symlinked `docs/` must not lead outside the feature folder.
+        let inside = std::fs::canonicalize(parent)
+            .and_then(|p| Ok(p.starts_with(std::fs::canonicalize(dir)?)))
+            .map_err(OpError::internal)?;
+        if !inside {
+            return Err(OpError::Invalid(format!(
+                "{rel_path} resolves outside the feature folder"
+            )));
+        }
+        write_atomic(&path, text.as_bytes()).map_err(OpError::internal)
+    })
+}
+
+fn checklist_path(dir: &Path, domain: &str) -> Result<PathBuf, OpError> {
+    if !valid_name(domain) {
+        return Err(OpError::Invalid(format!(
+            "invalid checklist domain {domain:?} (expected [a-z0-9][a-z0-9-]*)"
+        )));
+    }
+    Ok(dir.join(CHECKLISTS_DIR).join(format!("{domain}.md")))
+}
+
+/// Create `checklists/<domain>.md` or append `md`'s items to it (existing
+/// lines untouched, CHK numbers continue).
+pub fn write_checklist_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    domain: &str,
+    md: &str,
+) -> Result<Feature, OpError> {
+    if parse_checklist(append_checklist(None, md).as_bytes(), domain)
+        .items
+        .is_empty()
+    {
+        return Err(OpError::Invalid(
+            "checklist has no `- [ ] CHK###` items".to_string(),
+        ));
+    }
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let path = checklist_path(dir, domain)?;
+        let existing = if path.is_file() {
+            Some(read_text(&path)?)
+        } else {
+            None
+        };
+        let text = append_checklist(existing.as_deref(), md);
+        std::fs::create_dir_all(dir.join(CHECKLISTS_DIR)).map_err(OpError::internal)?;
+        write_atomic(&path, text.as_bytes()).map_err(OpError::internal)
+    })
+}
+
+/// Tick or untick one `CHKnnn` item of `checklists/<domain>.md`.
+pub fn set_checklist_item_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    domain: &str,
+    chk: &str,
+    checked: bool,
+) -> Result<Feature, OpError> {
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let path = checklist_path(dir, domain)?;
+        if !path.is_file() {
+            return Err(OpError::NotFound(format!("checklist not found: {domain}")));
+        }
+        let bytes = std::fs::read(&path).map_err(OpError::internal)?;
+        let new = set_checklist_item(&bytes, chk, checked).map_err(|e| match e {
+            ChecklistError::ItemNotFound(_) => {
+                OpError::NotFound(format!("checklist item not found: {chk} in {domain}"))
+            }
+        })?;
+        write_atomic(&path, &new).map_err(OpError::internal)
+    })
+}
+
+/// Append a converge round; `gaps == 0` → converged, otherwise active.
+pub fn record_converge_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    gaps: u32,
+    today: &str,
+) -> Result<Feature, OpError> {
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let (text, spec) = read_spec(dir)?;
+        let mut meta = spec.meta;
+        let round = meta.converge.last().map_or(0, |r| r.round) + 1;
+        meta.converge.push(ConvergeRound {
+            round,
+            gaps,
+            at: today.to_string(),
+        });
+        meta.status = if gaps == 0 {
+            FeatureStatus::Converged
+        } else {
+            FeatureStatus::Active
+        };
+        write_spec(dir, &text, &meta)
+    })
+}
+
+fn constitution_path(paths: &Paths, project: &str) -> (PathBuf, PathBuf) {
+    let dir = paths.plans.join(sanitize_project(project));
+    (dir.join(CONSTITUTION_FILE), dir)
+}
+
+/// The project's `constitution.md`, if any.
+pub fn get_constitution_op(paths: &Paths, project: &str) -> Result<Option<String>, OpError> {
+    let (path, _) = constitution_path(paths, project);
+    match std::fs::read(&path) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(OpError::internal(e)),
+    }
+}
+
+/// Write the project's `constitution.md` under the project dir's lock and
+/// reindex the project's features (`has_constitution`).
+pub fn update_constitution_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    project: &str,
+    md: &str,
+) -> Result<(), OpError> {
+    let (path, dir) = constitution_path(paths, project);
+    let _lock = lock_dir(&dir)?;
+    write_atomic(&path, md.as_bytes()).map_err(OpError::internal)?;
+    for feature_dir in store.all_feature_dirs().map_err(OpError::internal)? {
+        if feature_dir.parent() == Some(dir.as_path()) {
+            index_feature_dir(store, tax, &feature_dir).map_err(OpError::internal)?;
+        }
+    }
+    Ok(())
+}

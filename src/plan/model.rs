@@ -48,6 +48,16 @@ pub struct Relation {
     pub kind: RelationKind,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../web/src/lib/generated/")]
+pub enum Gap {
+    Missing,
+    Partial,
+    Contradicts,
+    Unrequested,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../web/src/lib/generated/")]
 pub struct Task {
@@ -59,6 +69,10 @@ pub struct Task {
     pub depends_on: Vec<String>,
     pub status: TaskStatus,
     pub tags: Vec<String>,
+    pub story: Option<String>,
+    pub covers: Vec<String>,
+    pub converge: Option<u32>,
+    pub gap: Option<Gap>,
     pub body_md: String,
 }
 
@@ -112,6 +126,7 @@ pub struct Plan {
     pub tags: Vec<String>,
     pub related: Vec<Relation>,
     pub created: Option<String>,
+    pub feature: Option<String>,
     pub sections: Vec<Section>,
     pub tasks: Vec<Task>,
     pub structured: bool,

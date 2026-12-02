@@ -11,7 +11,7 @@ use super::{
 };
 use crate::plan::{Plan, RelationKind, Section, Task, TaskStatus};
 
-fn path_str(p: &Path) -> String {
+pub(super) fn path_str(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
@@ -40,7 +40,7 @@ fn status_from_str(s: &str) -> TaskStatus {
     }
 }
 
-fn collect_section_text(sections: &[Section], out: &mut String) {
+pub(super) fn collect_section_text(sections: &[Section], out: &mut String) {
     for s in sections {
         out.push_str(&s.title);
         out.push('\n');
@@ -74,7 +74,8 @@ fn record_fts_row(conn: &Connection, plan_id: &str) -> Result<()> {
 const SUMMARY_SQL: &str =
     "SELECT p.id, p.project, p.title, p.created, p.structured, p.warnings_count,
         (SELECT count(*) FROM tasks t WHERE t.plan_id = p.id),
-        (SELECT count(*) FROM tasks t WHERE t.plan_id = p.id AND t.status = 'done')
+        (SELECT count(*) FROM tasks t WHERE t.plan_id = p.id AND t.status = 'done'),
+        p.feature
      FROM plans p";
 
 fn query_summaries(
@@ -95,6 +96,7 @@ fn query_summaries(
                 warnings_count: r.get(5)?,
                 task_count: r.get(6)?,
                 done_count: r.get(7)?,
+                feature: r.get(8)?,
                 tags: vec![],
                 tasks: vec![],
             })
@@ -204,16 +206,16 @@ impl Store {
 
     fn upsert_in(&self, tx: &Connection, plan: &Plan) -> Result<()> {
         let path = path_str(&plan.source_path);
-        let existing: Option<(String, String)> = tx
+        let existing: Option<(String, String, Option<String>)> = tx
             .query_row(
-                "SELECT hash, path FROM plans WHERE id = ?1",
+                "SELECT hash, path, feature FROM plans WHERE id = ?1",
                 [&plan.id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
         if existing
             .as_ref()
-            .is_some_and(|(h, p)| *h == plan.content_hash && *p == path)
+            .is_some_and(|(h, p, f)| *h == plan.content_hash && *p == path && *f == plan.feature)
         {
             return Ok(());
         }
@@ -232,8 +234,8 @@ impl Store {
         }
 
         tx.execute(
-            "INSERT INTO plans (id, project, title, path, json, hash, created, structured, warnings_count)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO plans (id, project, title, path, json, hash, created, structured, warnings_count, feature)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 plan.id,
                 plan.project,
@@ -244,6 +246,7 @@ impl Store {
                 plan.created,
                 plan.structured,
                 plan.warnings.len() as i64,
+                plan.feature,
             ],
         )?;
         for tag in &plan.tags {
@@ -351,8 +354,9 @@ impl Store {
             "WHERE (?1 IS NULL OR p.project = ?1)
                AND (?2 IS NULL
                     OR EXISTS (SELECT 1 FROM plan_tags g WHERE g.plan_id = p.id AND g.tag = ?2)
-                    OR EXISTS (SELECT 1 FROM task_tags g WHERE g.plan_id = p.id AND g.tag = ?2))",
-            &[&f.project, &f.tag],
+                    OR EXISTS (SELECT 1 FROM task_tags g WHERE g.plan_id = p.id AND g.tag = ?2))
+               AND (?3 = 0 OR p.feature IS NULL)",
+            &[&f.project, &f.tag, &f.standalone],
         )
     }
 

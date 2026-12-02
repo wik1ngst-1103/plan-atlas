@@ -13,6 +13,7 @@ const plan = (id: string, tasks = 3): PlanSummary => ({
   done_count: 0,
   structured: true,
   warnings_count: 0,
+  feature: null,
   tasks: [],
 });
 const nodes = [

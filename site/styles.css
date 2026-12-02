@@ -122,6 +122,12 @@ code { font-family: var(--font-body); font-size: 0.92em; }
 .pieces tbody th { width: 22%; font-weight: 800; font-size: var(--text-title); line-height: 1.2; }
 .pieces td:last-child { width: 36%; color: var(--color-ink-2); font-size: var(--text-sm); overflow-wrap: anywhere; }
 
+/* ---------- workflow ---------- */
+.flow { padding-block: var(--section-gap-s) var(--section-gap); border-top: var(--rule-hair) solid var(--color-rule); }
+.flow .head > .lead { grid-column: 1 / 11; }
+.flow .shot { margin-bottom: var(--space-2xl); }
+.flow__steps { margin-bottom: var(--space-2xl); }
+
 /* ---------- privacy ---------- */
 .privacy { padding-block: var(--section-gap-s) var(--section-gap); border-top: var(--rule-hair) solid var(--color-rule); }
 .plates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-columns); margin: var(--space-2xl) 0 0; padding: 0; list-style: none; }
@@ -178,6 +184,7 @@ html:not(.js) .tabs { display: none; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 60rem) {
+  .flow .head > .lead { grid-column: 1 / -1; }
   .head > h2, .head--split > :last-child:not(h2) { grid-column: 1 / -1; }
   .showcase__text, .phone, .band__text, .shot--portrait, .install__head, .install__body, .faq h2, .faq__list, .footer__mark, .footer__text, .footer__links { grid-column: 1 / -1; }
   .phone { width: min(100%, 22rem); }

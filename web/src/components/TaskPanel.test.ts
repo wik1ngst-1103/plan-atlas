@@ -16,6 +16,7 @@ const detail: PlanDetail = {
   tags: [],
   related: [],
   created: null,
+  feature: null,
   sections: [],
   tasks: [
     {
@@ -27,6 +28,10 @@ const detail: PlanDetail = {
       depends_on: [],
       status: 'done',
       tags: [],
+      story: null,
+      covers: [],
+      converge: null,
+      gap: null,
       body_md: '',
     },
     {
@@ -38,6 +43,10 @@ const detail: PlanDetail = {
       depends_on: ['TASK-001'],
       status: 'in_progress',
       tags: [],
+      story: null,
+      covers: [],
+      converge: null,
+      gap: null,
       body_md: 'Rotate **refresh** tokens.<script>alert(1)</script>',
     },
   ],

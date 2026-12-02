@@ -2,7 +2,7 @@ use anyhow::Result;
 use rusqlite::params;
 use unicode_normalization::UnicodeNormalization;
 
-use super::{PlanSummary, SearchResults, Store, TaskRow};
+use super::{FeatureSummary, PlanSummary, SearchResults, Store, TaskRow};
 
 /// Lowercase, strip combining marks and map đ/Đ to d, so that text and
 /// queries compare without regard to Vietnamese diacritics.
@@ -32,13 +32,14 @@ impl Store {
             plans: vec![],
             tasks: vec![],
             topics: vec![],
+            features: vec![],
         };
         let Some(fts) = fts_query(q) else {
             return Ok(empty);
         };
         let limit_i = i64::try_from(limit).unwrap_or(i64::MAX);
 
-        let (plan_ids, task_refs) = {
+        let (plan_ids, task_refs, feature_ids) = {
             let conn = self.conn();
             let mut stmt = conn.prepare(
                 "SELECT ref FROM search_fts WHERE search_fts MATCH ?1 AND kind = ?2
@@ -49,7 +50,19 @@ impl Store {
                     .query_map(params![fts, kind, limit_i], |r| r.get(0))?
                     .collect::<rusqlite::Result<_>>()?)
             };
-            (refs("plan")?, refs("task")?)
+            // A feature matches through its spec row or any doc/checklist row:
+            // keep the best rank per feature.
+            let mut feature_ids: Vec<String> = conn
+                .prepare(
+                    "SELECT ref FROM search_fts WHERE search_fts MATCH ?1
+                     AND kind IN ('feature', 'doc') ORDER BY rank",
+                )?
+                .query_map([&fts], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut seen = std::collections::HashSet::new();
+            feature_ids.retain(|id| seen.insert(id.clone()));
+            feature_ids.truncate(limit);
+            (refs("plan")?, refs("task")?, feature_ids)
         };
 
         let mut plans: Vec<PlanSummary> = Vec::new();
@@ -64,6 +77,13 @@ impl Store {
                 && let Some(t) = self.task_row(plan_id, task_id)?
             {
                 tasks.push(t);
+            }
+        }
+
+        let mut features: Vec<FeatureSummary> = Vec::new();
+        for id in &feature_ids {
+            if let Some(f) = self.feature_summary(id)? {
+                features.push(f);
             }
         }
 
@@ -88,6 +108,7 @@ impl Store {
             plans,
             tasks,
             topics,
+            features,
         })
     }
 

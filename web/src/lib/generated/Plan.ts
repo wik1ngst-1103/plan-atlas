@@ -4,4 +4,4 @@ import type { Section } from "./Section";
 import type { Task } from "./Task";
 import type { Warning } from "./Warning";
 
-export type Plan = { id: string, project: string, title: string, tags: Array<string>, related: Array<Relation>, created: string | null, sections: Array<Section>, tasks: Array<Task>, structured: boolean, source_path: string, content_hash: string, warnings: Array<Warning>, };
+export type Plan = { id: string, project: string, title: string, tags: Array<string>, related: Array<Relation>, created: string | null, feature: string | null, sections: Array<Section>, tasks: Array<Task>, structured: boolean, source_path: string, content_hash: string, warnings: Array<Warning>, };

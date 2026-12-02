@@ -18,6 +18,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use super::AppState;
 use crate::events::LiveEvent;
+use crate::feature::{Doc, Feature, FeatureSummary, OptStep};
 use crate::import::{ImportReport, Upload, import_uploads};
 use crate::index::index_file;
 use crate::ops::{OpError, set_task_status_op, valid_id};
@@ -61,6 +62,18 @@ pub(super) fn router() -> Router<AppState> {
         .route("/api/health", get(health))
         .route("/api/projects", get(projects))
         .route("/api/plans", get(plans))
+        .route("/api/features", get(features))
+        .route("/api/features/{id}", get(feature))
+        .route("/api/features/{id}/doc", get(feature_doc))
+        .route(
+            "/api/features/{id}/checklists/{domain}/{chk}",
+            patch(patch_checklist_item),
+        )
+        .route("/api/features/{id}/track", patch(patch_track))
+        .route(
+            "/api/projects/{project}/constitution",
+            get(project_constitution),
+        )
         .route("/api/plans/{id}", get(plan))
         .route("/api/plans/{id}/tasks/{task}", patch(patch_task))
         .route("/api/plans/{id}/tasks/{task}/log", get(task_log))
@@ -154,7 +167,7 @@ async fn import_upload(
         let report =
             import_uploads(&files, project.as_deref(), &s.paths).map_err(ApiError::internal)?;
         for p in &report.plans {
-            if let Err(e) = index_file(&s.store, &s.tax, &p.path) {
+            if let Err(e) = index_file(&s.store, &s.tax, &s.paths.plans, &p.path) {
                 eprintln!(
                     "plan-atlas: warning: indexing {} failed: {e:#}",
                     p.path.display()
@@ -195,6 +208,7 @@ async fn projects(State(s): State<AppState>) -> ApiResult<Vec<crate::store::Proj
 struct Filter {
     project: Option<String>,
     tag: Option<String>,
+    standalone: Option<String>,
 }
 
 async fn plans(
@@ -205,6 +219,7 @@ async fn plans(
         let f = PlanFilter {
             project: q.project,
             tag: q.tag,
+            standalone: matches!(q.standalone.as_deref(), Some("1" | "true")),
         };
         s.store.list_plans(&f).map(Json).map_err(ApiError::internal)
     })
@@ -343,6 +358,174 @@ async fn patch_task(
     Ok(Json(plan))
 }
 
+fn op_err(e: OpError) -> ApiError {
+    match e {
+        OpError::NotFound(_) => ApiError::NotFound,
+        OpError::Invalid(m) => ApiError::BadRequest(m),
+        OpError::Internal(m) => ApiError::internal(m),
+    }
+}
+
+#[derive(Deserialize)]
+struct FeatureFilter {
+    project: Option<String>,
+}
+
+async fn features(
+    State(s): State<AppState>,
+    Query(q): Query<FeatureFilter>,
+) -> ApiResult<Vec<FeatureSummary>> {
+    blocking(move || {
+        s.store
+            .list_features(q.project.as_deref())
+            .map(Json)
+            .map_err(ApiError::internal)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct FeatureDetail {
+    feature: Feature,
+    plan: Option<Plan>,
+}
+
+fn load_feature(s: &AppState, id: &str) -> Result<Feature, ApiError> {
+    if !valid_id(id) {
+        return Err(ApiError::NotFound);
+    }
+    s.store
+        .get_feature(id)
+        .map_err(ApiError::internal)?
+        .ok_or(ApiError::NotFound)
+}
+
+async fn feature(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<FeatureDetail> {
+    blocking(move || {
+        let feature = load_feature(&s, &id)?;
+        let plan = match &feature.plan_id {
+            Some(pid) => s.store.get_plan(pid).map_err(ApiError::internal)?,
+            None => None,
+        };
+        Ok(Json(FeatureDetail { feature, plan }))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct DocQuery {
+    path: Option<String>,
+}
+
+/// Only files indexed in `feature.docs`; checklists and anything else are 404.
+async fn feature_doc(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    Query(q): Query<DocQuery>,
+) -> ApiResult<Doc> {
+    let path = q.path.unwrap_or_default();
+    blocking(move || {
+        let feature = load_feature(&s, &id)?;
+        feature
+            .docs
+            .into_iter()
+            .find(|d| d.path == path)
+            .map(Json)
+            .ok_or(ApiError::NotFound)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct Constitution {
+    markdown: Option<String>,
+}
+
+async fn project_constitution(
+    State(s): State<AppState>,
+    Path(project): Path<String>,
+) -> ApiResult<Constitution> {
+    if !valid_id(&project) {
+        return Err(ApiError::NotFound);
+    }
+    blocking(move || {
+        crate::feature::ops::get_constitution_op(&s.paths, &project)
+            .map(|markdown| Json(Constitution { markdown }))
+            .map_err(op_err)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct CheckedBody {
+    checked: bool,
+}
+
+async fn patch_checklist_item(
+    State(s): State<AppState>,
+    Path((id, domain, chk)): Path<(String, String, String)>,
+    body: Bytes,
+) -> ApiResult<Feature> {
+    if !valid_id(&id) || !valid_id(&domain) || !valid_id(&chk) {
+        return Err(ApiError::NotFound);
+    }
+    let CheckedBody { checked } = serde_json::from_slice(&body)
+        .map_err(|e| ApiError::BadRequest(format!("invalid body: {e}")))?;
+    let live = s.live.clone();
+    let fid = id.clone();
+    let feature = blocking(move || {
+        crate::feature::ops::set_checklist_item_op(
+            &s.store, &s.tax, &s.paths, &fid, &domain, &chk, checked,
+        )
+        .map_err(op_err)
+    })
+    .await?;
+    let _ = live.send(LiveEvent::FeatureChanged { feature_id: id });
+    Ok(Json(feature))
+}
+
+#[derive(Deserialize)]
+struct TrackBody {
+    proposed: Vec<OptStep>,
+    confirmed: bool,
+}
+
+async fn patch_track(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> ApiResult<Feature> {
+    if !valid_id(&id) {
+        return Err(ApiError::NotFound);
+    }
+    let TrackBody {
+        proposed,
+        confirmed,
+    } = serde_json::from_slice(&body)
+        .map_err(|e| ApiError::BadRequest(format!("invalid body: {e}")))?;
+    let live = s.live.clone();
+    let fid = id.clone();
+    let feature = blocking(move || {
+        let current = load_feature(&s, &fid)?;
+        // Keep every reason: a step turned off shows why it is skipped.
+        let reasons = current.meta.track.reasons;
+        crate::feature::ops::set_track_op(
+            &s.store,
+            &s.tax,
+            &s.paths,
+            &fid,
+            proposed,
+            reasons,
+            confirmed,
+            &crate::feature::local_today(),
+        )
+        .map_err(op_err)
+    })
+    .await?;
+    let _ = live.send(LiveEvent::FeatureChanged { feature_id: id });
+    Ok(Json(feature))
+}
+
 async fn activity(State(s): State<AppState>) -> ApiResult<Vec<crate::store::LiveTask>> {
     blocking(move || s.store.live_agents().map(Json).map_err(ApiError::internal)).await
 }
@@ -377,6 +560,7 @@ fn live_type(ev: &LiveEvent) -> &'static str {
         LiveEvent::AgentStep { .. } => "agent_step",
         LiveEvent::IndexReady => "index_ready",
         LiveEvent::ActivityChanged => "activity_changed",
+        LiveEvent::FeatureChanged { .. } => "feature_changed",
     }
 }
 

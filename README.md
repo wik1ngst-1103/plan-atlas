@@ -25,6 +25,7 @@ Plan Atlas collects the plans Claude Code produces, organizes them by project an
 - [Installation](#installation)
 - [Getting started](#getting-started)
 - [Usage](#usage)
+- [What Plan Atlas sets up when you install it](#what-plan-atlas-sets-up-when-you-install-it)
 - [Claude Code integration](#claude-code-integration)
 - [Configuration](#configuration)
 - [Plan format](#plan-format)
@@ -36,6 +37,8 @@ Plan Atlas collects the plans Claude Code produces, organizes them by project an
 ## Features
 
 - **Central plan store.** Plans from every project live in one place, grouped by project. Plans already in `~/.claude/plans` are imported automatically, and plans stored anywhere else can be imported from a file or folder. Source files are never modified.
+- **Spec-driven workflow.** For work users will see, Claude follows specify, plan, tasks, implement and converge, with optional clarify, checklist and analyze steps. Specs, plans, checklists and the notes written during each task are stored together per feature. See [what Plan Atlas sets up](#what-plan-atlas-sets-up-when-you-install-it).
+- **Feature flow map.** A Flow tab for each feature shows the current workflow step, the documents each step produced and the converge rounds. Tick checklist items and confirm the proposed steps on the web.
 - **Plans as documents.** A consistent structure (Overview, Requirements & Scope, Technical Analysis, Task Breakdown, Risks & Rollback) with a section outline that follows your reading position.
 - **Task tracking.** Each task carries a status, a complexity score from 1 to 5 and a recommended model and effort level. Update tasks from a board by drag and drop.
 - **Flow view.** Each plan has a Flow tab showing which tasks depend on each other, which can run in parallel and the critical path.
@@ -114,17 +117,97 @@ Plans kept outside `~/.claude/plans` can be imported from the interface or the c
 
   Folders are searched recursively for `*.md` files. Hidden directories, `node_modules` and `target` are skipped. Without `--project`, each plan is assigned to the Git repository that contains it, then to the project of the Claude Code session that wrote it, and otherwise to `unsorted`.
 
+## What Plan Atlas sets up when you install it
+
+Installing the binary and running `plan-atlas setup` (offered on first launch) does three things in Claude Code, and nothing else:
+
+| What | Where | What it is for |
+|---|---|---|
+| **10 Skills** | `~/.claude/skills/plan-atlas/` and `~/.claude/skills/atlas-*/` | `plan-atlas` is the coordinating skill; nine `atlas-*` skills guide one workflow step each |
+| **Hooks** | `~/.claude/settings.json` (timestamped backup first, existing hooks kept) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: show live what Claude and each subagent do |
+| **MCP server, 18 tools** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | The only way Claude writes plans, specs and notes; it never writes into `~/.plan-atlas` directly |
+
+The 18 MCP tools:
+
+- **Plans:** `list_plans`, `search_plans`, `get_plan`, `get_taxonomy`, `create_plan`, `update_plan`
+- **Tasks:** `start_task`, `complete_task`
+- **Features:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
+- **Constitution:** `get_constitution`, `update_constitution`
+
+### The workflow it applies
+
+The workflow adapts [github/spec-kit](https://github.com/github/spec-kit) (spec-driven development: spec, plan, tasks, `US`/`FR`/`SC`/`CHK` codes, checklists that test the requirements text) and the way [obra/superpowers](https://github.com/obra/superpowers) asks questions and verifies work. The `atlas-*` skills tell Claude to keep the superpowers question-and-answer style, but to save every spec, plan and document in Plan Atlas instead of in your repository.
+
+```
+specify ──► plan ──► tasks ──► implement ──► converge
+   │         │                                  │  gaps found → new tasks ─┐
+ clarify   checklist  analyze   (optional)      └──────────── repeat ◄─────┘
+```
+
+The five steps in the top row are the **short path**, always used for a feature. Three steps are optional and are switched on by signals in the spec; Claude proposes them with a reason, and you confirm on the web or in chat before the plan step starts:
+
+| Optional step | Switched on when |
+|---|---|
+| clarify | the spec still has `[NEEDS CLARIFICATION]` markers or vague scope (asks up to 5 questions, one at a time) |
+| checklist | it touches security, API, UI, performance or data (one checklist per domain, "unit tests for the requirements text") |
+| analyze | 2 or more user stories, more than about 15 tasks, or the project has a constitution (read-only consistency report) |
+
+A project can also have a **constitution** (core principles and governance, once per project) that the workflow checks against. It is optional and not part of the per-feature flow.
+
+**Converge** compares the finished work with the spec and plan. Each gap becomes a new task (`converge`, `gap`, `covers` fields); implement and converge repeat until a round finds 0 gaps. The checklists gate implement: if any are not fully ticked, Claude stops and asks before going on.
+
+You do not have to run all nine steps. Small work (a bug fix, a config change, a dependency bump, cleanup) skips the workflow and stays a **plain plan** created with `create_plan`, shown like any other plan. When it is unclear, Claude asks you.
+
+### Where everything is stored
+
+Only in `~/.plan-atlas`. Plan Atlas writes nothing into your project repositories, and it keeps no copies there. Back up `~/.plan-atlas` yourself if you need to.
+
+```
+~/.plan-atlas/plans/<project>/
+  constitution.md                  optional, one per project
+  2026-11-20-old-plan.md           a plain plan, unchanged
+  003-product-reviews/             a feature: the folder contains spec.md
+    spec.md                        user stories, FR-001…, SC-001…, Clarifications
+    plan.md                        the feature's one plan, tasks inside
+    research.md  data-model.md  quickstart.md  contracts/*.md
+    checklists/<domain>.md         requirements.md, security.md, api.md, ui.md, ...
+    analysis.md                    report of the analyze step
+    docs/*.md                      notes and reports written while doing a task
+```
+
+Markdown files stay the source of truth; the SQLite index can be deleted and rebuilt. Plans you already have keep their ids, paths and content.
+
+### In the web app
+
+<p align="center">
+  <img src="docs/images/feature-flow.png" alt="The Flow tab of a feature: one box per workflow step with the documents it produced" width="900">
+</p>
+
+A feature page has the tabs **Flow**, **Spec**, **Plan**, **Checklists** and **Documents**. The Flow tab is a map of the workflow: which step the feature is in now, which steps are done, skipped or waiting, the documents each step produced (documents written during a task hang under that task), the converge rounds and their gaps. Click a requirement code such as `FR-003` to highlight the tasks that cover it; requirements no task covers are marked. A few quick actions are available, and nothing else is editable on the web:
+
+- tick checklist items (written straight into the file),
+- confirm or adjust the optional steps Claude proposed,
+- change a task's status.
+
+Answering clarify questions stays in the Claude Code conversation.
+
+### Credits
+
+The workflow, its step names, the `US`/`FR`/`SC`/`CHK` codes and the checklist idea come from [github/spec-kit](https://github.com/github/spec-kit); the brainstorm-spec-plan-execute-verify discipline comes from [obra/superpowers](https://github.com/obra/superpowers). Both are MIT-licensed, and the skills credit them as sources. Thank you to both projects.
+
 ## Claude Code integration
 
 `plan-atlas setup` makes three changes to your Claude Code configuration:
 
 | Change | Location |
 |---|---|
-| Installs a Skill that tells Claude where and how to write plans | `~/.claude/skills/plan-atlas/SKILL.md` |
+| Installs 10 Skills: `plan-atlas` tells Claude where and how to write plans and specs, and nine `atlas-*` skills guide the workflow steps | `~/.claude/skills/plan-atlas/`, `~/.claude/skills/atlas-*/` |
 | Adds hooks for `PreToolUse`, `SubagentStart`, `SubagentStop` and `SessionEnd` | `~/.claude/settings.json` (a timestamped backup is written first; existing hooks are preserved) |
 | Registers the MCP server | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` |
 
 With the integration in place, Claude creates plans through the MCP server, records task progress, and links related plans. Plans written in Claude Code's plan mode are registered after you approve them. To revert all changes, run `plan-atlas uninstall-claude`.
+
+**Upgrading:** when the Skills are already installed, launching a new version of `plan-atlas` updates them in place. Run `plan-atlas setup` again if skills are missing.
 
 ## Configuration
 
@@ -173,6 +256,18 @@ Description and acceptance criteria.
 
 Supported relation types: `depends_on`, `extends`, `relates_to`. Task statuses: `todo`, `in_progress`, `review`, `done`.
 
+A feature's `plan.md` uses the same format, plus optional task fields written by the workflow:
+
+```markdown
+### TASK-011: Limit comment length
+- story: US1
+- covers: [FR-002, SC-001]
+- converge: 1
+- gap: partial
+```
+
+`story` links a task to a user story, `covers` lists the requirement and success-criteria codes it satisfies, and `converge` (round number) and `gap` (`missing`, `partial`, `contradicts` or `unrequested`) mark tasks created by a converge round.
+
 </details>
 
 ## Architecture
@@ -180,13 +275,14 @@ Supported relation types: `depends_on`, `extends`, `relates_to`. Task statuses: 
 ```
 Claude Code ── MCP (stdio) ── plan-atlas mcp ──┐
 Claude Code ── hooks ──────── plan-atlas hook ─┼──► SQLite index ◄── plan-atlas server (127.0.0.1)
-~/.plan-atlas/plans/*.md ◄─── file watcher ────┘                            ▲
+~/.plan-atlas/plans/**/*.md ◄── file watcher ────┘                            ▲
                                                                         browser
 ```
 
 - A single Rust binary provides the web server, MCP server, hook handler and installer. The Svelte interface is embedded in it.
 - Markdown files are the source of truth. The SQLite database is an index that can be deleted and rebuilt at any time.
 - Live updates reach the browser over Server-Sent Events.
+- A feature is a folder (`NNN-name/`) containing `spec.md`; its `plan.md` is indexed as a normal plan, and the other Markdown files (checklists, documents) get their own readers. Step status on the Flow map is derived from the files, never stored separately.
 
 ## Security and privacy
 

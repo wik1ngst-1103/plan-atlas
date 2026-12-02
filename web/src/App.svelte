@@ -6,6 +6,7 @@
   import { startLive } from './lib/live';
   import { route } from './lib/router';
   import Board from './pages/Board.svelte';
+  import Feature from './pages/Feature.svelte';
   import Home from './pages/Home.svelte';
   import Map from './pages/Map.svelte';
   import Plan from './pages/Plan.svelte';
@@ -20,6 +21,8 @@
   <main>
     {#if $route.page === 'project'}
       <Project />
+    {:else if $route.page === 'feature'}
+      <Feature />
     {:else if $route.page === 'plan'}
       <Plan />
     {:else if $route.page === 'board'}

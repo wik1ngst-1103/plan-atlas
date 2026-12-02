@@ -4,7 +4,13 @@
   import { route } from '../lib/router';
 
   // The Plan page loads the plan and records it; the breadcrumb only reads that.
-  const info = $derived($route.page === 'plan' ? $knownPlans[$route.plan] : undefined);
+  const info = $derived(
+    $route.page === 'plan'
+      ? $knownPlans[$route.plan]
+      : $route.page === 'feature'
+        ? $knownPlans[$route.feature]
+        : undefined,
+  );
   const project = $derived(info?.project ?? null);
   const title = $derived(info?.title ?? null);
 </script>
@@ -22,6 +28,12 @@
           {$t('nav.project', { name: project })}
         </a><span class="sep">›</span>
       {/if}<b>📄 {title ?? $route.plan}</b>
+    {:else if $route.page === 'feature'}
+      {#if project}
+        <a href="#/project/{encodeURIComponent(project)}">
+          {$t('nav.project', { name: project })}
+        </a><span class="sep">›</span>
+      {/if}<b>🧩 {title ?? $route.feature}</b>
     {:else if $route.page === 'board'}
       <b>{$t('nav.board')}</b>
     {:else}

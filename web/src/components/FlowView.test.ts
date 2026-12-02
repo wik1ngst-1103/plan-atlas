@@ -15,6 +15,10 @@ const task = (id: string, deps: string[] = [], name = `Task ${id}`): Task => ({
   depends_on: deps,
   status: 'todo',
   tags: [],
+  story: null,
+  covers: [],
+  converge: null,
+  gap: null,
   body_md: '',
 });
 

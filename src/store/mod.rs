@@ -2,6 +2,7 @@
 //! them in `spawn_blocking`.
 
 mod events;
+mod features;
 mod plans;
 mod search;
 
@@ -15,6 +16,7 @@ use ts_rs::TS;
 
 use std::collections::BTreeMap;
 
+use crate::feature::FeatureSummary;
 use crate::plan::{Plan, RelationKind, Task, TaskStatus};
 use crate::taxonomy::Taxonomy;
 
@@ -25,7 +27,23 @@ const SCHEMA_V1: &str = include_str!("schema.sql");
 /// v1 → v2: agent activity. Idempotent, so concurrent openers (server and
 /// hook process) can both run it.
 const MIGRATE_V2: &str = include_str!("schema_v2.sql");
-const SCHEMA_VERSION: i64 = 2;
+/// v2 → v3: feature folders. Idempotent like v2; the `plans.feature` column
+/// is added separately (see `add_feature_column`).
+const MIGRATE_V3: &str = include_str!("schema_v3.sql");
+const SCHEMA_VERSION: i64 = 3;
+
+/// `ALTER TABLE ... ADD COLUMN` fails if the column exists, so check first.
+fn add_feature_column(conn: &Connection) -> rusqlite::Result<()> {
+    let has: bool = conn.query_row(
+        "SELECT count(*) FROM pragma_table_info('plans') WHERE name = 'feature'",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has {
+        conn.execute_batch("ALTER TABLE plans ADD COLUMN feature TEXT")?;
+    }
+    Ok(())
+}
 
 /// A write transaction that takes SQLite's write lock up front, so it waits
 /// on `busy_timeout` instead of failing to upgrade a read lock mid-way.
@@ -79,6 +97,8 @@ pub struct PlanSummary {
     pub done_count: u32,
     pub structured: bool,
     pub warnings_count: u32,
+    /// Feature dir name (`NNN-slug`) when this is a feature's plan.md.
+    pub feature: Option<String>,
     /// The plan's tasks in file order, without bodies (cards, live activity).
     pub tasks: Vec<TaskBrief>,
 }
@@ -161,14 +181,18 @@ pub struct SearchResults {
     pub plans: Vec<PlanSummary>,
     pub tasks: Vec<TaskRow>,
     pub topics: Vec<TopicCount>,
+    pub features: Vec<FeatureSummary>,
 }
 
 /// `tag` matches the plan's own tags or any of its tasks' tags.
+/// `standalone` keeps only plans not belonging to a feature.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../web/src/lib/generated/")]
 pub struct PlanFilter {
     pub project: Option<String>,
     pub tag: Option<String>,
+    #[serde(default)]
+    pub standalone: bool,
 }
 
 /// `tag` matches the task's own tags.
@@ -203,6 +227,8 @@ impl Store {
                     tx.execute_batch(SCHEMA_V1)?;
                 }
                 tx.execute_batch(MIGRATE_V2)?;
+                add_feature_column(&tx)?;
+                tx.execute_batch(MIGRATE_V3)?;
                 tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             }
             tx.commit()?;

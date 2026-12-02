@@ -17,6 +17,10 @@ const task = (id: string, tags: string[] = []): Task => ({
   depends_on: [],
   status: 'todo',
   tags,
+  story: null,
+  covers: [],
+  converge: null,
+  gap: null,
   body_md: '',
 });
 // domain/security is on the plan only; none of its tasks carry it.

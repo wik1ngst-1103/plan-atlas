@@ -39,6 +39,11 @@
     <b>{task.id} · {task.name}</b>
     <div class="sub">
       <Difficulty {task} />
+      {#if task.story}<span class="chip">{task.story}</span>{/if}
+      {#each task.covers as c (c)}<span class="chip">{c}</span>{/each}
+      {#if task.converge}<span class="chip round">
+          {$t('task.round', { n: task.converge })}
+        </span>{/if}
       {#if liveText}
         <span class="lt"><span class="live"></span>{liveText}</span>
       {/if}
@@ -49,6 +54,18 @@
 </div>
 
 <style>
+  .chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 7px;
+    border-radius: 99px;
+    border: 1px solid var(--line);
+    color: var(--mute);
+  }
+  .chip.round {
+    color: var(--warn);
+    border-color: var(--warn);
+  }
   .trow {
     display: flex;
     align-items: center;

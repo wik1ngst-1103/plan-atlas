@@ -2,5 +2,6 @@
 
 /**
  * `tag` matches the plan's own tags or any of its tasks' tags.
+ * `standalone` keeps only plans not belonging to a feature.
  */
-export type PlanFilter = { project: string | null, tag: string | null, };
+export type PlanFilter = { project: string | null, tag: string | null, standalone: boolean, };

@@ -171,3 +171,34 @@ fn partially_bad_frontmatter_keeps_good_fields() {
     assert_eq!(w.len(), 1);
     assert!(w[0].message.contains("related"));
 }
+
+#[test]
+fn task_feature_fields_parse() {
+    let src = "---\nid: A\n---\n## 04. Tasks\n### TASK-001: x\n- story: US1\n- covers: [FR-003, SC-001]\n- converge: 2\n- gap: partial\n\nbody\n";
+    let p = parse_plan(src.as_bytes(), Path::new("a.md"));
+    let t = &p.tasks[0];
+    assert_eq!(t.story.as_deref(), Some("US1"));
+    assert_eq!(t.covers, vec!["FR-003", "SC-001"]);
+    assert_eq!(t.converge, Some(2));
+    assert_eq!(t.gap, Some(plan_atlas::plan::Gap::Partial));
+    assert!(p.warnings.is_empty(), "{:?}", p.warnings);
+}
+
+#[test]
+fn task_bad_gap_warns() {
+    let src = "---\nid: A\n---\n## 04. Tasks\n### TASK-001: x\n- gap: nope\n\nbody\n";
+    let p = parse_plan(src.as_bytes(), Path::new("a.md"));
+    assert_eq!(p.tasks[0].gap, None);
+    assert_eq!(codes(&p.warnings), vec!["invalid_task_metadata"]);
+}
+
+#[test]
+fn plan_feature_frontmatter() {
+    let p = parse_plan(
+        b"---\nid: A\nfeature: 003-product-reviews\n---\n# T\n",
+        Path::new("a.md"),
+    );
+    assert_eq!(p.feature.as_deref(), Some("003-product-reviews"));
+    let p = parse_plan(b"---\nid: A\n---\n# T\n", Path::new("a.md"));
+    assert_eq!(p.feature, None);
+}

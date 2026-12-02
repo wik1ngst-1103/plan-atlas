@@ -128,6 +128,16 @@
     <a href="#/plan/{enc(planId)}/docs" onclick={() => drawer.close()}>{detail.title}</a>
   </div>
 
+  {#if task.story || task.covers.length || task.converge}
+    <div class="chips tchips">
+      {#if task.story}<span class="badge">{$t('task.story', { id: task.story })}</span>{/if}
+      {#if task.covers.length}
+        <span class="badge">{$t('task.covers', { ids: task.covers.join(', ') })}</span>
+      {/if}
+      {#if task.converge}<span class="badge">{$t('task.round', { n: task.converge })}</span>{/if}
+    </div>
+  {/if}
+
   <div class="kind">{$t('drawer.status')}</div>
   <div class="seg" role="group" aria-label={$t('drawer.status')}>
     {#each STATUSES as s (s)}
@@ -381,5 +391,12 @@
   }
   .chips {
     margin-top: 6px;
+  }
+  .tchips {
+    margin: 0 0 12px;
+  }
+  .tchips .badge {
+    margin: 0 6px 0 0;
+    cursor: default;
   }
 </style>

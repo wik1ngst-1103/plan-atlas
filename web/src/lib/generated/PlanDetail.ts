@@ -12,4 +12,4 @@ export type PlanDetail = { incoming: Array<IncomingRelation>,
 /**
  * Title of each plan this plan's `related` entries point to (when indexed).
  */
-outgoing_titles: { [key in string]: string }, id: string, project: string, title: string, tags: Array<string>, related: Array<Relation>, created: string | null, sections: Array<Section>, tasks: Array<Task>, structured: boolean, source_path: string, content_hash: string, warnings: Array<Warning>, };
+outgoing_titles: { [key in string]: string }, id: string, project: string, title: string, tags: Array<string>, related: Array<Relation>, created: string | null, feature: string | null, sections: Array<Section>, tasks: Array<Task>, structured: boolean, source_path: string, content_hash: string, warnings: Array<Warning>, };

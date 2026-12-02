@@ -3,6 +3,10 @@ import type { TaskBrief } from "./TaskBrief";
 
 export type PlanSummary = { id: string, project: string, title: string, tags: Array<string>, created: string | null, task_count: number, done_count: number, structured: boolean, warnings_count: number, 
 /**
+ * Feature dir name (`NNN-slug`) when this is a feature's plan.md.
+ */
+feature: string | null, 
+/**
  * The plan's tasks in file order, without bodies (cards, live activity).
  */
 tasks: Array<TaskBrief>, };

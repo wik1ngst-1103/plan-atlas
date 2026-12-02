@@ -1,0 +1,37 @@
+import { cleanup, render, screen } from '@testing-library/svelte';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { FeatureSummary } from '../lib/generated/FeatureSummary';
+import { setLocale } from '../lib/i18n';
+import FeatureCard from './FeatureCard.svelte';
+
+const feature: FeatureSummary = {
+  id: 'P-001-login',
+  project: 'p',
+  feature: '001-login',
+  title: 'User login',
+  status: 'active',
+  current: 'checklist',
+  task_count: 4,
+  done_count: 1,
+  checklist_pending: true,
+  proposal_pending: false,
+};
+
+afterEach(cleanup);
+
+describe('FeatureCard', () => {
+  it('feature_card_shows_checklist_pending_flag', () => {
+    setLocale('en');
+    render(FeatureCard, { feature });
+    expect(screen.getByText('Awaiting checklist review')).toBeTruthy();
+    expect(screen.getByText('User login')).toBeTruthy();
+    expect(screen.getByText('1/4 tasks done')).toBeTruthy();
+  });
+
+  it('feature_card_vietnamese_flag', () => {
+    setLocale('vi');
+    render(FeatureCard, { feature });
+    expect(screen.getByText('Chờ duyệt checklist')).toBeTruthy();
+    setLocale('en');
+  });
+});

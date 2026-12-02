@@ -1,5 +1,6 @@
 pub mod config;
 pub mod events;
+pub mod feature;
 pub mod import;
 pub mod index;
 pub mod launch;
