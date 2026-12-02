@@ -36,12 +36,12 @@ fn status_str(status: TaskStatus) -> &'static str {
 }
 
 /// Line content without its trailing `\n` / `\r\n`.
-fn content(line: &[u8]) -> &[u8] {
+pub(crate) fn content(line: &[u8]) -> &[u8] {
     let l = line.strip_suffix(b"\n").unwrap_or(line);
     l.strip_suffix(b"\r").unwrap_or(l)
 }
 
-fn is_fence(line: &[u8]) -> bool {
+pub(crate) fn is_fence(line: &[u8]) -> bool {
     let t = content(line).trim_ascii_start();
     t.starts_with(b"```") || t.starts_with(b"~~~")
 }

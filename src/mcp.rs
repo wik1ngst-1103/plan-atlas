@@ -179,7 +179,7 @@ fn default_project(cwd: &Path) -> String {
 }
 
 /// Split `---\n<yaml>---\n<body>`; returns (yaml, body). Body is untouched.
-fn split_frontmatter(md: &str) -> (Option<&str>, &str) {
+pub(crate) fn split_frontmatter(md: &str) -> (Option<&str>, &str) {
     let rest = md.strip_prefix('\u{feff}').unwrap_or(md);
     let Some(rest) = rest
         .strip_prefix("---\n")
