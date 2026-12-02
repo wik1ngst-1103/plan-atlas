@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Spec-driven workflow.** Plan Atlas now guides work on a feature through specify, plan, tasks, implement and converge, with optional clarify, checklist and analyze steps chosen from signals in the spec. A feature is a folder in `~/.plan-atlas` holding `spec.md`, one `plan.md`, checklists, design documents and notes written during tasks. Adapted from [github/spec-kit](https://github.com/github/spec-kit) and [obra/superpowers](https://github.com/obra/superpowers) (both MIT). Small work stays a plain plan.
+- 9 `atlas-*` step skills plus an updated `plan-atlas` skill, installed by `plan-atlas setup` and removed by `plan-atlas uninstall-claude`.
+- 10 new MCP tools: `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`, `get_constitution`, `update_constitution`; `create_plan` accepts `feature_id`.
+- Feature page with **Flow**, **Spec**, **Plan**, **Checklists** and **Documents** tabs, a flow map of the workflow steps, checklist ticking and track confirmation on the web, and features on the project page and in search.
+- Task fields `story`, `covers`, `converge` and `gap` in plans.
+- README (English and Vietnamese) and the project site explain what installing Plan Atlas sets up.
+
+### Changed
+
+- Specs, plans and notes are stored only in `~/.plan-atlas`; the Skill no longer asks Claude to write a copy into the repository.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

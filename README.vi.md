@@ -25,6 +25,7 @@ Plan Atlas thu thập các plan Claude Code tạo ra, sắp xếp theo dự án 
 - [Cài đặt](#cài-đặt)
 - [Bắt đầu](#bắt-đầu)
 - [Sử dụng](#sử-dụng)
+- [Cài Plan Atlas thì nó làm gì](#cài-plan-atlas-thì-nó-làm-gì)
 - [Tích hợp Claude Code](#tích-hợp-claude-code)
 - [Cấu hình](#cấu-hình)
 - [Định dạng plan](#định-dạng-plan)
@@ -36,6 +37,8 @@ Plan Atlas thu thập các plan Claude Code tạo ra, sắp xếp theo dự án 
 ## Tính năng
 
 - **Kho plan tập trung.** Plan của mọi dự án nằm ở một nơi, phân nhóm theo dự án. Plan có sẵn trong `~/.claude/plans` được nhập tự động; plan lưu ở nơi khác có thể nhập theo file hoặc thư mục. File gốc không bao giờ bị sửa.
+- **Quy trình theo spec.** Với việc người dùng nhìn thấy, Claude đi theo đặc tả, lập kế hoạch, chia việc, thực hiện và hội tụ, kèm các bước tùy chọn làm rõ, checklist, phân tích. Spec, plan, checklist và ghi chú viết trong lúc làm việc được lưu chung theo từng tính năng. Xem [Plan Atlas cài gì](#cài-plan-atlas-thì-nó-làm-gì).
+- **Bản đồ luồng của tính năng.** Mỗi tính năng có tab Luồng cho thấy bước hiện tại, tài liệu mỗi bước sinh ra và các vòng hội tụ. Tick checklist và xác nhận các bước được đề xuất ngay trên web.
 - **Plan dạng tài liệu.** Cấu trúc thống nhất (Tổng quan, Yêu cầu & phạm vi, Phân tích kỹ thuật, Chia nhỏ công việc, Rủi ro & phương án lùi), kèm mục lục theo sát vị trí đang đọc.
 - **Theo dõi công việc.** Mỗi việc có trạng thái, độ khó từ 1 đến 5, model và mức suy nghĩ được khuyến nghị. Cập nhật bằng kéo thả trên bảng công việc.
 - **Sơ đồ luồng.** Mỗi plan có tab Luồng cho thấy việc nào phụ thuộc việc nào, việc nào chạy song song được và chuỗi dài nhất.
@@ -114,13 +117,91 @@ Plan lưu ngoài `~/.claude/plans` có thể nhập từ giao diện hoặc dòn
 
   Thư mục được quét đệ quy để tìm file `*.md`; bỏ qua thư mục ẩn, `node_modules` và `target`. Nếu không có `--project`, mỗi plan được gán vào Git repository chứa nó, sau đó là dự án của phiên Claude Code đã viết plan, cuối cùng là `unsorted`.
 
+## Cài Plan Atlas thì nó làm gì
+
+Cài file thực thi rồi chạy `plan-atlas setup` (được đề nghị ngay lần chạy đầu) sẽ thêm đúng ba thứ vào Claude Code, không làm gì khác:
+
+| Thứ được thêm | Ở đâu | Dùng để làm gì |
+|---|---|---|
+| **10 Skill** | `~/.claude/skills/plan-atlas/` và `~/.claude/skills/atlas-*/` | `plan-atlas` là skill điều phối; chín skill `atlas-*` hướng dẫn từng bước của quy trình |
+| **Hook** | `~/.claude/settings.json` (sao lưu có dấu thời gian trước, hook sẵn có được giữ) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: hiện trực tiếp Claude và từng trợ lý đang làm gì |
+| **MCP server, 18 công cụ** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | Cách duy nhất để Claude ghi plan, spec và ghi chú; Claude không tự ghi file vào `~/.plan-atlas` |
+
+18 công cụ MCP:
+
+- **Plan:** `list_plans`, `search_plans`, `get_plan`, `get_taxonomy`, `create_plan`, `update_plan`
+- **Việc:** `start_task`, `complete_task`
+- **Tính năng:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
+- **Constitution:** `get_constitution`, `update_constitution`
+
+### Quy trình được áp dụng
+
+Quy trình chuyển thể từ [github/spec-kit](https://github.com/github/spec-kit) (phát triển theo spec: spec, plan, task, mã `US`/`FR`/`SC`/`CHK`, checklist kiểm tra chính văn bản yêu cầu) và cách hỏi đáp, kiểm chứng của [obra/superpowers](https://github.com/obra/superpowers). Các skill `atlas-*` dặn Claude giữ cách hỏi đáp của superpowers, nhưng lưu mọi spec, plan và tài liệu vào Plan Atlas thay vì vào repo của bạn.
+
+```
+specify ──► plan ──► tasks ──► implement ──► converge
+   │         │                                  │  còn chỗ thiếu → việc mới ┐
+ clarify   checklist  analyze   (tùy chọn)      └──────────── lặp lại ◄─────┘
+```
+
+Năm bước ở hàng trên là **đường tắt**, luôn dùng cho một tính năng. Ba bước còn lại là tùy chọn, bật theo dấu hiệu trong spec; Claude đề xuất kèm lý do, và bạn xác nhận trên web hoặc trong chat trước khi sang bước plan:
+
+| Bước tùy chọn | Bật khi |
+|---|---|
+| clarify (làm rõ) | spec còn `[NEEDS CLARIFICATION]` hoặc phạm vi mơ hồ (hỏi tối đa 5 câu, từng câu một) |
+| checklist | đụng tới bảo mật, API, giao diện, hiệu năng hoặc dữ liệu (mỗi lĩnh vực một checklist, như "unit test cho văn bản yêu cầu") |
+| analyze (phân tích) | từ 2 user story trở lên, hơn khoảng 15 việc, hoặc dự án có constitution (báo cáo kiểm tra nhất quán, chỉ đọc) |
+
+Mỗi dự án còn có thể có một **constitution** (nguyên tắc cốt lõi và quy định chung, làm một lần cho cả dự án) để quy trình đối chiếu. Nó là tùy chọn và không nằm trong luồng của từng tính năng.
+
+**Converge (hội tụ)** đối chiếu phần đã làm với spec và plan. Mỗi chỗ thiếu thành một việc mới (các trường `converge`, `gap`, `covers`); implement và converge lặp lại đến khi một vòng không còn chỗ thiếu nào. Checklist là cổng trước implement: còn checklist chưa tick hết thì Claude dừng lại và hỏi bạn trước khi làm tiếp.
+
+Bạn không phải chạy đủ chín bước. Việc nhỏ (sửa lỗi, đổi cấu hình, nâng thư viện, dọn mã) bỏ qua quy trình này và vẫn là **plan thường** tạo bằng `create_plan`, hiển thị như mọi plan khác. Khi chưa rõ, Claude sẽ hỏi bạn.
+
+### Mọi thứ được lưu ở đâu
+
+Chỉ trong `~/.plan-atlas`. Plan Atlas không ghi gì vào repo của dự án và không giữ bản sao nào ở đó. Nếu cần, bạn tự sao lưu `~/.plan-atlas`.
+
+```
+~/.plan-atlas/plans/<dự-án>/
+  constitution.md                  tùy chọn, mỗi dự án một file
+  2026-11-20-old-plan.md           plan thường, giữ nguyên
+  003-product-reviews/             một tính năng: thư mục có spec.md
+    spec.md                        user story, FR-001…, SC-001…, Clarifications
+    plan.md                        plan duy nhất của tính năng, việc nằm bên trong
+    research.md  data-model.md  quickstart.md  contracts/*.md
+    checklists/<lĩnh-vực>.md       requirements.md, security.md, api.md, ui.md, ...
+    analysis.md                    báo cáo của bước analyze
+    docs/*.md                      ghi chú và báo cáo viết trong lúc làm việc
+```
+
+File Markdown vẫn là nguồn dữ liệu gốc; chỉ mục SQLite xoá đi dựng lại được. Plan bạn đang có giữ nguyên ID, đường dẫn và nội dung.
+
+### Trên ứng dụng web
+
+<p align="center">
+  <img src="docs/images/feature-flow.png" alt="Tab Luồng của một tính năng: mỗi bước của quy trình một ô, kèm tài liệu bước đó sinh ra" width="900">
+</p>
+
+Trang tính năng có các tab **Luồng**, **Đặc tả**, **Kế hoạch**, **Checklist** và **Tài liệu**. Tab Luồng là bản đồ của quy trình: tính năng đang ở bước nào, bước nào đã xong, bị bỏ qua hay đang chờ, tài liệu mỗi bước sinh ra (tài liệu viết trong lúc làm một việc được treo dưới việc đó), các vòng converge và số chỗ thiếu. Bấm một mã yêu cầu như `FR-003` để tô sáng các việc đáp ứng nó; yêu cầu chưa có việc nào sẽ được đánh dấu. Web chỉ có vài thao tác nhanh, ngoài ra không sửa được gì:
+
+- tick mục checklist (ghi thẳng vào file),
+- xác nhận hoặc chỉnh các bước tùy chọn Claude đề xuất,
+- đổi trạng thái việc.
+
+Trả lời câu hỏi của bước clarify vẫn diễn ra trong cuộc trò chuyện ở Claude Code.
+
+### Nguồn tham khảo
+
+Quy trình, tên các bước, mã `US`/`FR`/`SC`/`CHK` và ý tưởng checklist lấy từ [github/spec-kit](https://github.com/github/spec-kit); nếp làm việc brainstorm, spec, plan, thực hiện, kiểm chứng lấy từ [obra/superpowers](https://github.com/obra/superpowers). Cả hai đều theo giấy phép MIT và các skill đều ghi rõ nguồn tham khảo. Cảm ơn cả hai dự án.
+
 ## Tích hợp Claude Code
 
 `plan-atlas setup` thực hiện ba thay đổi trong cấu hình Claude Code:
 
 | Thay đổi | Vị trí |
 |---|---|
-| Cài Skill hướng dẫn Claude tạo plan ở đâu và theo cấu trúc nào | `~/.claude/skills/plan-atlas/SKILL.md` |
+| Cài 10 Skill: `plan-atlas` chỉ cho Claude ghi plan và spec ở đâu, theo cấu trúc nào; chín skill `atlas-*` hướng dẫn các bước của quy trình | `~/.claude/skills/plan-atlas/`, `~/.claude/skills/atlas-*/` |
 | Thêm hook cho `PreToolUse`, `SubagentStart`, `SubagentStop` và `SessionEnd` | `~/.claude/settings.json` (sao lưu kèm thời gian trước khi ghi; giữ nguyên hook sẵn có) |
 | Đăng ký MCP server | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` |
 
@@ -173,6 +254,18 @@ Mô tả và tiêu chí hoàn thành.
 
 Loại quan hệ hỗ trợ: `depends_on`, `extends`, `relates_to`. Trạng thái việc: `todo`, `in_progress`, `review`, `done`.
 
+File `plan.md` của một tính năng dùng cùng định dạng, thêm vài trường tùy chọn cho việc do quy trình ghi:
+
+```markdown
+### TASK-011: Limit comment length
+- story: US1
+- covers: [FR-002, SC-001]
+- converge: 1
+- gap: partial
+```
+
+`story` gắn việc với một user story, `covers` liệt kê mã yêu cầu và tiêu chí thành công mà việc đáp ứng, còn `converge` (số vòng) và `gap` (`missing`, `partial`, `contradicts` hoặc `unrequested`) đánh dấu việc do một vòng converge sinh ra.
+
 </details>
 
 ## Kiến trúc
@@ -180,13 +273,14 @@ Loại quan hệ hỗ trợ: `depends_on`, `extends`, `relates_to`. Trạng thá
 ```
 Claude Code ── MCP (stdio) ── plan-atlas mcp ──┐
 Claude Code ── hooks ──────── plan-atlas hook ─┼──► chỉ mục SQLite ◄── plan-atlas server (127.0.0.1)
-~/.plan-atlas/plans/*.md ◄─── theo dõi file ───┘                              ▲
+~/.plan-atlas/plans/**/*.md ◄ theo dõi file ──┘                              ▲
                                                                           trình duyệt
 ```
 
 - Một file thực thi Rust đảm nhận web server, MCP server, xử lý hook và trình cài đặt. Giao diện Svelte được nhúng sẵn bên trong.
 - File Markdown là nguồn dữ liệu gốc. Cơ sở dữ liệu SQLite chỉ là chỉ mục, có thể xoá và dựng lại bất cứ lúc nào.
 - Cập nhật trực tiếp được đẩy tới trình duyệt qua Server-Sent Events.
+- Một tính năng là một thư mục (`NNN-ten/`) có `spec.md`; `plan.md` của nó được lập chỉ mục như plan thường, còn các file Markdown khác (checklist, tài liệu) có bộ đọc riêng. Trạng thái từng bước trên bản đồ luồng được suy ra từ các file, không lưu riêng.
 
 ## Bảo mật và quyền riêng tư
 
