@@ -13,11 +13,11 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
-/// Canonical path as `verify_commit` reports it (no `\?\` prefix on Windows).
+/// Canonical path as `verify_commit` reports it (no `\\?\` prefix on Windows).
 fn canonical(p: &Path) -> PathBuf {
     let c = std::fs::canonicalize(p).unwrap();
     let s = c.to_string_lossy();
-    PathBuf::from(s.strip_prefix(r"\?\").unwrap_or(&s).to_string())
+    PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s).to_string())
 }
 
 fn temp_repo() -> (tempfile::TempDir, String) {
@@ -60,6 +60,10 @@ fn real_commit_is_verified() {
         Some(canonical(dir.path()))
     );
     assert_eq!(c.files, vec!["a.rs".to_string(), "b.rs".to_string()]);
+    // A plain path the reader can use: no Windows verbatim prefix.
+    let repo = c.repo.unwrap();
+    assert!(!repo.starts_with(r"\\?\"), "{repo}");
+    assert!(Path::new(&repo).is_dir(), "{repo}");
 }
 
 #[test]

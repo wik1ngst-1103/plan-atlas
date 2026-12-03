@@ -65,11 +65,11 @@ fn git_line(cwd: &Path, args: &[&str]) -> Option<String> {
     (!s.is_empty()).then(|| s.to_string())
 }
 
-/// Canonical form of the repository root, without the `\?\` prefix Windows adds.
+/// Canonical form of the repository root, without the `\\?\` prefix Windows adds.
 fn display_root(root: &str) -> String {
     let p = std::fs::canonicalize(root).unwrap_or_else(|_| PathBuf::from(root));
     let s = p.to_string_lossy();
-    s.strip_prefix(r"\?\").unwrap_or(&s).to_string()
+    s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
 /// Never fails. `sha` must match ^[0-9a-fA-F]{4,40}$ or git is not run.
