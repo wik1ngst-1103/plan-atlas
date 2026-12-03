@@ -16,7 +16,9 @@ use serde_yaml_ng::{Mapping, Value};
 use time::{OffsetDateTime, UtcOffset};
 
 use crate::config::Paths;
-use crate::evidence::ops::{EvidenceInput, complete_task_op, note_status_changes};
+use crate::evidence::ops::{
+    EvidenceInput, complete_task_op, note_status_changes, unlink_done_tasks,
+};
 use crate::evidence::{TaskLevel, Via};
 use crate::feature::Feature;
 use crate::feature::coverage::ReqState;
@@ -491,6 +493,7 @@ fn known_plan_ids(ctx: &Ctx, project: &str, dir: &Path) -> Result<Vec<String>, O
             push(&path.join(PLAN_FILE));
         }
     }
+    ids.extend(crate::evidence::evidence_plan_ids(dir));
     Ok(ids)
 }
 
@@ -564,7 +567,9 @@ fn update_plan(ctx: &Ctx, args: UpdatePlanArgs) -> Result<WriteResult, OpError> 
     )?;
     let new = parse_plan(text.as_bytes(), &path);
     note_status_changes(&ctx.store, &path, &old_on_disk, &new)?;
-    write_and_index(ctx, &path, text.as_bytes())
+    let written = write_and_index(ctx, &path, text.as_bytes())?;
+    unlink_done_tasks(&ctx.store, &old_on_disk, &new)?;
+    Ok(written)
 }
 
 fn search_plans(ctx: &Ctx, args: SearchPlansArgs) -> Result<crate::store::SearchResults, OpError> {

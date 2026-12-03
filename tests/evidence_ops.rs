@@ -413,3 +413,58 @@ fn unknown_task_is_not_found() {
     assert!(matches!(r, Err(OpError::NotFound(_))), "{r:?}");
     assert!(!env.evidence_path().exists());
 }
+
+/// `update_plan` marking a task done: the completion is appended before the
+/// write, but the session link is removed only after it (spec §7.2), so a
+/// failed write leaves the task linked.
+#[test]
+fn update_plan_unlinks_only_after_the_write() {
+    use plan_atlas::evidence::ops::{note_status_changes, unlink_done_tasks};
+    let env = Env::new();
+    env.start();
+    let text = std::fs::read_to_string(&env.plan_path).unwrap();
+    let old = parse_plan(text.as_bytes(), &env.plan_path);
+    let done = text.replacen("- status: in_progress", "- status: done", 1);
+    let new = parse_plan(done.as_bytes(), &env.plan_path);
+    note_status_changes(&env.store, &env.plan_path, &old, &new).unwrap();
+    assert_eq!(env.current().via, Via::Plan);
+    assert!(env.ran("cargo test", true), "still linked before the write");
+    unlink_done_tasks(&env.store, &old, &new).unwrap();
+    assert!(!env.ran("cargo test", true), "unlinked after the write");
+}
+
+/// Spec §4.2: a completion is written each time a task *becomes* done.
+/// Completing a task that is already done writes nothing and keeps its level;
+/// evidence sent then is not recorded, and the result says how to record it.
+#[test]
+fn completing_a_done_task_again_changes_nothing() {
+    let env = Env::new();
+    env.start();
+    env.ran("cargo test", true);
+    assert_eq!(
+        env.complete(checks(&["cargo test"]), None).unwrap().level,
+        TaskLevel::Verified
+    );
+    let lines = || {
+        std::fs::read_to_string(env.evidence_path())
+            .unwrap()
+            .lines()
+            .count()
+    };
+    assert_eq!(lines(), 1);
+
+    let out = env.complete(None, None).unwrap();
+    assert_eq!(out.level, TaskLevel::Verified);
+    assert!(out.hints.is_empty(), "{:?}", out.hints);
+    assert_eq!(lines(), 1);
+
+    let out = env.complete(checks(&["cargo build"]), None).unwrap();
+    assert_eq!(out.level, TaskLevel::Verified);
+    assert!(
+        out.hints.iter().any(|h| h.contains("start_task")),
+        "{:?}",
+        out.hints
+    );
+    assert_eq!(lines(), 1);
+    assert_eq!(env.current().checks[0].command, "cargo test");
+}

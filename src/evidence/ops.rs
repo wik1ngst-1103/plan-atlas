@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use super::model::{CheckEvidence, CheckResult, CommitEvidence, Completion, TaskLevel, Via};
-use super::store::{append_completion, completions_path};
+use super::store::{append_completion, completions_path, read_completions};
 use super::verify::{cmd_hash, verify_commit};
 use crate::config::Paths;
 use crate::feature::local_rfc3339;
@@ -106,6 +106,9 @@ pub fn complete_task_op(
         .iter()
         .find(|t| t.id == task_id)
         .ok_or_else(|| task_not_found(task_id, plan_id))?;
+    if task.status == TaskStatus::Done {
+        return already_done(store, &path, plan_id, task_id, evidence.is_some());
+    }
     let new_bytes = set_task_status(&bytes, task_id, TaskStatus::Done).map_err(|e| match e {
         WriteError::TaskNotFound(_) => task_not_found(task_id, plan_id),
     })?;
@@ -201,10 +204,34 @@ pub fn complete_task_op(
     Ok(CompleteOutcome { plan, level, hints })
 }
 
+/// `complete_task` on a task that is already done: no transition, so no new
+/// completion (spec §4.2); the task keeps its current evidence and level.
+fn already_done(
+    store: &Store,
+    path: &Path,
+    plan_id: &str,
+    task_id: &str,
+    with_evidence: bool,
+) -> Result<CompleteOutcome, OpError> {
+    let (completions, _) = read_completions(&completions_path(path, plan_id));
+    let level = super::model::task_level(completions.get(task_id));
+    let plan = store
+        .get_plan(plan_id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| OpError::NotFound(format!("plan not found: {plan_id}")))?;
+    let mut hints = Vec::new();
+    if with_evidence {
+        hints.push(format!(
+            "{task_id} was already done, so this evidence was not recorded. To record new              evidence, call start_task, run the checks again, then complete_task with them."
+        ));
+    }
+    Ok(CompleteOutcome { plan, level, hints })
+}
+
 /// Status changes made by rewriting a plan's Markdown (`update_plan`): tasks
-/// that became `done` get an empty completion (via Plan) and lose their
-/// session links; tasks that became `in_progress` get a start marker. Tasks
-/// absent from `old` count as not done. The caller holds the plan dir's lock
+/// that became `done` get an empty completion (via Plan; their session links
+/// go after the write, see `unlink_done_tasks`); tasks that became
+/// `in_progress` get a start marker. Tasks absent from `old` count as not done. The caller holds the plan dir's lock
 /// and calls this before writing the new Markdown, so evidence is on disk
 /// before the status line changes.
 pub fn note_status_changes(
@@ -229,14 +256,33 @@ pub fn note_status_changes(
                 note: None,
             };
             append_completion(&file, &completion).map_err(OpError::internal)?;
-            store
-                .clear_task_sessions(&new.id, &task.id)
-                .map_err(OpError::internal)?;
         } else if task.status == TaskStatus::InProgress && before != Some(TaskStatus::InProgress) {
             store
                 .insert_task_start(&new.id, &task.id, now_ms())
                 .map_err(OpError::internal)?;
         }
+    }
+    Ok(())
+}
+
+/// Tasks that `new` marks done and `old` did not.
+fn newly_done<'a>(old: &'a Plan, new: &'a Plan) -> impl Iterator<Item = &'a str> + 'a {
+    new.tasks
+        .iter()
+        .filter(|t| t.status == TaskStatus::Done)
+        .filter(|t| {
+            old.tasks.iter().find(|o| o.id == t.id).map(|o| o.status) != Some(TaskStatus::Done)
+        })
+        .map(|t| t.id.as_str())
+}
+
+/// After the plan file of `update_plan` was written: remove the session links
+/// of the tasks it marked done (spec §7.2, "after the task is done").
+pub fn unlink_done_tasks(store: &Store, old: &Plan, new: &Plan) -> Result<(), OpError> {
+    for task_id in newly_done(old, new) {
+        store
+            .clear_task_sessions(&new.id, task_id)
+            .map_err(OpError::internal)?;
     }
     Ok(())
 }
