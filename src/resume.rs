@@ -516,11 +516,17 @@ fn plan_detail(
     }
 }
 
-/// The 20 most recent commits recorded verified, re-checked in `cwd`.
+/// The 20 most recent commits recorded verified in the repository containing
+/// `cwd`, re-checked there. A commit recorded in another repository (or with
+/// none) cannot be judged from here and is left out (review I-2).
 fn lost_commits(finished_newest_first: &[&Completion], cwd: &Path) -> Vec<LostCommit> {
+    let Some(root) = crate::evidence::verify::repo_root(cwd) else {
+        return Vec::new();
+    };
     finished_newest_first
         .iter()
         .flat_map(|c| c.commits.iter().filter(|k| k.verified).map(move |k| (c, k)))
+        .filter(|(_, k)| k.repo.as_deref() == Some(root.as_str()))
         .take(MAX_COMMITS)
         .filter(|(_, k)| !crate::evidence::verify::verify_commit(cwd, &k.sha).verified)
         .map(|(c, k)| LostCommit {

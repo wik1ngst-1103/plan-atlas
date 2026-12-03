@@ -550,14 +550,22 @@ fn repo_with_commit() -> (TempDir, String, String) {
     (r, kept, lost)
 }
 
-fn with_commits(task: &str, at: &str, shas: &[&str]) -> Completion {
+/// The `repo` a completion records for a commit, exactly as `complete_task` does.
+fn recorded_repo(dir: &Path, sha: &str) -> String {
+    let k = plan_atlas::evidence::verify::verify_commit(dir, sha);
+    assert!(k.verified);
+    k.repo.unwrap()
+}
+
+/// Commits recorded verified in `repo` (the top level `verify_commit` stores).
+fn with_commits(task: &str, at: &str, repo: Option<&str>, shas: &[&str]) -> Completion {
     let mut c = done_with(task, at, false, None);
     c.commits = shas
         .iter()
         .map(|s| CommitEvidence {
             sha: s.to_string(),
             verified: true,
-            repo: None,
+            repo: repo.map(str::to_string),
             files: vec![],
         })
         .collect();
@@ -580,8 +588,18 @@ fn lost_commit_is_reported() {
         Some(&t),
     );
     let p = feature_plan_path(&dir);
-    complete(&p, "PLAN-shop-101", with_commits("TASK-001", T1, &[&kept]));
-    complete(&p, "PLAN-shop-101", with_commits("TASK-002", T2, &[&lost]));
+    let top = recorded_repo(repo.path(), &kept);
+    let top = Some(top.as_str());
+    complete(
+        &p,
+        "PLAN-shop-101",
+        with_commits("TASK-001", T1, top, &[&kept]),
+    );
+    complete(
+        &p,
+        "PLAN-shop-101",
+        with_commits("TASK-002", T2, top, &[&lost]),
+    );
     git(repo.path(), &["reset", "-q", "--hard", "HEAD~1"]);
     git(repo.path(), &["reflog", "expire", "--expire=now", "--all"]);
     git(repo.path(), &["gc", "-q", "--prune=now"]);
@@ -622,11 +640,57 @@ fn no_cwd_means_no_lost_commits() {
         with_commits(
             "TASK-001",
             T1,
+            None,
             &["deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"],
         ),
     );
     let s = env.resume(Some("FEAT-shop-001")).unwrap().selected.unwrap();
     assert!(s.truth_check.lost_commits.is_empty());
+}
+
+/// Review I-2: resume run from a different repository (or a git-managed home)
+/// must not call every commit lost; only the repository that recorded a
+/// commit can say it is gone.
+#[test]
+fn commits_of_another_repository_are_not_checked() {
+    let env = Env::new();
+    let (repo, kept, _) = repo_with_commit();
+    let top = recorded_repo(repo.path(), &kept);
+    let t = simple(&[("TASK-001", "done"), ("TASK-002", "done")]);
+    let dir = env.feature(
+        1,
+        "r",
+        "feature",
+        "active",
+        "2026-12-01",
+        &["FR-001"],
+        "",
+        Some(&t),
+    );
+    let p = feature_plan_path(&dir);
+    complete(
+        &p,
+        "PLAN-shop-101",
+        with_commits("TASK-001", T1, Some(&top), &[&kept]),
+    );
+    // Recorded with no repository (older records): nothing to check against.
+    complete(
+        &p,
+        "PLAN-shop-101",
+        with_commits("TASK-002", T2, None, &[&kept]),
+    );
+    let other = tempfile::tempdir().unwrap();
+    git(other.path(), &["init", "-q"]);
+    let b = build_resume(
+        &env.store(),
+        &env.paths,
+        "shop",
+        Some("FEAT-shop-001"),
+        Some(other.path()),
+    )
+    .unwrap();
+    assert!(b.selected.unwrap().truth_check.lost_commits.is_empty());
+    assert!(!b.instructions.iter().any(|i| i.contains("re-verify")));
 }
 
 fn change(at: &str, reason: &str) -> String {
