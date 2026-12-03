@@ -131,9 +131,14 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
       ],
       current: 'implement',
       gate_open: false,
+      coverage: {
+        requirements: [],
+        counts: { uncovered: 0, planned: 0, claimed: 0, implemented: 0, verified: 0 },
+      },
     },
     dir: '/x',
     has_constitution: false,
+    evidence: [],
     ...over,
   };
 }

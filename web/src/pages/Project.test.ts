@@ -15,6 +15,7 @@ const feature: FeatureSummary = {
   done_count: 0,
   checklist_pending: false,
   proposal_pending: false,
+  coverage: { uncovered: 0, planned: 0, claimed: 0, implemented: 0, verified: 0 },
 };
 
 afterEach(() => {

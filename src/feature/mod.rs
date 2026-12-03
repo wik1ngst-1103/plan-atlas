@@ -1,5 +1,6 @@
 //! Spec-driven workflow: feature folders (`<project>/NNN-slug/`).
 
+pub mod coverage;
 pub mod layout;
 pub mod load;
 pub mod model;

@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::coverage::Coverage;
 use super::model::{Checklist, Doc, OptStep, Spec, Step};
 use crate::plan::model::{Plan, TaskStatus};
 
@@ -60,6 +61,9 @@ pub struct Derived {
     pub current: Option<Step>,
     /// Every checklist, including `requirements.md`, is fully ticked.
     pub gate_open: bool,
+    /// Requirement states from evidence; filled in by `load_feature`.
+    #[serde(default)]
+    pub coverage: Coverage,
 }
 
 /// blake3 hex of the task set: for each task in order
@@ -208,6 +212,7 @@ pub fn derive(spec: &Spec, plan: Option<&Plan>, checklists: &[Checklist], docs: 
         steps,
         current,
         gate_open: checklists.iter().all(fully_ticked),
+        coverage: Coverage::default(),
     }
 }
 

@@ -626,6 +626,10 @@ fn feature_roundtrip() {
             done_count: 1,
             checklist_pending: true,
             proposal_pending: false,
+            coverage: plan_atlas::feature::coverage::CoverageCounts {
+                uncovered: 1,
+                ..Default::default()
+            },
         }]
     );
     assert_eq!(s.list_features(None).unwrap().len(), 1);
