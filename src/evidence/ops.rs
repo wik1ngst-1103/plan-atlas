@@ -200,3 +200,43 @@ pub fn complete_task_op(
     }
     Ok(CompleteOutcome { plan, level, hints })
 }
+
+/// Status changes made by rewriting a plan's Markdown (`update_plan`): tasks
+/// that became `done` get an empty completion (via Plan) and lose their
+/// session links; tasks that became `in_progress` get a start marker. Tasks
+/// absent from `old` count as not done. The caller holds the plan dir's lock
+/// and calls this before writing the new Markdown, so evidence is on disk
+/// before the status line changes.
+pub fn note_status_changes(
+    store: &Store,
+    plan_path: &Path,
+    old: &Plan,
+    new: &Plan,
+) -> Result<(), OpError> {
+    let old_status = |id: &str| old.tasks.iter().find(|t| t.id == id).map(|t| t.status);
+    let file = completions_path(plan_path, &new.id);
+    for task in &new.tasks {
+        let before = old_status(&task.id);
+        if task.status == TaskStatus::Done && before != Some(TaskStatus::Done) {
+            let completion = Completion {
+                task: task.id.clone(),
+                at: local_rfc3339(now_ms()),
+                via: Via::Plan,
+                covers: task.covers.clone(),
+                commits: vec![],
+                checks: vec![],
+                edits_observed: 0,
+                note: None,
+            };
+            append_completion(&file, &completion).map_err(OpError::internal)?;
+            store
+                .clear_task_sessions(&new.id, &task.id)
+                .map_err(OpError::internal)?;
+        } else if task.status == TaskStatus::InProgress && before != Some(TaskStatus::InProgress) {
+            store
+                .insert_task_start(&new.id, &task.id, now_ms())
+                .map_err(OpError::internal)?;
+        }
+    }
+    Ok(())
+}

@@ -380,7 +380,7 @@ fn start_task_sets_in_progress() {
         json!({ "plan_id": "PLAN-my-repo-001", "task_id": "TASK-001" }),
     );
     assert!(!err, "{plan}");
-    assert_eq!(plan["tasks"][0]["status"], "done");
+    assert_eq!(plan["plan"]["tasks"][0]["status"], "done");
 }
 
 #[test]
@@ -704,7 +704,7 @@ fn task_cli_start_and_done() {
         .env("PLAN_ATLAS_HOME", &paths.home)
         .assert()
         .success()
-        .stdout("TASK-003 → done\n");
+        .stdout("TASK-003 → done (claimed)\n");
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("- status: done\n"), "{text}");
 }
@@ -802,4 +802,166 @@ fn plan_id_continues_project_counter_across_flat_and_feature_plans() {
     .unwrap();
     let (_, next) = mcp.call("create_plan", json!({ "markdown": FULL_PLAN }));
     assert_eq!(next["plan_id"], "PLAN-my-repo-008");
+}
+
+// --- evidence on complete_task and update_plan (spec §7.3, §4.2) ---
+
+fn atlas(env: &Env) -> (Paths, Store) {
+    let paths = Paths::from_home(env.home());
+    paths.ensure().unwrap();
+    let store = Store::open(&paths.db, Arc::new(Taxonomy::embedded_default())).unwrap();
+    (paths, store)
+}
+
+/// What the hook records when a linked session ran `cmd`.
+fn ran(store: &Store, session: &str, cmd: &str, ok: bool) {
+    use plan_atlas::store::{EventKind, HookEvent, now_ms};
+    let stored = store
+        .insert_post_tool(&HookEvent {
+            at: now_ms(),
+            session_id: session.into(),
+            agent_id: "main".into(),
+            role: "main".into(),
+            kind: EventKind::PostTool,
+            tool: None,
+            step: None,
+            ok: Some(ok),
+            cmd_hash: Some(plan_atlas::evidence::verify::cmd_hash(cmd)),
+        })
+        .unwrap();
+    assert!(stored);
+}
+
+fn current_completion(env: &Env, plan_id: &str) -> plan_atlas::evidence::Completion {
+    let file = env
+        .plans()
+        .join("my-repo/evidence")
+        .join(format!("{plan_id}.jsonl"));
+    plan_atlas::evidence::read_completions(&file).0["TASK-001"].clone()
+}
+
+const PID: &str = "PLAN-my-repo-001";
+
+fn started(env: &Env, mcp: &mut Mcp) -> Store {
+    mcp.call("create_plan", json!({ "markdown": FULL_PLAN }));
+    let (err, _) = mcp.call(
+        "start_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001" }),
+    );
+    assert!(!err);
+    let (_, store) = atlas(env);
+    store.set_session_task("s1", PID, "TASK-001").unwrap();
+    store
+}
+
+#[test]
+fn complete_task_accepts_evidence_and_reports_level() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let store = started(&env, &mut mcp);
+    ran(&store, "s1", "cargo test", true);
+    let (err, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001",
+                "evidence": { "commits": ["deadbeef"], "checks": ["cargo test"], "note": "done" } }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["level"], "verified");
+    assert_eq!(out["plan"]["tasks"][0]["status"], "done");
+    assert!(out["hints"].is_array());
+    let c = current_completion(&env, PID);
+    assert_eq!(c.via, plan_atlas::evidence::Via::Mcp);
+    assert_eq!(c.commits[0].sha, "deadbeef");
+    assert!(!c.commits[0].verified);
+    assert_eq!(c.checks[0].command, "cargo test");
+    assert_eq!(c.note.as_deref(), Some("done"));
+}
+
+#[test]
+fn complete_task_without_evidence_still_works() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    mcp.call("create_plan", json!({ "markdown": FULL_PLAN }));
+    let (err, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001" }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["level"], "claimed");
+    assert_eq!(out["plan"]["tasks"][0]["status"], "done");
+}
+
+#[test]
+fn complete_task_refusal_is_a_tool_error() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let store = started(&env, &mut mcp);
+    ran(&store, "s1", "cargo test --lib", false);
+    let (err, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001",
+                "evidence": { "checks": ["cargo test --lib"] } }),
+    );
+    assert!(err, "{out}");
+    assert!(out.as_str().unwrap().contains("cargo test --lib"), "{out}");
+    let (_, plan) = mcp.call("get_plan", json!({ "plan_id": PID }));
+    assert_eq!(plan["tasks"][0]["status"], "in_progress");
+}
+
+#[test]
+fn update_plan_marking_done_writes_plan_completion() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    mcp.call("create_plan", json!({ "markdown": FULL_PLAN }));
+    let done = FULL_PLAN.replace("- status: todo", "- status: done");
+    let (err, out) = mcp.call("update_plan", json!({ "plan_id": PID, "markdown": done }));
+    assert!(!err, "{out}");
+    let c = current_completion(&env, PID);
+    assert_eq!(c.via, plan_atlas::evidence::Via::Plan);
+    assert!(c.commits.is_empty() && c.checks.is_empty());
+    // Writing the same status again records nothing new.
+    mcp.call("update_plan", json!({ "plan_id": PID, "markdown": done }));
+    let file = env.plans().join("my-repo/evidence/PLAN-my-repo-001.jsonl");
+    assert_eq!(std::fs::read_to_string(file).unwrap().lines().count(), 1);
+}
+
+#[test]
+fn update_plan_cannot_carry_old_evidence_over() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let store = started(&env, &mut mcp);
+    ran(&store, "s1", "cargo test", true);
+    let (_, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001", "evidence": { "checks": ["cargo test"] } }),
+    );
+    assert_eq!(out["level"], "verified");
+    mcp.call(
+        "update_plan",
+        json!({ "plan_id": PID, "markdown": FULL_PLAN }),
+    );
+    let done = FULL_PLAN.replace("- status: todo", "- status: done");
+    mcp.call("update_plan", json!({ "plan_id": PID, "markdown": done }));
+    let c = current_completion(&env, PID);
+    assert_eq!(c.via, plan_atlas::evidence::Via::Plan);
+    assert_eq!(
+        plan_atlas::evidence::task_level(Some(&c)),
+        plan_atlas::evidence::TaskLevel::Claimed
+    );
+}
+
+#[test]
+fn tool_list_still_has_18_tools() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let resp = mcp.request("tools/list", json!({}));
+    let tools = resp["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 18);
+    let complete = tools.iter().find(|t| t["name"] == "complete_task").unwrap();
+    let desc = complete["description"].as_str().unwrap();
+    assert!(desc.contains("evidence"), "{desc}");
+    assert!(
+        complete["inputSchema"]["properties"]["evidence"].is_object(),
+        "{complete}"
+    );
 }

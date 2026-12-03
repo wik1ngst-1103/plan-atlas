@@ -16,6 +16,8 @@ use serde_yaml_ng::{Mapping, Value};
 use time::{OffsetDateTime, UtcOffset};
 
 use crate::config::Paths;
+use crate::evidence::ops::{EvidenceInput, complete_task_op, note_status_changes};
+use crate::evidence::{TaskLevel, Via};
 use crate::feature::layout::is_feature_dir_name;
 use crate::feature::model::{OptStep, Step};
 use crate::feature::ops::{
@@ -117,6 +119,49 @@ pub struct TaskArgs {
     /// Task id within the plan, e.g. TASK-001.
     pub task_id: String,
 }
+
+/// What the agent declares when completing a task (spec §7.3).
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct EvidenceArgs {
+    /// Commits made for this task (sha, short or full; at most 20). Plan Atlas
+    /// looks them up in the git repository of the current directory.
+    #[serde(default)]
+    pub commits: Vec<String>,
+    /// Check commands that were run for this task (tests, lint, build): each
+    /// exactly as it was run, not piped (at most 10, 500 characters each).
+    #[serde(default)]
+    pub checks: Vec<String>,
+    /// Optional note for the reader (at most 500 characters).
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CompleteTaskArgs {
+    /// Plan id, e.g. PLAN-my-project-001.
+    pub plan_id: String,
+    /// Task id within the plan, e.g. TASK-001.
+    pub task_id: String,
+    /// Optional evidence that the task was done.
+    pub evidence: Option<EvidenceArgs>,
+}
+
+#[derive(Debug, Serialize)]
+struct CompleteTaskOut {
+    plan: Plan,
+    level: TaskLevel,
+    hints: Vec<String>,
+}
+
+const COMPLETE_TASK_DESC: &str = "Mark a task as done. Call this when the task is finished; \
+returns { plan, level, hints }. Optional `evidence`: `commits` made for the task, `checks` = \
+each check command (tests, lint, build) exactly as you ran it with the Bash tool, not piped \
+(`cargo test review`, not `cargo test | tail`), and a short `note`. Plan Atlas verifies commits \
+in the git repository and matches each check against the command results its hook recorded \
+since the task was started: `level` is `verified` (a declared check was seen passing), \
+`implemented` (a verified commit or observed file edits) or `claimed` (nothing it could check). \
+If the latest observed run of a declared check failed, the call is refused and nothing changes: \
+fix the problem, run the check again, then call complete_task again (do not drop the check). \
+Evidence is optional and never required to close a task.";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CreateFeatureArgs {
@@ -243,6 +288,8 @@ struct Ctx {
     paths: Paths,
     default_project: String,
     offset: UtcOffset,
+    /// Where declared commits are looked up (the project the session runs in).
+    cwd: PathBuf,
 }
 
 impl Ctx {
@@ -273,6 +320,7 @@ pub fn run(paths: Paths) -> anyhow::Result<()> {
         paths,
         default_project: default_project(&cwd),
         offset,
+        cwd,
     };
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -500,7 +548,11 @@ fn update_plan(ctx: &Ctx, args: UpdatePlanArgs) -> Result<WriteResult, OpError> 
         .ok_or_else(|| OpError::internal("plan path has no parent"))?;
     let _lock = lock_dir(dir)?;
     let old = get_plan(ctx, &args.plan_id)?;
-    let created = old.created.unwrap_or_else(|| ctx.today());
+    // Statuses as they are on disk now (the index may lag a hand edit).
+    let old_on_disk = std::fs::read(&path)
+        .map(|b| parse_plan(&b, &path))
+        .unwrap_or_else(|_| old.clone());
+    let created = old.created.clone().unwrap_or_else(|| ctx.today());
     let text = with_frontmatter(
         &args.markdown,
         &old.id,
@@ -508,6 +560,8 @@ fn update_plan(ctx: &Ctx, args: UpdatePlanArgs) -> Result<WriteResult, OpError> 
         &created,
         old.feature.as_deref(),
     )?;
+    let new = parse_plan(text.as_bytes(), &path);
+    note_status_changes(&ctx.store, &path, &old_on_disk, &new)?;
     write_and_index(ctx, &path, text.as_bytes())
 }
 
@@ -907,24 +961,32 @@ the task; returns the updated plan."
         .await
     }
 
-    #[tool(
-        description = "Mark a task as done. Call this when the task is finished and verified; \
-returns the updated plan."
-    )]
+    #[tool(description = COMPLETE_TASK_DESC)]
     async fn complete_task(
         &self,
-        Parameters(args): Parameters<TaskArgs>,
+        Parameters(args): Parameters<CompleteTaskArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         self.blocking(move |ctx| {
-            set_task_status_op(
+            let evidence = args.evidence.map(|e| EvidenceInput {
+                commits: e.commits,
+                checks: e.checks,
+                note: e.note,
+            });
+            complete_task_op(
                 &ctx.store,
                 &ctx.tax,
                 &ctx.paths,
                 &args.plan_id,
                 &args.task_id,
-                TaskStatus::Done,
-                crate::evidence::Via::Mcp,
+                evidence,
+                Via::Mcp,
+                Some(&ctx.cwd),
             )
+            .map(|o| CompleteTaskOut {
+                plan: o.plan,
+                level: o.level,
+                hints: o.hints,
+            })
         })
         .await
     }

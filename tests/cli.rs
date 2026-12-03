@@ -105,3 +105,110 @@ fn cli_version_prints_package_version() {
         .success()
         .stdout(predicate::str::contains(env!("CARGO_PKG_VERSION")));
 }
+
+/// PLAN_ATLAS_HOME with the structured fixture indexed as PLAN-auth-gateway-001.
+fn indexed_home() -> (tempfile::TempDir, plan_atlas::config::Paths) {
+    use std::sync::Arc;
+    let dir = tempfile::tempdir().unwrap();
+    let paths = plan_atlas::config::Paths::from_home(dir.path().to_path_buf());
+    paths.ensure().unwrap();
+    let proj = paths.plans.join("auth-gateway");
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plans/structured.md"),
+        proj.join("2026-11-20-jwt.md"),
+    )
+    .unwrap();
+    let tax = Arc::new(plan_atlas::taxonomy::Taxonomy::embedded_default());
+    let store = Arc::new(plan_atlas::store::Store::open(&paths.db, tax.clone()).unwrap());
+    plan_atlas::index::Indexer::new(paths.clone(), store, tax)
+        .full_scan()
+        .unwrap();
+    (dir, paths)
+}
+
+#[test]
+fn task_done_accepts_commit_check_and_note_flags() {
+    let (dir, paths) = indexed_home();
+    bin()
+        .args([
+            "task",
+            "done",
+            "PLAN-auth-gateway-001",
+            "TASK-003",
+            "--commit",
+            "deadbeef",
+            "--commit",
+            "cafe1234",
+            "--check",
+            "cargo test",
+            "--note",
+            "by hand",
+        ])
+        .env("PLAN_ATLAS_HOME", &paths.home)
+        .current_dir(dir.path())
+        .assert()
+        .success()
+        .stdout("TASK-003 → done (claimed)\n");
+    let file = paths
+        .plans
+        .join("auth-gateway/evidence/PLAN-auth-gateway-001.jsonl");
+    let c = plan_atlas::evidence::read_completions(&file).0["TASK-003"].clone();
+    assert_eq!(c.via, plan_atlas::evidence::Via::Cli);
+    let shas: Vec<&str> = c.commits.iter().map(|c| c.sha.as_str()).collect();
+    assert_eq!(shas, ["deadbeef", "cafe1234"]);
+    assert_eq!(c.checks[0].command, "cargo test");
+    assert_eq!(c.note.as_deref(), Some("by hand"));
+}
+
+#[test]
+fn task_done_exits_nonzero_when_refused() {
+    use plan_atlas::store::{EventKind, HookEvent, now_ms};
+    let (_dir, paths) = indexed_home();
+    bin()
+        .args(["task", "start", "PLAN-auth-gateway-001", "TASK-003"])
+        .env("PLAN_ATLAS_HOME", &paths.home)
+        .assert()
+        .success();
+    let store = plan_atlas::store::Store::open(
+        &paths.db,
+        std::sync::Arc::new(plan_atlas::taxonomy::Taxonomy::embedded_default()),
+    )
+    .unwrap();
+    store
+        .set_session_task("s1", "PLAN-auth-gateway-001", "TASK-003")
+        .unwrap();
+    store
+        .insert_post_tool(&HookEvent {
+            at: now_ms(),
+            session_id: "s1".into(),
+            agent_id: "main".into(),
+            role: "main".into(),
+            kind: EventKind::PostTool,
+            tool: None,
+            step: None,
+            ok: Some(false),
+            cmd_hash: Some(plan_atlas::evidence::verify::cmd_hash("npm test")),
+        })
+        .unwrap();
+    bin()
+        .args([
+            "task",
+            "done",
+            "PLAN-auth-gateway-001",
+            "TASK-003",
+            "--check",
+            "npm test",
+        ])
+        .env("PLAN_ATLAS_HOME", &paths.home)
+        .assert()
+        .failure()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("npm test"));
+    let text = std::fs::read_to_string(paths.plans.join("auth-gateway/2026-11-20-jwt.md")).unwrap();
+    assert!(
+        text.contains("### TASK-003: RBAC middleware\n- status: in_progress\n"),
+        "{text}"
+    );
+}
