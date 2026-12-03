@@ -997,3 +997,33 @@ fn record_converge_lists_open_requirements() {
     }
     assert_eq!(out["meta"]["converge"][0]["unverified"], 2);
 }
+
+/// A claimed requirement's next step reopens the task first: its session link
+/// was removed when it was done, so a check run now would not be observed.
+#[test]
+fn record_converge_next_step_reopens_claimed_tasks() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let (err, f) = mcp.call(
+        "create_feature",
+        json!({ "title": "Product reviews", "spec_markdown":
+            "# Feature Specification: Reviews\n\n## Requirements\n- **FR-001**: Post a review.\n" }),
+    );
+    assert!(!err, "{f}");
+    let id = f["meta"]["id"].as_str().unwrap().to_string();
+    let plan = FULL_PLAN.replace("- status: todo\n", "- status: todo\n- covers: FR-001\n");
+    let (err, p) = mcp.call("create_plan", json!({ "markdown": plan, "feature_id": id }));
+    assert!(!err, "{p}");
+    let pid = p["plan_id"].as_str().unwrap().to_string();
+    let (err, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": pid, "task_id": "TASK-001" }),
+    );
+    assert!(!err, "{out}");
+    let (err, out) = mcp.call("record_converge", json!({ "feature_id": id, "gaps": 0 }));
+    assert!(!err, "{out}");
+    let open = out["open_requirements"].as_array().unwrap();
+    assert_eq!(open[0]["state"], "claimed");
+    let next = open[0]["next"].as_str().unwrap();
+    assert!(next.contains("start_task"), "{next}");
+}

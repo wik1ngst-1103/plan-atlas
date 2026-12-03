@@ -644,8 +644,9 @@ fn next_step(state: ReqState) -> &'static str {
         ReqState::Uncovered => "No task covers it: add a task that covers it with update_plan.",
         ReqState::Planned => "Finish the tasks that cover it, then complete them with evidence.",
         ReqState::Claimed | ReqState::Implemented => {
-            "Run a check that exercises it and complete the covering task again with that check \
-             as evidence, or ask the user to confirm it on the Coverage tab."
+            "Reopen the covering task with start_task, run a check that exercises it, then \
+             complete the task again with that check as evidence; or ask the user to confirm it \
+             on the Coverage tab."
         }
         ReqState::Verified => "",
     }

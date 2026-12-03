@@ -36,7 +36,7 @@ The result's `level` says what Plan Atlas could check: `verified` (a declared ch
 
 If the call is **refused because a check failed**, the task stays `in_progress`: fix the problem, run the check again, then call `complete_task` again with the same checks. Never drop the check to get past the refusal.
 
-Only commands run after `start_task`, in the session linked to the task, are observed. With several tasks in parallel in one session, the session is linked to the task started last, so the checks of all the other tasks come out `unobserved` — prefer one task at a time per session, or subagents that each call `start_task`.
+Only commands run after `start_task`, in the session linked to the task, are observed. With several tasks in parallel in one session (subagents included: they share the session), the session is linked to the task started last, so the checks of all the other tasks come out `unobserved`. When evidence matters, run the checks of a task right after starting it, one task at a time.
 
 ## Documents produced during a task
 
