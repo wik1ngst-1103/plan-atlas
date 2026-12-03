@@ -1027,3 +1027,19 @@ fn record_converge_next_step_reopens_claimed_tasks() {
     let next = open[0]["next"].as_str().unwrap();
     assert!(next.contains("start_task"), "{next}");
 }
+
+/// Evidence outlives a deleted plan: create_plan never hands out an id that
+/// still has an evidence file, in the project or in a feature folder.
+#[test]
+fn create_plan_never_reuses_an_id_that_has_evidence() {
+    let env = Env::new();
+    let project = env.plans().join("my-repo");
+    std::fs::create_dir_all(project.join("evidence")).unwrap();
+    std::fs::write(project.join("evidence/PLAN-my-repo-001.jsonl"), "").unwrap();
+    std::fs::create_dir_all(project.join("002-old/evidence")).unwrap();
+    std::fs::write(project.join("002-old/evidence/PLAN-my-repo-002.jsonl"), "").unwrap();
+    let mut mcp = Mcp::start(&env);
+    let (err, out) = mcp.call("create_plan", json!({ "markdown": FULL_PLAN }));
+    assert!(!err, "{out}");
+    assert_eq!(out["plan_id"], "PLAN-my-repo-003");
+}

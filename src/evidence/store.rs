@@ -27,6 +27,37 @@ pub fn completions_path(plan_path: &Path, plan_id: &str) -> PathBuf {
     dir.join(EVIDENCE_DIR).join(format!("{plan_id}.jsonl"))
 }
 
+/// Plan ids that have an evidence file in a project folder: `<dir>/evidence/`
+/// (plain plans) and `<dir>/<sub>/evidence/` (feature plans). Evidence outlives
+/// a deleted plan, so these ids must never be handed out again.
+pub fn evidence_plan_ids(project_dir: &Path) -> Vec<String> {
+    let mut dirs = vec![project_dir.join(EVIDENCE_DIR)];
+    if let Ok(entries) = std::fs::read_dir(project_dir) {
+        dirs.extend(
+            entries
+                .flatten()
+                .map(|e| e.path().join(EVIDENCE_DIR))
+                .filter(|p| p.is_dir()),
+        );
+    }
+    let mut ids = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name == CONFIRMATIONS_FILE {
+                continue;
+            }
+            if let Some(id) = name.strip_suffix(".jsonl") {
+                ids.push(id.to_string());
+            }
+        }
+    }
+    ids
+}
+
 /// `<feature dir>/evidence/confirmations.jsonl`.
 pub fn confirmations_path(feature_dir: &Path) -> PathBuf {
     feature_dir.join(EVIDENCE_DIR).join(CONFIRMATIONS_FILE)

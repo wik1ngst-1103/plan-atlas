@@ -651,3 +651,17 @@ fn uploads_default_to_unsorted_and_names_are_safe() {
     assert_eq!(names, ["nasty-name.md"]);
     assert!(!paths.home.join("evil").exists());
 }
+
+/// Evidence outlives a deleted plan: its id is never handed out again, or the
+/// new plan would inherit the old plan's evidence (spec §4.1).
+#[test]
+fn import_never_reuses_an_id_that_has_evidence() {
+    let (_t, src, claude, paths) = loose_env();
+    write(&src.join("a.md"), "# A\n");
+    let side = paths.plans.join("side");
+    write(&side.join("evidence/PLAN-side-001.jsonl"), "");
+    write(&side.join("001-reviews/evidence/PLAN-side-004.jsonl"), "");
+    write(&side.join("001-reviews/evidence/confirmations.jsonl"), "");
+    let r = import_paths(std::slice::from_ref(&src), Some("Side"), &claude, &paths).unwrap();
+    assert_eq!(r.plans[0].id, "PLAN-side-005");
+}

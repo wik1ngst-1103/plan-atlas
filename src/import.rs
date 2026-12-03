@@ -284,11 +284,13 @@ fn first_heading(body: &str) -> Option<String> {
 fn project_ids(dir: &Path) -> Vec<String> {
     let mut files = Vec::new();
     walk_md(dir, &mut files);
-    files
+    let mut ids: Vec<String> = files
         .iter()
         .filter_map(|p| frontmatter_of(p))
         .filter_map(|m| str_field(&m, "id"))
-        .collect()
+        .collect();
+    ids.extend(crate::evidence::evidence_plan_ids(dir));
+    ids
 }
 
 /// Most Markdown files one `import_paths` call collects from directories.
