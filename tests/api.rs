@@ -550,6 +550,8 @@ async fn activity_and_task_log_endpoints() {
                 kind: EventKind::PreTool,
                 tool: Some("Read".into()),
                 step: Some(humanize("Read", &serde_json::json!({ "file_path": file }))),
+                ok: None,
+                cmd_hash: None,
             })
             .unwrap();
     }

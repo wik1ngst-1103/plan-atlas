@@ -20,6 +20,10 @@ pub enum EventKind {
     SubagentStart,
     SubagentStop,
     SessionEnd,
+    /// A Bash command finished; `ok` says whether it succeeded.
+    PostTool,
+    /// A task moved to `in_progress`; check matching starts after it.
+    TaskStart,
 }
 
 impl EventKind {
@@ -29,9 +33,15 @@ impl EventKind {
             EventKind::SubagentStart => "subagent_start",
             EventKind::SubagentStop => "subagent_stop",
             EventKind::SessionEnd => "session_end",
+            EventKind::PostTool => "post_tool",
+            EventKind::TaskStart => "task_start",
         }
     }
 }
+
+/// Rows after the task's latest `task_start` marker (all rows without one).
+const AFTER_MARKER: &str = "id > (SELECT COALESCE(MAX(id), 0) FROM events
+     WHERE plan_id = ?1 AND task_id = ?2 AND kind = 'task_start')";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookEvent {
@@ -43,6 +53,11 @@ pub struct HookEvent {
     pub kind: EventKind,
     pub tool: Option<String>,
     pub step: Option<Step>,
+    /// `post_tool` only: whether the command succeeded.
+    pub ok: Option<bool>,
+    /// `post_tool` only: `evidence::verify::cmd_hash` of the command. The
+    /// command text itself is never stored.
+    pub cmd_hash: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -116,6 +131,87 @@ impl Store {
         Ok(conn.last_insert_rowid())
     }
 
+    /// Marker row: kind task_start, session_id "", agent_id "main", role "main", plan/task set explicitly.
+    pub fn insert_task_start(&self, plan_id: &str, task_id: &str, at: i64) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO events (at, session_id, agent_id, role, kind, plan_id, task_id)
+             VALUES (?1, '', 'main', 'main', 'task_start', ?2, ?3)",
+            params![at, plan_id, task_id],
+        )?;
+        Ok(())
+    }
+
+    /// Insert a post_tool row only if the session is linked to a task; returns whether it was stored.
+    pub fn insert_post_tool(&self, ev: &HookEvent) -> Result<bool> {
+        let n = self.conn().execute(
+            "INSERT INTO events (at, session_id, agent_id, role, kind, tool, plan_id, task_id, ok, cmd_hash)
+             SELECT ?1, ?2, ?3, ?4, 'post_tool', ?5, s.plan_id, s.task_id, ?6, ?7
+             FROM sessions s WHERE s.session_id = ?2",
+            params![
+                ev.at,
+                ev.session_id,
+                ev.agent_id,
+                ev.role,
+                ev.tool,
+                ev.ok.map(i64::from),
+                ev.cmd_hash
+            ],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Unlink every session pointing at the task (after it was completed).
+    pub fn clear_task_sessions(&self, plan_id: &str, task_id: &str) -> Result<()> {
+        self.conn().execute(
+            "DELETE FROM sessions WHERE plan_id = ?1 AND task_id = ?2",
+            params![plan_id, task_id],
+        )?;
+        Ok(())
+    }
+
+    /// Latest post_tool row with this hash for the task, after its latest task_start
+    /// marker (all retained rows when no marker). Returns (ok, at_ms).
+    pub fn latest_check(
+        &self,
+        plan_id: &str,
+        task_id: &str,
+        cmd_hash: &str,
+    ) -> Result<Option<(bool, i64)>> {
+        let sql = format!(
+            "SELECT ok, at FROM events
+             WHERE plan_id = ?1 AND task_id = ?2 AND kind = 'post_tool' AND cmd_hash = ?3
+               AND {AFTER_MARKER}
+             ORDER BY id DESC LIMIT 1"
+        );
+        Ok(self
+            .conn()
+            .query_row(&sql, params![plan_id, task_id, cmd_hash], |r| {
+                Ok((r.get::<_, Option<i64>>(0)? == Some(1), r.get::<_, i64>(1)?))
+            })
+            .optional()?)
+    }
+
+    /// pre_tool rows with tool in (Edit, Write, NotebookEdit) for the task after its latest marker.
+    pub fn edits_observed(&self, plan_id: &str, task_id: &str) -> Result<u32> {
+        let sql = format!(
+            "SELECT COUNT(*) FROM events
+             WHERE plan_id = ?1 AND task_id = ?2 AND kind = 'pre_tool'
+               AND tool IN ('Edit', 'Write', 'NotebookEdit') AND {AFTER_MARKER}"
+        );
+        Ok(self
+            .conn()
+            .query_row(&sql, params![plan_id, task_id], |r| r.get::<_, u32>(0))?)
+    }
+
+    /// Whether the hook has ever stored a post_tool row (the new hooks are installed).
+    pub fn has_post_tool_events(&self) -> Result<bool> {
+        Ok(self.conn().query_row(
+            "SELECT EXISTS (SELECT 1 FROM events WHERE kind = 'post_tool')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )?)
+    }
+
     pub fn set_session_task(&self, session_id: &str, plan_id: &str, task_id: &str) -> Result<()> {
         self.conn().execute(
             "INSERT INTO sessions (session_id, plan_id, task_id, updated_at) VALUES (?1, ?2, ?3, ?4)
@@ -140,7 +236,8 @@ impl Store {
         let mut stmt = conn.prepare_cached(
             "WITH latest AS (
                  SELECT session_id, agent_id, MAX(id) AS last_id
-                 FROM events WHERE at >= ?1 GROUP BY session_id, agent_id
+                 FROM events WHERE at >= ?1 AND kind NOT IN ('post_tool', 'task_start')
+                 GROUP BY session_id, agent_id
              )
              SELECT s.plan_id, s.task_id, e.agent_id, e.role, e.at,
                     (SELECT p.step_json FROM events p

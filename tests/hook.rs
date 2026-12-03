@@ -52,6 +52,8 @@ fn event(session: &str, agent: &str, kind: EventKind, at: i64) -> HookEvent {
         kind,
         tool: step.as_ref().map(|_| "Read".to_string()),
         step,
+        ok: None,
+        cmd_hash: None,
     }
 }
 

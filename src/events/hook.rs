@@ -93,6 +93,8 @@ fn process(stdin: impl Read, paths: &Paths) -> Result<()> {
         kind,
         tool,
         step,
+        ok: None,
+        cmd_hash: None,
     };
     // The start call itself stays unlinked; the completing call is the
     // task's last step.
