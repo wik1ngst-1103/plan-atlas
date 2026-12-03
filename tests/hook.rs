@@ -578,3 +578,51 @@ fn hook_returns_within_deadline_for_post_events() {
     }
     locker.execute_batch("ROLLBACK").unwrap();
 }
+
+fn post_with(input: serde_json::Value, response: Option<serde_json::Value>) -> Vec<u8> {
+    let mut v = serde_json::json!({
+        "session_id": "sess-1",
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": input,
+    });
+    if let Some(r) = response {
+        v["tool_response"] = r;
+    }
+    v.to_string().into_bytes()
+}
+
+/// A background Bash call reports PostToolUse as soon as it starts, before
+/// the command has finished: it says nothing about success (spec §7.2, §8).
+#[test]
+fn background_bash_start_is_not_a_pass() {
+    let (_d, paths, store) = setup();
+    feed(&paths, &["pre_tool_start_task"]);
+    let input = serde_json::json!({ "command": "cargo test", "run_in_background": true });
+    let response = serde_json::json!({ "stdout": "", "stderr": "", "interrupted": false, "backgroundTaskId": "b1" });
+    run_hook(Cursor::new(post_with(input, Some(response))), &paths);
+    assert_eq!(check(&store, "cargo test"), None);
+    // A result carrying a background task id is not a finished run either.
+    let input = serde_json::json!({ "command": "cargo build" });
+    let response = serde_json::json!({ "stdout": "", "stderr": "", "backgroundTaskId": "b2" });
+    run_hook(Cursor::new(post_with(input, Some(response))), &paths);
+    assert_eq!(check(&store, "cargo build"), None);
+}
+
+/// Spec §8: a payload with a missing or differently shaped field is ignored.
+#[test]
+fn post_tool_use_without_object_response_is_ignored() {
+    let (_d, paths, store) = setup();
+    feed(&paths, &["pre_tool_start_task"]);
+    let input = serde_json::json!({ "command": "cargo test" });
+    run_hook(Cursor::new(post_with(input.clone(), None)), &paths);
+    run_hook(
+        Cursor::new(post_with(input.clone(), Some(serde_json::Value::Null))),
+        &paths,
+    );
+    run_hook(
+        Cursor::new(post_with(input, Some(serde_json::json!([1, 2])))),
+        &paths,
+    );
+    assert_eq!(check(&store, "cargo test"), None);
+}
