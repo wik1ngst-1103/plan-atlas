@@ -149,7 +149,10 @@
   {:else}
     <header class="hero">
       <div class="kind">{$t('feature.kind', { n: featureNumber(meta.feature) })}</div>
-      <h1 class="page-title">{meta.title}</h1>
+      <h1 class="page-title">
+        {meta.title}
+        {#if meta.kind === 'small'}<span class="badge">{$t('label.small')}</span>{/if}
+      </h1>
       <div class="facts">
         <span class="status st-{meta.status}">{$t(`feature.status.${meta.status}`)}</span>
         <span>{trackLabel}</span>

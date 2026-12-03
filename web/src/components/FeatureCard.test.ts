@@ -53,4 +53,13 @@ describe('FeatureCard', () => {
     const { container } = render(FeatureCard, { feature });
     expect(container.textContent).not.toMatch(/verified/);
   });
+
+  it('labels a small spec', () => {
+    setLocale('en');
+    render(FeatureCard, { feature: { ...feature, kind: 'small' } });
+    expect(screen.getByText('Small spec')).toBeTruthy();
+    cleanup();
+    render(FeatureCard, { feature });
+    expect(screen.queryByText('Small spec')).toBeNull();
+  });
 });

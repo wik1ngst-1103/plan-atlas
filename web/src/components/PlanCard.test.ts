@@ -100,4 +100,18 @@ describe('PlanCard', () => {
     await fireEvent.click(container.querySelector('h3')!);
     expect(location.hash).toBe('#/plan/PLAN-auth-001/docs');
   });
+
+  it('labels a fix plan and an unlinked plan', () => {
+    setLocale('en');
+    render(PlanCard, { plan: { ...plan, fixes: ['FEAT-auth-001/FR-002'] } });
+    expect(screen.getByText('Fix')).toBeTruthy();
+    expect(screen.queryByText('No spec')).toBeNull();
+    cleanup();
+    render(PlanCard, { plan });
+    expect(screen.getByText('No spec')).toBeTruthy();
+    cleanup();
+    render(PlanCard, { plan: { ...plan, feature: '001-login' } });
+    expect(screen.queryByText('No spec')).toBeNull();
+    expect(screen.queryByText('Fix')).toBeNull();
+  });
 });

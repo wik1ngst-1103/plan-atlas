@@ -3,6 +3,7 @@
   import type { Spec } from '../lib/generated/Spec';
   import { t } from '../lib/i18n';
   import DocView from './DocView.svelte';
+  import SpecChanges from './SpecChanges.svelte';
 
   /**
    * The spec of a feature. FR-/SC- ids in the text are buttons that highlight the requirement
@@ -79,6 +80,7 @@
   );
 </script>
 
+<SpecChanges changes={spec.meta.changes} />
 {#if empty}
   <div class="empty">{$t('spec.empty')}</div>
 {:else}

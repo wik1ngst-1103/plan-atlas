@@ -391,5 +391,19 @@
   "feature.verified": "{verified}/{total} verified",
   "drawer.evidence": "Evidence",
   "drawer.evidenceLevel": "Level: {level}",
-  "coverage.notInSnapshot": "completed before it covered {id}"
+  "coverage.notInSnapshot": "completed before it covered {id}",
+  "coverage.beingFixed": "being fixed",
+  "coverage.fixLink": "Open fix plan {id}",
+  "coverage.changedOn": "changed on {date}",
+  "coverage.confirmBlocked": "A fix plan for this requirement is still open: it can be confirmed once the fix is done.",
+  "specChanges.title": "Changes after lock",
+  "specChanges.added": "added {ids}",
+  "specChanges.removed": "removed {ids}",
+  "specChanges.changed": "changed {ids}",
+  "specChanges.none": "no requirement changed",
+  "fixBanner.lead": "Fixes",
+  "label.fix": "Fix",
+  "label.noSpec": "No spec",
+  "label.noSpecHint": "This plan is linked to no spec: it is not counted in any feature.",
+  "label.small": "Small spec"
 }

@@ -24,10 +24,28 @@ export interface TaskEvidenceLine {
   lines: { label: 'observed' | 'declared'; text: string; code?: string }[];
 }
 
+/** A fix plan pointing at a requirement; `open` while it has a task not done (spec-lineage §5.2). */
+export interface FixLink {
+  planId: string;
+  open: boolean;
+}
+
 export interface CoverageRow {
   req: Requirement;
   cov: ReqCoverage;
+  /** Tasks of the feature's own plan (fix-plan tasks are reached through `fixes`). */
   tasks: TaskEvidenceLine[];
+  fixes: FixLink[];
+  /** Some fix plan of this requirement is open: Confirm is off. */
+  fixOpen: boolean;
+}
+
+/** The fix plans of one requirement, in `cov.fix_plans` order. */
+export function fixLinks(feature: Feature, cov: ReqCoverage): FixLink[] {
+  return cov.fix_plans.map((planId) => {
+    const s = feature.fix_plans.find((p) => p.plan_id === planId);
+    return { planId, open: !!s && (s.total === 0 || s.done < s.total) };
+  });
 }
 
 /** "2026-12-03T10:20:58+07:00" → "10:20" (the time as recorded, in its own offset). */
@@ -77,22 +95,25 @@ export function coverageRows(feature: Feature, plan: Plan | null): CoverageRow[]
   for (const req of feature.spec.requirements) {
     const cov = byId.get(req.id);
     if (!cov) continue;
-    const tasks = cov.tasks.map((taskId) => {
-      if (!done.has(taskId)) return { taskId, lines: [] };
-      const e = feature.evidence.find((x) => x.task === taskId);
-      // Evidence counts only for the requirements the task covered when it was
-      // completed (spec §5.2); for one added later the task is just claimed.
-      if (e && !e.completion.covers.includes(req.id)) {
-        return {
-          taskId,
-          lines: [
-            { label: 'declared' as const, text: t('coverage.notInSnapshot', { id: req.id }) },
-          ],
-        };
-      }
-      return { taskId, lines: evidenceLines(e, t) };
-    });
-    rows.push({ req, cov, tasks });
+    const tasks = cov.tasks
+      .filter((taskId) => !taskId.includes('/'))
+      .map((taskId) => {
+        if (!done.has(taskId)) return { taskId, lines: [] };
+        const e = feature.evidence.find((x) => x.task === taskId);
+        // Evidence counts only for the requirements the task covered when it was
+        // completed (spec §5.2); for one added later the task is just claimed.
+        if (e && !e.completion.covers.includes(req.id)) {
+          return {
+            taskId,
+            lines: [
+              { label: 'declared' as const, text: t('coverage.notInSnapshot', { id: req.id }) },
+            ],
+          };
+        }
+        return { taskId, lines: evidenceLines(e, t) };
+      });
+    const fixes = fixLinks(feature, cov);
+    rows.push({ req, cov, tasks, fixes, fixOpen: fixes.some((f) => f.open) });
   }
   const rank = (s: ReqState) => STATE_ORDER.indexOf(s);
   return rows.sort(

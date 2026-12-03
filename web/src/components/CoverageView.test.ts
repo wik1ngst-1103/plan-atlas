@@ -87,6 +87,90 @@ describe('CoverageView', () => {
     expect(vi.container.querySelector('.footnote')!.textContent).toMatch(/không chứng minh/i);
   });
 
+  it('links the fix plans of a requirement and marks open ones as being fixed', () => {
+    const base = coverageFeature();
+    const reqs = base.derived.coverage.requirements.map((r) =>
+      r.id === 'FR-003'
+        ? {
+            ...r,
+            fix_plans: ['PLAN-p-021', 'PLAN-p-009'],
+            tasks: [...r.tasks, 'PLAN-p-021/TASK-001'],
+          }
+        : r,
+    );
+    const { container } = show({
+      derived: { ...base.derived, coverage: { ...base.derived.coverage, requirements: reqs } },
+      fix_plans: [
+        {
+          plan_id: 'PLAN-p-009',
+          title: 'Old fix',
+          fixes: ['P-003-product-reviews/FR-003'],
+          done: 1,
+          total: 1,
+        },
+        {
+          plan_id: 'PLAN-p-021',
+          title: 'Fix rate',
+          fixes: ['P-003-product-reviews/FR-003'],
+          done: 0,
+          total: 2,
+        },
+      ],
+    });
+    const row = container.querySelector('[data-req="FR-003"]')!;
+    const links = [...row.querySelectorAll('a.fix')];
+    expect(links.map((a) => a.textContent?.trim())).toEqual(['PLAN-p-021', 'PLAN-p-009']);
+    expect(links[0].getAttribute('href')).toBe('#/plan/PLAN-p-021/flow');
+    const open = row.querySelectorAll('.being-fixed');
+    expect(open).toHaveLength(1);
+    expect(open[0].textContent).toContain('being fixed');
+    // Fix-plan tasks are reached through the plan link, not as main-plan task buttons.
+    const tasks = [...row.querySelectorAll('button.task')].map((b) => b.textContent);
+    expect(tasks).toEqual(['TASK-002']);
+  });
+
+  it('shows when a requirement changed', () => {
+    const base = coverageFeature();
+    const reqs = base.derived.coverage.requirements.map((r) =>
+      r.id === 'FR-001' ? { ...r, changed_at: '2026-12-05T09:00:00+07:00' } : r,
+    );
+    const { container } = show({
+      derived: { ...base.derived, coverage: { ...base.derived.coverage, requirements: reqs } },
+    });
+    expect(container.querySelector('[data-req="FR-001"] .changed')!.textContent).toContain(
+      'changed on 2026-12-05',
+    );
+    expect(container.querySelector('[data-req="FR-003"] .changed')).toBeNull();
+  });
+
+  it('disables Confirm while a fix plan is open', async () => {
+    const base = coverageFeature();
+    const reqs = base.derived.coverage.requirements.map((r) =>
+      r.id === 'FR-003' ? { ...r, state: 'planned' as const, fix_plans: ['PLAN-p-021'] } : r,
+    );
+    const { container, onConfirm } = show({
+      derived: { ...base.derived, coverage: { ...base.derived.coverage, requirements: reqs } },
+      fix_plans: [
+        {
+          plan_id: 'PLAN-p-021',
+          title: 'Fix',
+          fixes: ['P-003-product-reviews/FR-003'],
+          done: 0,
+          total: 1,
+        },
+      ],
+    });
+    const b = container.querySelector('[data-req="FR-003"] button.confirm') as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+    expect(b.title).toMatch(/fix plan/i);
+    await fireEvent.click(b);
+    expect(onConfirm).not.toHaveBeenCalled();
+    const other = container.querySelector(
+      '[data-req="FR-001"] button.confirm',
+    ) as HTMLButtonElement;
+    expect(other.disabled).toBe(false);
+  });
+
   it('opens a task and jumps to a requirement', async () => {
     const { onOpenTask, container } = show();
     await fireEvent.click(container.querySelector('[data-req="FR-001"] button.task')!);

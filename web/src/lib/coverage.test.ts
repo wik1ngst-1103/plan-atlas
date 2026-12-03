@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STATE_ORDER, coverageRows, evidenceLines } from './coverage';
+import { STATE_ORDER, coverageRows, evidenceLines, fixLinks } from './coverage';
 import { EVIDENCE, coverageFeature, coveragePlan } from './coverage.fixture';
 import { setLocale, t } from './i18n';
 import { get } from 'svelte/store';
@@ -65,5 +65,26 @@ describe('coverage snapshot', () => {
     // FR-001, which the completion covered, keeps its evidence.
     const fr1 = coverageRows(f, coveragePlan()).find((r) => r.req.id === 'FR-001')!;
     expect(fr1.tasks[0].lines.some((l) => l.label === 'observed')).toBe(true);
+  });
+});
+
+describe('fixLinks', () => {
+  it('marks a fix plan open while a task is not done (or it has none)', () => {
+    const f = coverageFeature({
+      fix_plans: [
+        { plan_id: 'PLAN-p-009', title: 'a', fixes: [], done: 2, total: 2 },
+        { plan_id: 'PLAN-p-021', title: 'b', fixes: [], done: 1, total: 2 },
+        { plan_id: 'PLAN-p-030', title: 'c', fixes: [], done: 0, total: 0 },
+      ],
+    });
+    const cov = {
+      ...f.derived.coverage.requirements[0],
+      fix_plans: ['PLAN-p-009', 'PLAN-p-021', 'PLAN-p-030'],
+    };
+    expect(fixLinks(f, cov)).toEqual([
+      { planId: 'PLAN-p-009', open: false },
+      { planId: 'PLAN-p-021', open: true },
+      { planId: 'PLAN-p-030', open: true },
+    ]);
   });
 });

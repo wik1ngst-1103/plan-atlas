@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import BoardColumns from '../components/BoardColumns.svelte';
   import DocView from '../components/DocView.svelte';
+  import FixBanner from '../components/FixBanner.svelte';
   import FlowView from '../components/FlowView.svelte';
   import Icon from '../components/Icon.svelte';
   import Toc from '../components/Toc.svelte';
@@ -269,11 +270,15 @@
       </div>
     {/if}
 
+    {#if plan.fixes.length}<FixBanner fixes={plan.fixes} />{/if}
     <header class="hero">
       <h1 class="hero-title">
         {plan.title}
         {#if !plan.structured}
           <span class="badge" title={$t('plan.importedHint')}>{$t('plan.imported')}</span>
+        {/if}
+        {#if !plan.feature && !plan.fixes.length}
+          <span class="badge" title={$t('label.noSpecHint')}>{$t('label.noSpec')}</span>
         {/if}
       </h1>
       <p class="hero-lead">

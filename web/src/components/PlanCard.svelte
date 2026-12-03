@@ -47,6 +47,11 @@
     {#if !plan.structured}
       <span class="badge" title={$t('plan.importedHint')}>{$t('plan.imported')}</span>
     {/if}
+    {#if plan.fixes.length}
+      <span class="badge fix" title={plan.fixes.join(', ')}>{$t('label.fix')}</span>
+    {:else if !plan.feature}
+      <span class="badge" title={$t('label.noSpecHint')}>{$t('label.noSpec')}</span>
+    {/if}
   </h3>
   {#if status}
     <div class="bar"><b style="width:{pct}%"></b></div>
