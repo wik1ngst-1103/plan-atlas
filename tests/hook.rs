@@ -464,14 +464,17 @@ fn interrupted_failure_is_ignored() {
     assert!(!store.has_post_tool_events().unwrap());
 }
 
+/// A string `tool_response` is not the shape Claude Code sends for Bash: it
+/// says nothing reliable about success either way, so it is ignored (spec §8).
+/// Replaces the plan's `string_tool_response_counts_as_failure` (user decision).
 #[test]
-fn string_tool_response_counts_as_failure() {
+fn string_tool_response_is_ignored() {
     let (_d, paths, store) = setup();
     feed(
         &paths,
         &["pre_tool_start_task", "post_tool_bash_string_response"],
     );
-    assert_eq!(check(&store, "cargo test"), Some(false));
+    assert_eq!(check(&store, "cargo test"), None);
 }
 
 #[test]
@@ -607,6 +610,10 @@ fn background_bash_start_is_not_a_pass() {
     let response = serde_json::json!({ "stdout": "", "stderr": "", "backgroundTaskId": "b2" });
     run_hook(Cursor::new(post_with(input, Some(response))), &paths);
     assert_eq!(check(&store, "cargo build"), None);
+    // The real payload (Claude Code 2.1.335) of a background command that
+    // went on to fail: it arrives as PostToolUse and nothing follows.
+    feed(&paths, &["post_tool_bash_background"]);
+    assert_eq!(check(&store, "sleep 2; false"), None);
 }
 
 /// Spec §8: a payload with a missing or differently shaped field is ignored.

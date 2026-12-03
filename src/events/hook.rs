@@ -56,10 +56,11 @@ enum Link {
 ///
 /// Checked against real payloads (Claude Code 2.1.335): exit 0 arrives as
 /// `PostToolUse` with an object `tool_response`; a non-zero exit as
-/// `PostToolUseFailure` with `is_interrupt: false`. The string and
-/// `interrupted` cases are kept defensively. A background call reports
-/// `PostToolUse` when it starts, not when it finishes, so it says nothing
-/// about success; a missing or non-object response is ignored (spec §8).
+/// `PostToolUseFailure` with `is_interrupt: false`. Only an object response
+/// that was neither interrupted nor sent to the background counts as a pass:
+/// a background call reports `PostToolUse` when it starts, not when it
+/// finishes, and a missing, string or other non-object response is a shape
+/// we do not know, so it is ignored (spec §8).
 fn outcome(p: &Payload) -> Option<bool> {
     match p.hook_event_name.as_str() {
         "PostToolUseFailure" => (p.is_interrupt != Value::Bool(true)).then_some(false),
@@ -68,7 +69,6 @@ fn outcome(p: &Payload) -> Option<bool> {
                 return None;
             }
             match &p.tool_response {
-                Value::String(_) => Some(false),
                 Value::Object(r)
                     if r.get("interrupted") == Some(&Value::Bool(true))
                         || r.contains_key("backgroundTaskId") =>
