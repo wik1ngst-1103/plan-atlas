@@ -1,5 +1,6 @@
 pub mod config;
 pub mod events;
+pub mod evidence;
 pub mod feature;
 pub mod import;
 pub mod index;

@@ -1,0 +1,8 @@
+//! Evidence that a task was done: append-only JSONL files next to each plan
+//! (`evidence/<plan_id>.jsonl`) and per feature (`evidence/confirmations.jsonl`).
+
+pub mod model;
+pub mod store;
+
+pub use model::*;
+pub use store::*;
