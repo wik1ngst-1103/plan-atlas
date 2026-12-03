@@ -107,8 +107,8 @@ Score every task 1–5. `model`/`effort` may be omitted; they default from compl
 ## Executing tasks
 
 1. Right before working on a task, call `mcp__plan-atlas__start_task` (plan_id, task_id).
-2. When it is finished and verified, call `mcp__plan-atlas__complete_task`.
-3. Only if the `plan-atlas` MCP server is genuinely not configured (not merely deferred), run `plan-atlas task start <PLAN-ID> <TASK-ID>` and `plan-atlas task done <PLAN-ID> <TASK-ID>` instead.
+2. When it is finished and verified, call `mcp__plan-atlas__complete_task`. Passing `evidence` is optional but encouraged, plain plans included: `commits` you made for the task and `checks`, each check command exactly as you ran it with the Bash tool, not piped. Plan Atlas verifies them and records the task's level (`claimed`, `implemented` or `verified`); if a declared check last failed, the call is refused — fix it and run the check again rather than dropping it.
+3. Only if the `plan-atlas` MCP server is genuinely not configured (not merely deferred), run `plan-atlas task start <PLAN-ID> <TASK-ID>` and `plan-atlas task done <PLAN-ID> <TASK-ID>` (with `--commit <sha>` and `--check "<command>"`, both repeatable) instead.
 4. When dispatching a subagent for a task with the Agent tool, pass the task's model (from `get_plan`: the task's explicit `model`/`effort`, otherwise the complexity default above; a task without complexity counts as 3). Mention the effort in the prompt if the tool has no effort parameter.
 
 Activity of the session and its subagents is captured by hooks automatically; nothing else to do.

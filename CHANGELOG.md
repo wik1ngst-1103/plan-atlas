@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Evidence for completed tasks.** `complete_task` (MCP) and `plan-atlas task done` accept evidence: the commits made for the task and each check command exactly as it was run. Plan Atlas looks the commits up in git, matches each check against the command results its hooks recorded since the task was started, labels every item observed or declared, and records the task's level (`claimed`, `implemented` or `verified`). A completion whose declared check last failed is refused. Evidence is appended to `evidence/<plan-id>.jsonl` next to the plan and survives rebuilding the index.
+- **Requirement coverage.** Every `FR-…`/`SC-…` of a feature gets a state derived from evidence: `uncovered`, `planned`, `claimed`, `implemented` or `verified`. `get_feature`, the feature API and the feature list return it.
+- **Coverage tab** on the feature page: each requirement with its state, covering tasks and their evidence, check commands shown verbatim, and a Confirm / Revoke button per requirement (`PATCH /api/features/{id}/requirements/{req}`, stored in `evidence/confirmations.jsonl`). The task panel shows a done task's evidence and level, the flow map shows unverified requirements per converge round, and feature cards show `verified/total`.
+- **Converge gate.** `record_converge` returns `unverified` and `open_requirements` (state, covering tasks, next step for each).
+- Hooks for `PostToolUse` and `PostToolUseFailure` (Bash only) record whether each command succeeded, storing a hash of the command, never its text or output (database schema v5).
+- `plan-atlas task done` flags `--commit <sha>`, `--check "<command>"` (both repeatable) and `--note <text>`.
+
+### Changed
+
+- The hook no longer unlinks a session from its task when `complete_task` / `plan-atlas task done` runs; the task's sessions are unlinked once the task is actually done, so a refused completion keeps recording the reruns of its checks. `SessionEnd` still unlinks.
+- A feature becomes `converged` only when a converge round finds 0 gaps **and** every requirement is `verified`; otherwise the converge step stays active with the `evidence_pending` flag.
+- Upgrading: launching the new version adds the two new hook events to `~/.claude/settings.json` when setup was done before (a backup is written first). The `atlas-implement`, `atlas-converge` and `plan-atlas` skills explain evidence and the new gate.
+
 ## [0.3.1] - 2026-12-02
 
 ### Fixed

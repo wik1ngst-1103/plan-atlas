@@ -795,3 +795,24 @@ fn uninstall_removes_all_six_events() {
         json!({ "theme": "dark", "hooks": { "PostToolUse": settings_0_3()["hooks"]["PostToolUse"] } })
     );
 }
+
+/// The implement and converge skills teach evidence and the converge gate (spec §10).
+#[test]
+fn skills_mention_evidence() {
+    let text = |name: &str| {
+        STEP_SKILLS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("no skill {name}"))
+            .1
+    };
+    let implement = text("atlas-implement");
+    assert!(implement.contains("evidence"), "atlas-implement");
+    assert!(implement.contains("not piped"), "atlas-implement: no pipes");
+    let converge = text("atlas-converge");
+    assert!(converge.contains("unverified"), "atlas-converge");
+    assert!(converge.contains("open_requirements"), "atlas-converge");
+    let orchestrator = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
+    assert!(orchestrator.contains("evidence"), "plan-atlas skill");
+    assert_eq!(STEP_SKILLS.len() + 1, 10);
+}

@@ -1,6 +1,6 @@
 ---
 name: atlas-converge
-description: Use when every task of a Plan Atlas feature is done and you must check the finished work against the spec and plan before calling it complete — verification, final review, "is it done?", gap analysis. Gaps become new converge tasks via update_plan, the round is recorded with record_converge, and implement → converge repeats until a round finds 0 gaps.
+description: Use when every task of a Plan Atlas feature is done and you must check the finished work against the spec and plan before calling it complete — verification, final review, "is it done?", gap analysis. Gaps become new converge tasks via update_plan, the round is recorded with record_converge, and implement → converge repeats until a round finds 0 gaps and every requirement is verified.
 ---
 
 # atlas-converge — compare the code with the spec
@@ -16,7 +16,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 ## Steps
 
 1. Run the project's verification (tests, linters, build) and read the actual code changes.
-2. Walk the spec and plan: every user story's acceptance scenarios, each FR and SC, edge cases, clarifications, contracts and data model. For each, decide whether the code fulfills it, with evidence (file, test, command output).
+2. Read `feature.derived.coverage` from `mcp__plan-atlas__get_feature`: the state of every FR/SC derived from the evidence of the tasks covering it (`uncovered`, `planned`, `claimed`, `implemented`, `verified`). Every requirement that is not `verified` is a gap to act on: run its check and complete the covering task again with `evidence`, add a task for it (step 4), or tell the user which requirements need confirming by hand on the feature's Coverage tab. Then walk the spec and plan: every user story's acceptance scenarios, each FR and SC, edge cases, clarifications, contracts and data model. For each, decide whether the code fulfills it, with evidence (file, test, command output).
 3. Classify each gap:
    - `missing` — specified but not implemented;
    - `partial` — implemented incompletely;
@@ -39,5 +39,8 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Loop and exit
 
+The feature converges only when `gaps == 0` **and** `unverified == 0` (every requirement `verified`). `record_converge` returns `unverified` and `open_requirements` (each with its `state`, covering `tasks` and a `next` step): read them.
+
 - `gaps > 0` → go back to `atlas-implement` for the new tasks, then run `atlas-converge` again.
-- `gaps: 0` → only when every task is done; the feature becomes `converged`. Report the evidence to the user.
+- `gaps: 0` but `unverified > 0` → the feature stays at converge (flag `evidence_pending`). Work through `open_requirements`; for those only a person can judge, ask the user to confirm them on the Coverage tab, then call `record_converge` again.
+- `gaps: 0` and `unverified: 0` → the feature becomes `converged`. Report the evidence to the user.
