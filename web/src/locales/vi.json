@@ -390,5 +390,6 @@
   "fflag.evidence_pending": "Chờ bằng chứng",
   "feature.verified": "{verified}/{total} đã xác minh",
   "drawer.evidence": "Bằng chứng",
-  "drawer.evidenceLevel": "Mức: {level}"
+  "drawer.evidenceLevel": "Mức: {level}",
+  "coverage.notInSnapshot": "đã hoàn thành trước khi cover {id}"
 }

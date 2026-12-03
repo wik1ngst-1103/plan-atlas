@@ -47,3 +47,23 @@ describe('coverage', () => {
     expect(lines[0].text).toContain('7');
   });
 });
+
+describe('coverage snapshot', () => {
+  it('does not show evidence for a requirement the completion did not cover', () => {
+    setLocale('en');
+    const f = coverageFeature();
+    // TASK-001 now covers FR-004 too, but it was completed covering FR-001 only.
+    f.derived.coverage.requirements = f.derived.coverage.requirements.map((r) =>
+      r.id === 'FR-004' ? { ...r, state: 'claimed', tasks: ['TASK-001'] } : r,
+    );
+    const row = coverageRows(f, coveragePlan()).find((r) => r.req.id === 'FR-004')!;
+    const lines = row.tasks[0].lines;
+    expect(lines.some((l) => l.label === 'observed')).toBe(false);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].label).toBe('declared');
+    expect(lines[0].text).toContain('FR-004');
+    // FR-001, which the completion covered, keeps its evidence.
+    const fr1 = coverageRows(f, coveragePlan()).find((r) => r.req.id === 'FR-001')!;
+    expect(fr1.tasks[0].lines.some((l) => l.label === 'observed')).toBe(true);
+  });
+});

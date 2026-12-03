@@ -390,5 +390,6 @@
   "fflag.evidence_pending": "Evidence pending",
   "feature.verified": "{verified}/{total} verified",
   "drawer.evidence": "Evidence",
-  "drawer.evidenceLevel": "Level: {level}"
+  "drawer.evidenceLevel": "Level: {level}",
+  "coverage.notInSnapshot": "completed before it covered {id}"
 }

@@ -77,15 +77,21 @@ export function coverageRows(feature: Feature, plan: Plan | null): CoverageRow[]
   for (const req of feature.spec.requirements) {
     const cov = byId.get(req.id);
     if (!cov) continue;
-    const tasks = cov.tasks.map((taskId) => ({
-      taskId,
-      lines: done.has(taskId)
-        ? evidenceLines(
-            feature.evidence.find((e) => e.task === taskId),
-            t,
-          )
-        : [],
-    }));
+    const tasks = cov.tasks.map((taskId) => {
+      if (!done.has(taskId)) return { taskId, lines: [] };
+      const e = feature.evidence.find((x) => x.task === taskId);
+      // Evidence counts only for the requirements the task covered when it was
+      // completed (spec §5.2); for one added later the task is just claimed.
+      if (e && !e.completion.covers.includes(req.id)) {
+        return {
+          taskId,
+          lines: [
+            { label: 'declared' as const, text: t('coverage.notInSnapshot', { id: req.id }) },
+          ],
+        };
+      }
+      return { taskId, lines: evidenceLines(e, t) };
+    });
     rows.push({ req, cov, tasks });
   }
   const rank = (s: ReqState) => STATE_ORDER.indexOf(s);
