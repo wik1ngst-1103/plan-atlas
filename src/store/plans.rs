@@ -546,6 +546,19 @@ impl Store {
         jsons.iter().map(|j| Ok(serde_json::from_str(j)?)).collect()
     }
 
+    /// Plans of `project` that carry `fixes` pointing at one feature, in
+    /// plan-id order (whether or not that feature still exists).
+    pub fn fix_plans_in_project(&self, project: &str) -> Result<Vec<Plan>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT json FROM plans WHERE project = ?1 AND fixes_feature IS NOT NULL ORDER BY id",
+        )?;
+        let jsons: Vec<String> = stmt
+            .query_map([project], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        jsons.iter().map(|j| Ok(serde_json::from_str(j)?)).collect()
+    }
+
     /// The feature targeted by the fix plan indexed at `path`, if any.
     pub fn fixes_feature_at_path(&self, path: &Path) -> Result<Option<String>> {
         Ok(self
