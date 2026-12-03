@@ -56,6 +56,7 @@ const detail: PlanDetail = {
   warnings: [],
   incoming: [],
   outgoing_titles: {},
+  evidence: [],
 };
 const log: LogEntry[] = [
   {

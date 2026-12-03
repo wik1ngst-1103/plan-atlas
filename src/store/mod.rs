@@ -146,6 +146,10 @@ pub struct PlanDetail {
     pub incoming: Vec<IncomingRelation>,
     /// Title of each plan this plan's `related` entries point to (when indexed).
     pub outgoing_titles: BTreeMap<String, String>,
+    /// Current completion and level of each done task (read from the plan's
+    /// evidence file at request time).
+    #[serde(default)]
+    pub evidence: Vec<crate::evidence::TaskEvidence>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

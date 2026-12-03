@@ -874,3 +874,249 @@ async fn patch_track_keeps_all_reasons() {
     assert_eq!(checklist["state"], "skipped");
     assert_eq!(checklist["reason"], "auth-heavy feature");
 }
+
+// --- evidence and confirmation (spec §9.3) ---
+
+const COV_SPEC: &str = "# Feature Specification: Reviews
+
+## Requirements
+- **FR-001**: Shoppers can post a review.
+- **SC-001**: 90% finish in under 2 minutes.
+";
+
+const COV_PLAN: &str = "---
+id: PLAN-shop-002
+project: shop
+title: Reviews plan
+feature: 001-reviews
+---
+## 04. Task Breakdown
+
+### TASK-001: Review model
+- complexity: 2
+- status: todo
+- covers: FR-001
+
+Body.
+";
+
+/// A feature with two requirements; with `plan`, a plan whose TASK-001 covers FR-001.
+fn make_cov_feature(e: &Env, plan: bool) -> (String, std::path::PathBuf) {
+    let f = plan_atlas::feature::ops::create_feature_op(
+        &e.state.store,
+        &e.state.tax,
+        &e.paths,
+        "shop",
+        "Reviews",
+        None,
+        COV_SPEC,
+        None,
+        "2026-12-02",
+    )
+    .unwrap();
+    if plan {
+        let path = f.dir.join("plan.md");
+        std::fs::write(&path, COV_PLAN).unwrap();
+        plan_atlas::index::index_file(&e.state.store, &e.state.tax, &e.paths.plans, &path).unwrap();
+    }
+    (f.meta.id, f.dir)
+}
+
+fn get(uri: &str) -> Request<Body> {
+    req("GET", uri).body(Body::empty()).unwrap()
+}
+
+fn req_state<'a>(v: &'a Value, id: &str) -> &'a Value {
+    v["derived"]["coverage"]["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap_or_else(|| panic!("{id} missing in {v}"))
+}
+
+#[tokio::test]
+async fn feature_detail_includes_coverage_and_evidence() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, true);
+    let (st, _) = call(
+        &e.app,
+        patch_json(
+            "/api/plans/PLAN-shop-002/tasks/TASK-001",
+            r#"{"status":"done"}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, v) = call(&e.app, get(&format!("/api/features/{id}"))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let f = &v["feature"];
+    assert_eq!(req_state(f, "FR-001")["state"], "claimed");
+    assert_eq!(req_state(f, "SC-001")["state"], "uncovered");
+    assert_eq!(f["derived"]["coverage"]["counts"]["claimed"], 1);
+    assert_eq!(f["evidence"][0]["task"], "TASK-001");
+    assert_eq!(f["evidence"][0]["level"], "claimed");
+    assert_eq!(f["evidence"][0]["completion"]["via"], "web");
+    let (_, list) = call(&e.app, get("/api/features")).await;
+    assert_eq!(list[0]["coverage"]["claimed"], 1);
+    assert_eq!(list[0]["coverage"]["uncovered"], 1);
+}
+
+#[tokio::test]
+async fn plan_detail_includes_task_evidence() {
+    let e = env();
+    let (st, v) = call(&e.app, get(&format!("/api/plans/{PLAN}"))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v["evidence"], serde_json::json!([]));
+    call(
+        &e.app,
+        patch_json(
+            &format!("/api/plans/{PLAN}/tasks/TASK-001"),
+            r#"{"status":"done"}"#,
+            true,
+        ),
+    )
+    .await;
+    let (_, v) = call(&e.app, get(&format!("/api/plans/{PLAN}"))).await;
+    let ev = v["evidence"].as_array().unwrap();
+    assert_eq!(ev.len(), 1, "{v}");
+    assert_eq!(ev[0]["task"], "TASK-001");
+    assert_eq!(ev[0]["level"], "claimed");
+    assert_eq!(ev[0]["completion"]["via"], "web");
+    // The plain plan's evidence sits next to it.
+    assert!(
+        e.paths
+            .plans
+            .join("auth-gateway/evidence/PLAN-auth-gateway-001.jsonl")
+            .is_file()
+    );
+}
+
+#[tokio::test]
+async fn confirming_a_requirement_marks_it_verified() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, true);
+    let mut rx = e.state.live.subscribe();
+    let (st, v) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/requirements/FR-001"),
+            r#"{"confirmed":true}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let r = req_state(&v["feature"], "FR-001");
+    assert_eq!(r["state"], "verified");
+    assert_eq!(r["confirmed"], true);
+    assert_eq!(v["plan"]["id"], "PLAN-shop-002");
+    match rx.try_recv().unwrap() {
+        LiveEvent::FeatureChanged { feature_id } => assert_eq!(feature_id, id),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn revoking_a_confirmation_restores_the_derived_state() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, true);
+    let uri = format!("/api/features/{id}/requirements/FR-001");
+    call(&e.app, patch_json(&uri, r#"{"confirmed":true}"#, true)).await;
+    let (st, v) = call(&e.app, patch_json(&uri, r#"{"confirmed":false}"#, true)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let r = req_state(&v["feature"], "FR-001");
+    assert_eq!(r["state"], "planned");
+    assert_eq!(r["confirmed"], false);
+}
+
+#[tokio::test]
+async fn confirm_works_before_a_plan_exists() {
+    let e = env();
+    let (id, dir) = make_cov_feature(&e, false);
+    let (st, v) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/requirements/SC-001"),
+            r#"{"confirmed":true}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(req_state(&v["feature"], "SC-001")["state"], "verified");
+    assert!(v["plan"].is_null());
+    assert!(dir.join("evidence/confirmations.jsonl").is_file());
+}
+
+#[tokio::test]
+async fn confirm_unknown_requirement_is_404() {
+    let e = env();
+    let (id, dir) = make_cov_feature(&e, true);
+    for uri in [
+        format!("/api/features/{id}/requirements/FR-999"),
+        "/api/features/FEAT-shop-404/requirements/FR-001".to_string(),
+        format!("/api/features/{id}/requirements/..%2Fx"),
+    ] {
+        let (st, _) = call(&e.app, patch_json(&uri, r#"{"confirmed":true}"#, true)).await;
+        assert_eq!(st, StatusCode::NOT_FOUND, "{uri}");
+    }
+    let (st, _) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/requirements/FR-001"),
+            r#"{"confirmed":"yes"}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert!(!dir.join("evidence").exists());
+}
+
+#[tokio::test]
+async fn confirm_without_header_is_403() {
+    let e = env();
+    let (id, dir) = make_cov_feature(&e, true);
+    let (st, _) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/requirements/FR-001"),
+            r#"{"confirmed":true}"#,
+            false,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(!dir.join("evidence").exists());
+}
+
+#[tokio::test]
+async fn closing_a_task_from_the_web_is_claimed() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, true);
+    let mut rx = e.state.live.subscribe();
+    let (st, _) = call(
+        &e.app,
+        patch_json(
+            "/api/plans/PLAN-shop-002/tasks/TASK-001",
+            r#"{"status":"done"}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let mut events = Vec::new();
+    while let Ok(ev) = rx.try_recv() {
+        events.push(ev);
+    }
+    assert!(
+        events
+            .iter()
+            .any(|ev| matches!(ev, LiveEvent::FeatureChanged { feature_id } if *feature_id == id)),
+        "{events:?}"
+    );
+    let (_, v) = call(&e.app, get(&format!("/api/features/{id}"))).await;
+    assert_eq!(req_state(&v["feature"], "FR-001")["state"], "claimed");
+}

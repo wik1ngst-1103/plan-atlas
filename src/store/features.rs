@@ -129,6 +129,18 @@ impl Store {
         Ok(json.map(|j| serde_json::from_str(&j)).transpose()?)
     }
 
+    /// Id of the feature indexed at `dir`.
+    pub fn feature_id_at_dir(&self, dir: &Path) -> Result<Option<String>> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT id FROM features WHERE dir = ?1",
+                [path_str(dir)],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     pub fn feature_dir(&self, id: &str) -> Result<Option<PathBuf>> {
         let dir: Option<String> = self
             .conn()

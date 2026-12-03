@@ -71,6 +71,10 @@ pub(super) fn router() -> Router<AppState> {
         )
         .route("/api/features/{id}/track", patch(patch_track))
         .route(
+            "/api/features/{id}/requirements/{req}",
+            patch(patch_requirement),
+        )
+        .route(
             "/api/projects/{project}/constitution",
             get(project_constitution),
         )
@@ -234,7 +238,13 @@ async fn plan(
         return Err(ApiError::NotFound);
     }
     blocking(move || match s.store.plan_detail(&id) {
-        Ok(Some(p)) => Ok(Json(p)),
+        Ok(Some(mut p)) => {
+            // Plain plans have no cached copy: read the file now.
+            let file = crate::evidence::completions_path(&p.plan.source_path, &p.plan.id);
+            let (completions, _) = crate::evidence::read_completions(&file);
+            p.evidence = crate::feature::load::task_evidence(Some(&p.plan), &completions);
+            Ok(Json(p))
+        }
         Ok(None) => Err(ApiError::NotFound),
         Err(e) => Err(ApiError::internal(e)),
     })
@@ -342,7 +352,7 @@ async fn patch_task(
         .map_err(|e| ApiError::BadRequest(format!("invalid body: {e}")))?;
     let live = s.live.clone();
     let (pid, tid) = (plan_id.clone(), task_id.clone());
-    let plan = blocking(move || {
+    let (plan, feature_id) = blocking(move || {
         set_task_status_op(
             &s.store,
             &s.tax,
@@ -357,6 +367,15 @@ async fn patch_task(
             OpError::Invalid(m) => ApiError::BadRequest(m),
             OpError::Internal(m) => ApiError::internal(m),
         })
+        .map(|plan| {
+            // A feature's task changed: its coverage changed too.
+            let feature_id = plan
+                .feature
+                .as_ref()
+                .and_then(|_| plan.source_path.parent())
+                .and_then(|dir| s.store.feature_id_at_dir(dir).ok().flatten());
+            (plan, feature_id)
+        })
     })
     .await?;
     let _ = live.send(LiveEvent::TaskStatus {
@@ -364,6 +383,9 @@ async fn patch_task(
         task_id,
         status,
     });
+    if let Some(feature_id) = feature_id {
+        let _ = live.send(LiveEvent::FeatureChanged { feature_id });
+    }
     Ok(Json(plan))
 }
 
@@ -533,6 +555,40 @@ async fn patch_track(
     .await?;
     let _ = live.send(LiveEvent::FeatureChanged { feature_id: id });
     Ok(Json(feature))
+}
+
+#[derive(Deserialize)]
+struct ConfirmBody {
+    confirmed: bool,
+}
+
+/// The user confirms (or revokes) one requirement on the Coverage tab.
+async fn patch_requirement(
+    State(s): State<AppState>,
+    Path((id, req)): Path<(String, String)>,
+    body: Bytes,
+) -> ApiResult<FeatureDetail> {
+    if !valid_id(&id) || !valid_id(&req) {
+        return Err(ApiError::NotFound);
+    }
+    let ConfirmBody { confirmed } = serde_json::from_slice(&body)
+        .map_err(|e| ApiError::BadRequest(format!("invalid body: {e}")))?;
+    let live = s.live.clone();
+    let fid = id.clone();
+    let detail = blocking(move || {
+        let feature = crate::feature::ops::confirm_requirement_op(
+            &s.store, &s.tax, &s.paths, &fid, &req, confirmed,
+        )
+        .map_err(op_err)?;
+        let plan = match &feature.plan_id {
+            Some(pid) => s.store.get_plan(pid).map_err(ApiError::internal)?,
+            None => None,
+        };
+        Ok(FeatureDetail { feature, plan })
+    })
+    .await?;
+    let _ = live.send(LiveEvent::FeatureChanged { feature_id: id });
+    Ok(Json(detail))
 }
 
 async fn activity(State(s): State<AppState>) -> ApiResult<Vec<crate::store::LiveTask>> {

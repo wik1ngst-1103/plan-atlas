@@ -16,6 +16,7 @@ use super::write::{
     with_spec_frontmatter,
 };
 use crate::config::Paths;
+use crate::evidence::{Confirmation, append_confirmation, confirmations_path};
 use crate::index::index_feature_dir;
 use crate::mcp::split_frontmatter;
 use crate::ops::{OpError, lock_dir, valid_id};
@@ -488,4 +489,34 @@ pub fn update_constitution_op(
         }
     }
     Ok(())
+}
+
+/// Record the user's confirmation (or revocation) of one requirement in the
+/// feature's `evidence/confirmations.jsonl` (spec §4.1, §9.3). NotFound when
+/// `req_id` is not a requirement of the spec. Status is never changed here:
+/// the agent calls `record_converge` again (spec §6).
+pub fn confirm_requirement_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    req_id: &str,
+    confirmed: bool,
+) -> Result<Feature, OpError> {
+    let not_found = || OpError::NotFound(format!("requirement not found: {req_id}"));
+    if !valid_id(req_id) {
+        return Err(not_found());
+    }
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let spec = parse_spec(read_text(&dir.join(SPEC_FILE))?.as_bytes(), dir);
+        if !spec.requirements.iter().any(|r| r.id == req_id) {
+            return Err(not_found());
+        }
+        let record = Confirmation {
+            requirement: req_id.to_string(),
+            confirmed,
+            at: crate::feature::local_rfc3339(crate::store::now_ms()),
+        };
+        append_confirmation(&confirmations_path(dir), &record).map_err(OpError::internal)
+    })
 }
