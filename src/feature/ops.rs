@@ -10,7 +10,7 @@ use serde_yaml_ng::{Mapping, Value};
 use super::coverage::fix_plan_is_open;
 use super::load::{Feature, load_feature_with};
 use super::model::{
-    ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, SpecChange, Step, Track,
+    ConvergeRound, FeatureKind, FeatureMeta, FeatureStatus, OptStep, Spec, SpecChange, Step, Track,
 };
 use super::parse::{parse_checklist, parse_spec};
 use super::state::tasks_hash;
@@ -23,8 +23,8 @@ use crate::evidence::{Confirmation, append_confirmation, confirmations_path};
 use crate::index::index_feature_dir;
 use crate::lineage::{diff_requirements, revoke_confirmations};
 use crate::mcp::split_frontmatter;
-use crate::ops::{OpError, lock_dir, valid_id};
-use crate::plan::{parse_plan, write_atomic};
+use crate::ops::{OpError, known_plan_ids, lock_dir, valid_id};
+use crate::plan::{next_plan_id, parse_plan, write_atomic};
 use crate::project::sanitize_project;
 use crate::store::Store;
 use crate::taxonomy::Taxonomy;
@@ -149,6 +149,12 @@ pub fn activate_spec(dir: &Path) -> Result<(), OpError> {
 
 /// Allocate the next `NNN-short-name` folder in the project, write spec.md
 /// (server-managed frontmatter) and, if given, `checklists/requirements.md`.
+///
+/// `FeatureKind::Small` (spec-lineage §4.2): refused without an `FR-`
+/// requirement; the spec is written active with a confirmed, empty track
+/// (each optional step skipped as "small spec"), the requirements checklist
+/// is ignored, and `plan.md` is created with one task covering every
+/// requirement, in the same call.
 #[allow(clippy::too_many_arguments)]
 pub fn create_feature_op(
     store: &Store,
@@ -159,8 +165,22 @@ pub fn create_feature_op(
     short_name: Option<&str>,
     spec_md: &str,
     requirements_checklist: Option<&str>,
+    kind: FeatureKind,
     today: &str,
 ) -> Result<Feature, OpError> {
+    let small = kind == FeatureKind::Small;
+    let req_ids: Vec<String> = parse_spec(spec_md.as_bytes(), Path::new(""))
+        .requirements
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    if small && !req_ids.iter().any(|id| id.starts_with("FR-")) {
+        return Err(OpError::Invalid(
+            "a small spec needs at least one requirement written as `- **FR-001**: ...` under              `## Requirements`: it is the fixed input of the work"
+                .to_string(),
+        ));
+    }
+    let requirements_checklist = requirements_checklist.filter(|_| !small);
     let project = sanitize_project(project);
     let project_dir = paths.plans.join(&project);
     // Numbering is serialized on the project dir (lock order: project, then feature).
@@ -179,23 +199,87 @@ pub fn create_feature_op(
     let meta = FeatureMeta {
         id: format!("FEAT-{project}-{n:03}"),
         project: project.clone(),
-        feature: name,
+        feature: name.clone(),
         title: title.to_string(),
-        status: FeatureStatus::Draft,
+        kind,
+        status: if small {
+            FeatureStatus::Active
+        } else {
+            FeatureStatus::Draft
+        },
         created: Some(today.to_string()),
-        track: Track::default(),
+        track: if small {
+            small_track(today)
+        } else {
+            Track::default()
+        },
         converge: Vec::new(),
         changes: Vec::new(),
     };
     let text = with_spec_frontmatter(spec_md, &meta).map_err(OpError::Invalid)?;
+    let plan_text = if small {
+        let id = next_plan_id(&project, &known_plan_ids(store, &project, &project_dir)?);
+        Some(small_plan(&id, &project, title, &name, today, &req_ids)?)
+    } else {
+        None
+    };
     let _lock = lock_dir(&dir)?;
     write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)?;
+    if let Some(plan) = plan_text {
+        write_atomic(&dir.join(PLAN_FILE), plan.as_bytes()).map_err(OpError::internal)?;
+    }
     if let Some(md) = requirements_checklist {
         let path = dir.join(CHECKLISTS_DIR).join("requirements.md");
         std::fs::create_dir_all(dir.join(CHECKLISTS_DIR)).map_err(OpError::internal)?;
         write_atomic(&path, append_checklist(None, md).as_bytes()).map_err(OpError::internal)?;
     }
     reindex(store, tax, &dir)
+}
+
+/// Reason recorded for each optional step a small spec skips.
+const SMALL_REASON: &str = "small spec";
+
+fn small_track(today: &str) -> Track {
+    Track {
+        proposed: Vec::new(),
+        reasons: ["clarify", "checklist", "analyze"]
+            .into_iter()
+            .map(|k| (k.to_string(), SMALL_REASON.to_string()))
+            .collect(),
+        confirmed: true,
+        confirmed_at: Some(today.to_string()),
+    }
+}
+
+/// The one-task plan.md of a small spec: TASK-001 named after the spec,
+/// covering every requirement in spec order; the other numbered sections
+/// are present and empty so the plan passes structure validation.
+fn small_plan(
+    id: &str,
+    project: &str,
+    title: &str,
+    dir_name: &str,
+    today: &str,
+    covers: &[String],
+) -> Result<String, OpError> {
+    let mut map = Mapping::new();
+    for (k, v) in [
+        ("id", id),
+        ("project", project),
+        ("title", title),
+        ("feature", dir_name),
+        ("created", today),
+    ] {
+        map.insert(Value::String(k.to_string()), Value::String(v.to_string()));
+    }
+    let yaml = serde_yaml_ng::to_string(&Value::Mapping(map)).map_err(OpError::internal)?;
+    let name = title.replace(['\n', '\r'], " ");
+    Ok(format!(
+        "---\n{yaml}---\n## 01. Overview\n\n## 02. Requirements & Scope\n\n\
+         ## 03. Technical Analysis\n\n## 04. Task Breakdown\n\n### TASK-001: {name}\n\
+         - complexity: 2\n- status: todo\n- covers: [{}]\n\n## 05. Risks & Rollback\n",
+        covers.join(", ")
+    ))
 }
 
 /// Replace the spec body; keeps id/project/feature/created/track/converge/changes.

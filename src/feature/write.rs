@@ -5,14 +5,14 @@ use std::path::Path;
 use serde_yaml_ng::{Mapping, Value};
 
 use super::layout::is_feature_dir_name;
-use super::model::FeatureMeta;
+use super::model::{FeatureKind, FeatureMeta};
 use crate::mcp::split_frontmatter;
 use crate::plan::slug::slugify;
 use crate::plan::write::{content, is_fence};
 
 const SHORT_NAME_WORDS: usize = 4;
 
-/// Replace server-managed keys (id, project, feature, created, status, track, converge, changes)
+/// Replace server-managed keys (id, project, feature, kind, created, status, track, converge, changes)
 /// in `md`'s frontmatter with `meta`; keep `title` from md if present; keep other keys.
 pub fn with_spec_frontmatter(md: &str, meta: &FeatureMeta) -> Result<String, String> {
     let (yaml, body) = split_frontmatter(md);
@@ -44,6 +44,14 @@ pub fn with_spec_frontmatter(md: &str, meta: &FeatureMeta) -> Result<String, Str
         }
     }
     let to_val = |r: Result<Value, serde_yaml_ng::Error>| r.map_err(|e| e.to_string());
+    match meta.kind {
+        FeatureKind::Feature => {
+            map.remove("kind");
+        }
+        kind => {
+            map.insert(key("kind"), to_val(serde_yaml_ng::to_value(kind))?);
+        }
+    }
     map.insert(key("status"), to_val(serde_yaml_ng::to_value(meta.status))?);
     map.insert(key("track"), to_val(serde_yaml_ng::to_value(&meta.track))?);
     map.insert(

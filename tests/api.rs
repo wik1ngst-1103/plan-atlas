@@ -651,6 +651,7 @@ fn make_feature(e: &Env) -> (String, std::path::PathBuf) {
         None,
         FEAT_SPEC,
         Some("# Requirements\n- [ ] CHK001 No implementation details\n"),
+        plan_atlas::feature::FeatureKind::Feature,
         "2026-12-02",
     )
     .unwrap();
@@ -911,6 +912,7 @@ fn make_cov_feature(e: &Env, plan: bool) -> (String, std::path::PathBuf) {
         None,
         COV_SPEC,
         None,
+        plan_atlas::feature::FeatureKind::Feature,
         "2026-12-02",
     )
     .unwrap();

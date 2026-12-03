@@ -9,6 +9,7 @@ const feature: FeatureSummary = {
   project: 'p',
   feature: '001-login',
   title: 'User login',
+  kind: 'feature',
   status: 'active',
   current: 'checklist',
   task_count: 4,

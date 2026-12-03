@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::coverage::{CoverageCounts, FixPlan, derive_coverage};
-use super::model::{Checklist, Doc, FeatureMeta, FeatureStatus, Spec, Step};
+use super::model::{Checklist, Doc, FeatureKind, FeatureMeta, FeatureStatus, Spec, Step};
 use super::parse::{parse_checklist, parse_doc, parse_spec};
 use super::state::{Derived, derive};
 use crate::evidence::{
@@ -15,7 +15,7 @@ use crate::evidence::{
     task_level,
 };
 use crate::lineage::requirement_changed_at;
-use crate::plan::{Plan, TaskStatus, parse_plan, validate};
+use crate::plan::{Plan, TaskStatus, Warning, parse_plan, validate};
 use crate::taxonomy::Taxonomy;
 
 const SPEC_FILE: &str = "spec.md";
@@ -60,6 +60,8 @@ pub struct FeatureSummary {
     pub project: String,
     pub feature: String,
     pub title: String,
+    #[serde(default)]
+    pub kind: FeatureKind,
     pub status: FeatureStatus,
     pub current: Option<Step>,
     /// Tasks of the linked plan.
@@ -170,6 +172,8 @@ pub fn load_feature_with(
     docs.sort_by(|a, b| a.path.cmp(&b.path));
 
     let mut derived = derive(&spec, plan.as_ref(), &checklists, &docs);
+    spec.warnings
+        .extend(small_spec_warnings(&spec, plan.as_ref()));
 
     // Evidence (spec §4): read warnings go to the plan, or the spec without one.
     let mut plan = plan;
@@ -237,6 +241,41 @@ pub fn load_feature_with(
     Ok((feature, plan))
 }
 
+/// Most requirements and tasks a small spec should have (spec-lineage §4.3).
+const SMALL_MAX_REQUIREMENTS: usize = 3;
+const SMALL_MAX_TASKS: usize = 5;
+
+/// Load-time warnings of a small spec (not stored in the file).
+fn small_spec_warnings(spec: &Spec, plan: Option<&Plan>) -> Vec<Warning> {
+    if spec.meta.kind != FeatureKind::Small {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    fn has_scope(sections: &[crate::plan::Section]) -> bool {
+        sections
+            .iter()
+            .any(|s| s.title.trim().eq_ignore_ascii_case("out of scope") || has_scope(&s.children))
+    }
+    let has_scope = has_scope(&spec.sections);
+    if !has_scope {
+        out.push(Warning::new(
+            "small_spec_no_scope",
+            "small spec has no \"## Out of scope\" section: say what this work will not touch",
+        ));
+    }
+    let tasks = plan.map_or(0, |p| p.tasks.len());
+    if spec.requirements.len() > SMALL_MAX_REQUIREMENTS || tasks > SMALL_MAX_TASKS {
+        out.push(Warning::new(
+            "small_spec_grew",
+            format!(
+                "small spec has {} requirements and {tasks} tasks (more than                  {SMALL_MAX_REQUIREMENTS} / {SMALL_MAX_TASKS}): consider a full feature",
+                spec.requirements.len()
+            ),
+        ));
+    }
+    out
+}
+
 /// Current completion and level of each done task that has one, in plan order.
 pub fn task_evidence(
     plan: Option<&Plan>,
@@ -265,6 +304,7 @@ impl Feature {
             project: self.meta.project.clone(),
             feature: self.meta.feature.clone(),
             title: self.meta.title.clone(),
+            kind: self.meta.kind,
             status: self.meta.status,
             current: self.derived.current,
             task_count,

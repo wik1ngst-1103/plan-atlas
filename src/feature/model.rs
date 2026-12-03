@@ -15,6 +15,19 @@ pub enum FeatureStatus {
     Converged,
 }
 
+/// A full feature, or a small spec (spec-lineage §4): a few requirements and
+/// a one-task plan created with it. Specs without `kind` are features.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "../web/src/lib/generated/")]
+pub enum FeatureKind {
+    #[default]
+    Feature,
+    Small,
+}
+
 #[derive(
     Debug,
     Clone,
@@ -102,6 +115,8 @@ pub struct FeatureMeta {
     pub project: String,
     pub feature: String,
     pub title: String,
+    #[serde(default)]
+    pub kind: FeatureKind,
     pub status: FeatureStatus,
     pub created: Option<String>,
     pub track: Track,

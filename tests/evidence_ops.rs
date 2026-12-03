@@ -87,6 +87,7 @@ impl Env {
             None,
             SPEC,
             None,
+            plan_atlas::feature::FeatureKind::Feature,
             "2026-12-03",
         )
         .unwrap();

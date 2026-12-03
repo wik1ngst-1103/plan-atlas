@@ -775,6 +775,7 @@ fn create_feature(env: &Env, title: &str) -> (String, PathBuf) {
         None,
         "# Feature Specification: X\n",
         None,
+        plan_atlas::feature::FeatureKind::Feature,
         "2026-12-02",
     )
     .unwrap();
@@ -1128,6 +1129,7 @@ fn feature_in(env: &Env, project: &str, title: &str) -> (String, PathBuf) {
         None,
         SPEC_WITH_REQS,
         None,
+        plan_atlas::feature::FeatureKind::Feature,
         "2026-12-02",
     )
     .unwrap();
@@ -1339,4 +1341,64 @@ fn update_spec_passes_the_reason_through() {
     let changes = &out["meta"]["changes"];
     assert_eq!(changes[0]["reason"], "Limit cut to 1000");
     assert_eq!(changes[0]["changed"], json!(["FR-002"]));
+}
+
+// --- small specs (spec-lineage §4) ---
+
+const SMALL_SPEC: &str = "# Spec: Bump axum to 0.8
+
+## Problem
+axum 0.7 is out of support.
+
+## Requirements
+- **FR-001**: The project builds and runs with axum 0.8.
+
+## Out of scope
+- No API behaviour change.
+";
+
+#[test]
+fn create_feature_small_returns_the_plan_id() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let (err, out) = mcp.call(
+        "create_feature",
+        json!({ "title": "Bump axum to 0.8", "spec_markdown": SMALL_SPEC, "kind": "small" }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["plan_id"], "PLAN-my-repo-001");
+    assert_eq!(out["meta"]["kind"], "small");
+    assert_eq!(out["meta"]["status"], "active");
+    let (_, plan) = mcp.call("get_plan", json!({ "plan_id": "PLAN-my-repo-001" }));
+    assert_eq!(plan["tasks"][0]["covers"], json!(["FR-001"]));
+}
+
+#[test]
+fn small_spec_runs_start_complete_converge() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let (_, f) = mcp.call(
+        "create_feature",
+        json!({ "title": "Bump axum to 0.8", "spec_markdown": SMALL_SPEC, "kind": "small" }),
+    );
+    let fid = f["meta"]["id"].as_str().unwrap().to_string();
+    let pid = f["plan_id"].as_str().unwrap().to_string();
+    let (err, _) = mcp.call(
+        "start_task",
+        json!({ "plan_id": pid, "task_id": "TASK-001" }),
+    );
+    assert!(!err);
+    let (_, store) = atlas(&env);
+    store.set_session_task("s1", &pid, "TASK-001").unwrap();
+    ran(&store, "s1", "cargo test", true);
+    let (err, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": pid, "task_id": "TASK-001", "evidence": { "checks": ["cargo test"] } }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["level"], "verified");
+    let (err, out) = mcp.call("record_converge", json!({ "feature_id": fid, "gaps": 0 }));
+    assert!(!err, "{out}");
+    assert_eq!(out["meta"]["status"], "converged");
+    assert_eq!(out["unverified"], 0);
 }

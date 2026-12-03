@@ -32,6 +32,7 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
     project: 'p',
     feature: '003-product-reviews',
     title: 'Product reviews',
+    kind: 'feature',
     status: 'active',
     created: null,
     track: {

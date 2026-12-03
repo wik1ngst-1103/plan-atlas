@@ -69,6 +69,7 @@ impl Env {
             None,
             SPEC,
             Some("# Requirements\n- [ ] CHK001 No implementation details\n"),
+            plan_atlas::feature::FeatureKind::Feature,
             TODAY,
         )
         .unwrap()
@@ -465,7 +466,16 @@ const SPEC2: &str = "# Feature Specification: Product reviews
 
 fn create2(env: &Env) -> Feature {
     create_feature_op(
-        &env.store, &env.tax, &env.paths, "shop", "Reviews", None, SPEC2, None, TODAY,
+        &env.store,
+        &env.tax,
+        &env.paths,
+        "shop",
+        "Reviews",
+        None,
+        SPEC2,
+        None,
+        plan_atlas::feature::FeatureKind::Feature,
+        TODAY,
     )
     .unwrap()
 }
@@ -719,4 +729,154 @@ fn changes_survive_later_updates_and_set_track() {
     assert_eq!(out.meta.changes.len(), 2);
     assert_eq!(out.meta.changes[0], first[0]);
     assert_eq!(out.meta.changes[1].reason, "two");
+}
+
+// --- small specs (spec-lineage §4) ---
+
+use plan_atlas::feature::FeatureKind;
+
+const SMALL: &str = "# Spec: Bump axum to 0.8
+
+## Problem
+axum 0.7 is out of support.
+
+## Requirements
+- **FR-001**: The project builds and runs with axum 0.8.
+- **FR-002**: Every existing route answers as before.
+
+## Out of scope
+- No API behaviour change.
+";
+
+fn small(env: &Env, title: &str, md: &str) -> Result<Feature, OpError> {
+    create_feature_op(
+        &env.store,
+        &env.tax,
+        &env.paths,
+        "shop",
+        title,
+        None,
+        md,
+        Some("- [ ] CHK001 ignored for small specs\n"),
+        FeatureKind::Small,
+        TODAY,
+    )
+}
+
+fn codes(f: &Feature) -> Vec<String> {
+    f.spec.warnings.iter().map(|w| w.code.clone()).collect()
+}
+
+#[test]
+fn small_spec_is_created_with_a_one_task_plan() {
+    let env = Env::new();
+    let f = small(&env, "Bump axum to 0.8", SMALL).unwrap();
+    assert_eq!(f.meta.kind, FeatureKind::Small);
+    let plan_id = f.plan_id.clone().expect("plan created");
+    let plan = env.store.get_plan(&plan_id).unwrap().unwrap();
+    assert_eq!(plan.title, "Bump axum to 0.8");
+    assert_eq!(plan.feature.as_deref(), Some(f.meta.feature.as_str()));
+    assert_eq!(plan.tasks.len(), 1);
+    let t = &plan.tasks[0];
+    assert_eq!(t.id, "TASK-001");
+    assert_eq!(t.name, "Bump axum to 0.8");
+    assert_eq!(t.status, plan_atlas::plan::TaskStatus::Todo);
+    assert_eq!(t.complexity, Some(2));
+    assert_eq!(t.covers, ["FR-001", "FR-002"]);
+    assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
+    assert!(f.dir.join("plan.md").is_file());
+    // requirements_checklist is ignored for small specs.
+    assert!(f.checklists.is_empty());
+}
+
+#[test]
+fn small_spec_is_active_and_confirmed() {
+    let env = Env::new();
+    let f = small(&env, "Bump axum to 0.8", SMALL).unwrap();
+    assert_eq!(f.meta.status, FeatureStatus::Active);
+    assert!(f.meta.track.confirmed);
+    assert!(f.meta.track.proposed.is_empty());
+    assert_eq!(f.meta.track.confirmed_at.as_deref(), Some(TODAY));
+    for step in ["clarify", "checklist", "analyze"] {
+        assert_eq!(f.meta.track.reasons[step], "small spec", "{step}");
+    }
+    let text = read(&f.dir.join("spec.md"));
+    assert!(text.contains("kind: small"), "{text}");
+}
+
+#[test]
+fn small_spec_without_requirements_is_refused() {
+    let env = Env::new();
+    let md = "# Spec: Tidy\n\n## Problem\nMess.\n\n## Requirements\n- **SC-001**: Nothing.\n";
+    match small(&env, "Tidy", md) {
+        Err(OpError::Invalid(m)) => assert!(m.contains("FR-"), "{m}"),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    let shop = env.paths.plans.join("shop");
+    let dirs: Vec<_> = std::fs::read_dir(&shop)
+        .map(|rd| rd.flatten().filter(|e| e.path().is_dir()).collect())
+        .unwrap_or_default();
+    assert!(dirs.is_empty(), "{dirs:?}");
+}
+
+#[test]
+fn small_spec_shares_the_feature_number_sequence() {
+    let env = Env::new();
+    let a = env.create("Reviews");
+    let b = small(&env, "Bump axum to 0.8", SMALL).unwrap();
+    assert_eq!(a.meta.id, "FEAT-shop-001");
+    assert_eq!(b.meta.id, "FEAT-shop-002");
+    assert!(b.meta.feature.starts_with("002-"), "{}", b.meta.feature);
+}
+
+#[test]
+fn small_spec_without_out_of_scope_warns() {
+    let env = Env::new();
+    let md = SMALL.split("## Out of scope").next().unwrap();
+    let f = small(&env, "Bump axum", md).unwrap();
+    assert!(codes(&f).contains(&"small_spec_no_scope".to_string()));
+    let g = small(&env, "Bump tokio", SMALL).unwrap();
+    assert!(!codes(&g).contains(&"small_spec_no_scope".to_string()));
+}
+
+#[test]
+fn small_spec_that_grew_warns() {
+    let env = Env::new();
+    let four = SMALL.replace(
+        "- **FR-002**: Every existing route answers as before.\n",
+        "- **FR-002**: a.\n- **FR-003**: b.\n- **FR-004**: c.\n",
+    );
+    let f = small(&env, "Four", &four).unwrap();
+    assert!(codes(&f).contains(&"small_spec_grew".to_string()));
+
+    let g = small(&env, "Six tasks", SMALL).unwrap();
+    assert!(!codes(&g).contains(&"small_spec_grew".to_string()));
+    let path = g.dir.join("plan.md");
+    let mut more = String::new();
+    for n in 2..=6 {
+        more.push_str(&format!(
+            "### TASK-00{n}: More\n- complexity: 1\n- status: todo\n\n"
+        ));
+    }
+    // Tasks are read only under section 04.
+    let md = read(&path).replace("## 05.", &format!("{more}## 05."));
+    std::fs::write(&path, md).unwrap();
+    plan_atlas::index::index_file(&env.store, &env.tax, &env.paths.plans, &path).unwrap();
+    let g = env.store.get_feature(&g.meta.id).unwrap().unwrap();
+    assert!(codes(&g).contains(&"small_spec_grew".to_string()));
+}
+
+#[test]
+fn spec_without_kind_is_a_feature() {
+    let env = Env::new();
+    let f = env.create("Reviews");
+    assert_eq!(f.meta.kind, FeatureKind::Feature);
+    assert!(!read(&f.dir.join("spec.md")).contains("kind:"));
+    let summary = env.store.list_features(Some("shop")).unwrap();
+    assert_eq!(summary[0].kind, FeatureKind::Feature);
+    // A spec written before 0.4 has no `kind` key.
+    let old = "---\nid: FEAT-shop-009\nproject: shop\ntitle: Old\nstatus: active\n---\n# Old\n";
+    let spec = plan_atlas::feature::parse_spec(old.as_bytes(), Path::new("/x/shop/009-old"));
+    assert_eq!(spec.meta.kind, FeatureKind::Feature);
+    assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
 }

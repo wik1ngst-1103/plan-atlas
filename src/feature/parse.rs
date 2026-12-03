@@ -137,6 +137,13 @@ pub fn parse_spec(bytes: &[u8], dir: &Path) -> Spec {
             }),
     };
 
+    let kind = match map.get("kind") {
+        None | Some(Value::Null) => FeatureKind::Feature,
+        Some(v) => serde_yaml_ng::from_value(v.clone()).unwrap_or_else(|_| {
+            bad("kind");
+            FeatureKind::Feature
+        }),
+    };
     let changes: Vec<SpecChange> = match map.get("changes") {
         None | Some(Value::Null) => Vec::new(),
         Some(v) => serde_yaml_ng::from_value(v.clone())
@@ -154,6 +161,7 @@ pub fn parse_spec(bytes: &[u8], dir: &Path) -> Spec {
             .or(h1)
             .unwrap_or_else(|| dir_name.clone()),
         project,
+        kind,
         status,
         created: get_str(&map, "created"),
         track,

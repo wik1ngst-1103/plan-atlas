@@ -45,6 +45,7 @@ fn frontmatter_keeps_track() {
         project: "shop".into(),
         feature: "001-a".into(),
         title: "A".into(),
+        kind: Default::default(),
         status: FeatureStatus::Active,
         created: Some("2026-12-02".into()),
         track: Track {

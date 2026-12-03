@@ -22,15 +22,14 @@ use crate::evidence::ops::{
 use crate::evidence::{TaskLevel, Via};
 use crate::feature::Feature;
 use crate::feature::coverage::ReqState;
-use crate::feature::layout::is_feature_dir_name;
-use crate::feature::model::{OptStep, Step};
+use crate::feature::model::{FeatureKind, OptStep, Step};
 use crate::feature::ops::{
     activate_spec, create_feature_op, get_constitution_op, record_converge_op, safe_feature_dir,
     set_track_op, update_constitution_op, update_spec_op, write_checklist_op, write_doc_op,
 };
 use crate::index::index_file;
 use crate::lineage::{apply_fix_opened, parse_req_ref, validate_fixes};
-use crate::ops::{OpError, lock_dir, safe_plan_path, set_task_status_op, valid_id};
+use crate::ops::{OpError, known_plan_ids, lock_dir, safe_plan_path, set_task_status_op, valid_id};
 use crate::plan::{
     Plan, TaskStatus, Warning, next_plan_id, parse_plan, plan_file_name, write_atomic,
 };
@@ -40,8 +39,6 @@ use crate::taxonomy::Taxonomy;
 
 const SEARCH_LIMIT: usize = 20;
 const UNTITLED: &str = "Untitled plan";
-const CONSTITUTION_FILE: &str = "constitution.md";
-const SPEC_FILE: &str = "spec.md";
 const PLAN_FILE: &str = "plan.md";
 
 const INSTRUCTIONS: &str = "Plan Atlas stores implementation plans as Markdown files and tracks \
@@ -197,6 +194,9 @@ pub struct CreateFeatureArgs {
     pub requirements_checklist: Option<String>,
     /// Project name; defaults to the current git repository's directory name.
     pub project: Option<String>,
+    /// "feature" (default) or "small": a small spec skips clarify, checklist
+    /// and analyze and gets a one-task plan.md in the same call.
+    pub kind: Option<FeatureKind>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -498,35 +498,6 @@ fn get_plan(ctx: &Ctx, plan_id: &str) -> Result<Plan, OpError> {
         .ok_or_else(not_found)
 }
 
-/// Plan ids of `project`: the index plus the frontmatter of every visible
-/// `*.md` in `dir` and every feature folder's `plan.md` (files the index may
-/// not have picked up yet).
-fn known_plan_ids(ctx: &Ctx, project: &str, dir: &Path) -> Result<Vec<String>, OpError> {
-    let mut ids = ctx
-        .store
-        .plan_ids_for_project(project)
-        .map_err(OpError::internal)?;
-    let mut push = |path: &Path| {
-        if let Ok(bytes) = std::fs::read(path) {
-            ids.push(parse_plan(&bytes, path).id);
-        }
-    };
-    for entry in std::fs::read_dir(dir).map_err(OpError::internal)?.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == CONSTITUTION_FILE {
-            continue;
-        }
-        if path.extension().is_some_and(|e| e == "md") && path.is_file() {
-            push(&path);
-        } else if is_feature_dir_name(&name) && path.join(SPEC_FILE).is_file() {
-            push(&path.join(PLAN_FILE));
-        }
-    }
-    ids.extend(crate::evidence::evidence_plan_ids(dir));
-    Ok(ids)
-}
-
 const UNLINKED_REFUSED: &str = "create_plan needs a link to a spec: every plan starts from one. \
 Pick one of three paths: (1) new behavior or multi-step work: create_feature, then create_plan \
 with feature_id; (2) fixing behavior that departs from an existing requirement: create_plan with \
@@ -562,7 +533,7 @@ fn create_plan(ctx: &Ctx, args: CreatePlanArgs) -> Result<WriteResult, OpError> 
     // Lock order: project dir, then the feature dir (in apply_fix_opened).
     let dir = ctx.paths.plans.join(&project);
     let _lock = lock_dir(&dir)?;
-    let id = next_plan_id(&project, &known_plan_ids(ctx, &project, &dir)?);
+    let id = next_plan_id(&project, &known_plan_ids(&ctx.store, &project, &dir)?);
     let created = ctx.today();
     let text = with_frontmatter(&args.markdown, &id, &project, &created, None, &fixes)?;
     let title = parse_plan(text.as_bytes(), Path::new(UNTITLED)).title;
@@ -597,7 +568,10 @@ fn create_feature_plan(ctx: &Ctx, feature_id: &str, md: &str) -> Result<WriteRes
             "feature already has a plan; use update_plan".to_string(),
         ));
     }
-    let id = next_plan_id(&project, &known_plan_ids(ctx, &project, project_dir)?);
+    let id = next_plan_id(
+        &project,
+        &known_plan_ids(&ctx.store, &project, project_dir)?,
+    );
     let text = with_frontmatter(md, &id, &project, &ctx.today(), Some(&dir_name), &[])?;
     activate_spec(&dir)?;
     write_and_index(ctx, &path, text.as_bytes())
@@ -843,8 +817,12 @@ and description. Plan and task tags must come from this list; call it before cre
 
     #[tool(
         description = "Create a feature (spec-driven workflow) for work that changes \
-user-visible behavior or has two or more steps; small work (bug fixes, config, dependency bumps, \
-cleanup) uses plain create_plan instead. Allocates the next NNN number, creates the feature \
+user-visible behavior or has two or more steps. Small work (a dependency bump, config, cleanup) \
+passes kind \"small\": a short spec (a problem paragraph, 1-3 `- **FR-001**: ...` requirements \
+under `## Requirements`, and a `## Out of scope` section); the server writes it active and \
+confirmed, skips clarify / checklist / analyze, and creates plan.md with one task covering every \
+requirement, so the result's plan_id is ready for start_task. A bug in an existing feature's \
+requirement uses create_plan with `fixes` instead. Allocates the next NNN number, creates the feature \
 folder and writes spec.md (frontmatter is assigned by the server). Write the spec for the WHAT \
 and WHY, not the how; mark unknowns with [NEEDS CLARIFICATION]. `requirements_checklist` \
 optionally writes checklists/requirements.md. Returns the feature (meta.id is the feature_id). \
@@ -865,6 +843,7 @@ Next: call set_track to propose the optional steps."
                 args.short_name.as_deref(),
                 &args.spec_markdown,
                 args.requirements_checklist.as_deref(),
+                args.kind.unwrap_or_default(),
                 &ctx.today(),
             )
         })
@@ -873,7 +852,11 @@ Next: call set_track to propose the optional steps."
 
     #[tool(
         description = "Replace the spec Markdown of a feature. The server-managed frontmatter \
-(id, track, converge, changes) is kept. A converged feature whose spec body changed becomes active again. Once the feature has a plan, the spec is locked: `reason` is required, and the change is logged in the spec's `changes` (time, reason, requirement ids added / removed / changed). A changed or removed requirement loses the user's confirmation, and evidence recorded before the change no longer counts for it."
+(id, track, converge, changes) is kept. A converged feature whose spec body changed becomes \
+active again. Once the feature has a plan, the spec is locked: `reason` is required, and the \
+change is logged in the spec's `changes` (time, reason, requirement ids added / removed / \
+changed). A changed or removed requirement loses the user's confirmation, and evidence recorded \
+before the change no longer counts for it."
     )]
     async fn update_spec(
         &self,

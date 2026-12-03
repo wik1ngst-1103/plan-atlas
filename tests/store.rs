@@ -621,6 +621,7 @@ fn feature_roundtrip() {
             project: "shop".into(),
             feature: "003-product-reviews".into(),
             title: "Đánh giá sản phẩm".into(),
+            kind: Default::default(),
             status: FeatureStatus::Active,
             current: Some(Step::Implement),
             task_count: 2,

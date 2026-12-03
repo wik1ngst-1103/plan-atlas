@@ -9,6 +9,7 @@ const feature: FeatureSummary = {
   project: 'shop',
   feature: '001-reviews',
   title: 'Product reviews',
+  kind: 'feature',
   status: 'active',
   current: 'plan',
   task_count: 0,
