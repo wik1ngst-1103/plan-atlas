@@ -2,7 +2,7 @@
 
 # Plan Atlas
 
-**Đừng chỉ xem agent làm gì, hãy xác minh nó đã làm đúng yêu cầu.**
+**Mọi việc agent làm đều truy được về một yêu cầu trong spec, và có bằng chứng.**
 
 [![CI](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -17,7 +17,12 @@
   <img src="docs/images/plan-document.png" alt="Một plan hiển thị dạng tài liệu trong Plan Atlas" width="900">
 </p>
 
-Plan Atlas thu thập các plan Claude Code tạo ra, sắp xếp theo dự án và trình bày mỗi plan thành một tài liệu có cấu trúc, kèm danh sách việc có thể theo dõi. Trong lúc Claude làm việc, ứng dụng cho biết việc nào đang được thực hiện và từng trợ lý (subagent) đang làm gì, bằng ngôn ngữ dễ hiểu cả với người không chuyên kỹ thuật. Mỗi yêu cầu của một tính năng có trạng thái suy ra từ bằng chứng (commit có thật, lệnh kiểm tra thấy chạy qua, xác nhận của chính bạn), không từ lời agent nói đã xong. Toàn bộ chạy trên máy của bạn, từ một file thực thi duy nhất.
+Plan Atlas giữ spec, plan và bằng chứng đằng sau công việc Claude Code làm trong các dự án của bạn, và buộc công việc đó theo hai nguyên tắc:
+
+- **Mọi việc bắt đầu từ một spec đã chốt.** Một tính năng, một lần sửa lỗi, một lần nâng thư viện: việc nào cũng bắt đầu từ một spec bạn đã đồng ý; plan, việc, bản sửa lỗi và các session sau đều truy được về các yêu cầu trong spec đó.
+- **Xong hay chưa là do bằng chứng, không do lời agent.** Mỗi yêu cầu có trạng thái suy ra từ bằng chứng (commit có thật, lệnh kiểm tra thấy chạy qua, xác nhận của chính bạn), không từ lời agent nói đã xong.
+
+Trong lúc Claude làm việc, Plan Atlas cho biết việc nào đang được thực hiện và từng trợ lý (subagent) đang làm gì, bằng ngôn ngữ dễ hiểu cả với người không chuyên kỹ thuật. Khi một session dừng giữa chừng, session sau hỏi Plan Atlas việc đang ở đâu thay vì dựa vào trí nhớ. Toàn bộ chạy trên máy của bạn, từ một file thực thi duy nhất.
 
 ## Mục lục
 
@@ -37,8 +42,11 @@ Plan Atlas thu thập các plan Claude Code tạo ra, sắp xếp theo dự án 
 ## Tính năng
 
 - **Kho plan tập trung.** Plan của mọi dự án nằm ở một nơi, phân nhóm theo dự án. Plan có sẵn trong `~/.claude/plans` được nhập tự động; plan lưu ở nơi khác có thể nhập theo file hoặc thư mục. File gốc không bao giờ bị sửa.
-- **Quy trình theo spec.** Với việc người dùng nhìn thấy, Claude đi theo đặc tả, lập kế hoạch, chia việc, thực hiện và hội tụ, kèm các bước tùy chọn làm rõ, checklist, phân tích. Spec, plan, checklist và ghi chú viết trong lúc làm việc được lưu chung theo từng tính năng. Xem [Plan Atlas cài gì](#cài-plan-atlas-thì-nó-làm-gì).
+- **Mọi việc bắt đầu từ spec.** Tính năng mới đi theo đặc tả, lập kế hoạch, chia việc, thực hiện và hội tụ, kèm các bước tùy chọn làm rõ, checklist, phân tích. Bug ở một yêu cầu đã có thành plan sửa lỗi trỏ tới yêu cầu đó; việc nhỏ hơn có spec nhỏ vài dòng, tạo bằng một lời gọi cùng plan một việc. Plan mới không gắn spec nào bị từ chối. Spec, plan, checklist và ghi chú viết trong lúc làm việc được lưu chung. Xem [Quy trình được áp dụng](#quy-trình-được-áp-dụng).
 - **Độ phủ dựa trên bằng chứng.** Claude hoàn thành một việc kèm các commit đã tạo và nguyên văn các lệnh kiểm tra đã chạy. Plan Atlas tra commit trong git, đối chiếu từng lệnh kiểm tra với kết quả lệnh mà hook đã thấy, rồi gắn nhãn từng bằng chứng là quan sát được hoặc tự khai. Tab Độ phủ hiện mỗi yêu cầu là chưa có task, đang làm, chỉ khai, đã thay đổi hoặc đã xác minh, và bạn có thể tự xác nhận từng yêu cầu. Tính năng chỉ hội tụ khi mọi yêu cầu đã xác minh. Xem [Bằng chứng và độ phủ](#bằng-chứng-và-độ-phủ).
+- **Bug mở lại đúng yêu cầu nó làm hỏng.** Khi có plan sửa lỗi đang mở, yêu cầu được sửa tính là đang làm, kể cả khi trước đó đã xác minh hoặc được xác nhận tay, và chỉ trở lại đã xác minh nhờ bằng chứng của bản sửa.
+- **Nhật ký thay đổi spec.** Khi tính năng đã có plan, đổi spec phải kèm lý do. Mỗi lần đổi được ghi lại cùng các yêu cầu được thêm, bỏ hoặc đổi, và bằng chứng cũ hơn lần đổi gần nhất của một yêu cầu không còn được tính cho yêu cầu đó.
+- **Làm tiếp từ chỗ session trước dừng.** `resume` (công cụ MCP, lệnh dòng lệnh và dải trên trang tính năng) suy ra từ file và bằng chứng việc nào đang mở, việc nào làm tiếp và điều gì cần kiểm lại: việc chỉ có lời khai, commit đã ghi nay không còn, spec đổi sau lần làm gần nhất.
 - **Bản đồ luồng của tính năng.** Mỗi tính năng có tab Luồng cho thấy bước hiện tại, tài liệu mỗi bước sinh ra và các vòng hội tụ. Tick checklist và xác nhận các bước được đề xuất ngay trên web.
 - **Plan dạng tài liệu.** Cấu trúc thống nhất (Tổng quan, Yêu cầu & phạm vi, Phân tích kỹ thuật, Chia nhỏ công việc, Rủi ro & phương án lùi), kèm mục lục theo sát vị trí đang đọc.
 - **Theo dõi công việc.** Mỗi việc có trạng thái, độ khó từ 1 đến 5, model và mức suy nghĩ được khuyến nghị. Cập nhật bằng kéo thả trên bảng công việc.
@@ -103,6 +111,7 @@ Chạy lại lệnh khi Plan Atlas đang chạy sẽ mở thêm một tab trình
 | `plan-atlas import [ĐƯỜNG_DẪN]... [--project <tên>]` | Nhập plan. Không có đường dẫn thì nhập từ `~/.claude/plans`. |
 | `plan-atlas task start\|done <plan-id> <task-id>` | Cập nhật trạng thái việc từ dòng lệnh. |
 | `plan-atlas task done <plan-id> <task-id> [--commit <sha>]... [--check "<lệnh>"]... [--note <ghi chú>]` | Hoàn thành việc kèm bằng chứng; in ra mức đạt được (`claimed`, `implemented`, `verified`). |
+| `plan-atlas resume [ID] [--project <tên>] [--json]` | Cho biết việc đang mở đến đâu và làm gì tiếp, dạng văn bản hoặc JSON. Không có `ID` thì liệt kê việc đang mở của dự án. Dành cho agent không có skill của Plan Atlas. |
 | `plan-atlas mcp` | Chạy MCP server qua stdio. Do Claude Code khởi động. |
 | `plan-atlas hook` | Xử lý sự kiện hook của Claude Code. Do Claude Code gọi. |
 
@@ -127,18 +136,31 @@ Cài file thực thi rồi chạy `plan-atlas setup` (được đề nghị ngay
 |---|---|---|
 | **10 Skill** | `~/.claude/skills/plan-atlas/` và `~/.claude/skills/atlas-*/` | `plan-atlas` là skill điều phối; chín skill `atlas-*` hướng dẫn từng bước của quy trình |
 | **Hook, 6 sự kiện** | `~/.claude/settings.json` (sao lưu có dấu thời gian trước, hook sẵn có được giữ) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: hiện trực tiếp Claude và từng trợ lý đang làm gì; `PostToolUse` và `PostToolUseFailure` (chỉ Bash): ghi lệnh chạy thành công hay thất bại, làm bằng chứng cho việc đang làm |
-| **MCP server, 18 công cụ** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | Cách duy nhất để Claude ghi plan, spec và ghi chú; Claude không tự ghi file vào `~/.plan-atlas` |
+| **MCP server, 19 công cụ** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | Cách duy nhất để Claude ghi plan, spec và ghi chú; Claude không tự ghi file vào `~/.plan-atlas` |
 
-18 công cụ MCP:
+19 công cụ MCP:
 
 - **Plan:** `list_plans`, `search_plans`, `get_plan`, `get_taxonomy`, `create_plan`, `update_plan`
 - **Việc:** `start_task`, `complete_task`
 - **Tính năng:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
 - **Constitution:** `get_constitution`, `update_constitution`
+- **Làm tiếp:** `resume`
 
 ### Quy trình được áp dụng
 
 Quy trình chuyển thể từ [github/spec-kit](https://github.com/github/spec-kit) (phát triển theo spec: spec, plan, task, mã `US`/`FR`/`SC`/`CHK`, checklist kiểm tra chính văn bản yêu cầu) và cách hỏi đáp, kiểm chứng của [obra/superpowers](https://github.com/obra/superpowers). Các skill `atlas-*` dặn Claude giữ cách hỏi đáp của superpowers, nhưng lưu mọi spec, plan và tài liệu vào Plan Atlas thay vì vào repo của bạn.
+
+Mọi việc bắt đầu từ một spec, theo một trong ba đường. Trước khi tạo gì, Claude tìm yêu cầu khớp với việc (`list_features`, `search_plans`), nói với bạn đường nó đề xuất ("việc này khớp `FEAT-shop-003/FR-002`" hoặc "không khớp yêu cầu nào, tôi viết spec nhỏ") và chờ bạn đồng ý:
+
+| Việc | Đường | Tạo bằng |
+|---|---|---|
+| Hành vi mới người dùng thấy được, hoặc việc nhiều bước | **Tính năng**: quy trình đầy đủ bên dưới | `create_feature`, sau đó `create_plan` kèm `feature_id` |
+| Sửa một hành vi lệch khỏi yêu cầu đã có trong một spec | **Plan sửa lỗi** | `create_plan` kèm `fixes: ["FEAT-shop-003/FR-002"]` |
+| Còn lại: bug ở chỗ chưa có yêu cầu, cấu hình, nâng thư viện, dọn mã | **Spec nhỏ** | `create_feature` kèm `kind: "small"` |
+
+`create_plan` không có `feature_id` cũng không có `fixes` bị từ chối, kể cả plan từ plan mode của Claude Code: sau khi bạn duyệt, Claude chọn đường rồi mới đăng ký. Plan nhập từ file giữ nguyên, mang nhãn *Chưa gắn spec*.
+
+Một tính năng đi qua các bước sau:
 
 ```
 specify ──► plan ──► tasks ──► implement ──► converge
@@ -158,7 +180,17 @@ Mỗi dự án còn có thể có một **constitution** (nguyên tắc cốt l�
 
 **Converge (hội tụ)** đối chiếu phần đã làm với spec và plan. Mỗi chỗ thiếu thành một việc mới (các trường `converge`, `gap`, `covers`); implement và converge lặp lại đến khi một vòng không còn chỗ thiếu nào **và** mọi yêu cầu đều `verified` (xem dưới). Checklist là cổng trước implement: còn checklist chưa tick hết thì Claude dừng lại và hỏi bạn trước khi làm tiếp.
 
-Bạn không phải chạy đủ chín bước. Việc nhỏ (sửa lỗi, đổi cấu hình, nâng thư viện, dọn mã) bỏ qua quy trình này và vẫn là **plan thường** tạo bằng `create_plan`, hiển thị như mọi plan khác. Khi chưa rõ, Claude sẽ hỏi bạn.
+**Spec nhỏ.** Spec nhỏ gồm một đoạn mô tả vấn đề, một đến ba yêu cầu và danh sách *Out of scope* (không làm). Claude trình spec nhỏ cho bạn trong cuộc trò chuyện; khi bạn đồng ý, việc chỉ cần bốn lời gọi: `create_feature` kèm `kind: "small"` (spec được ghi ở trạng thái đang làm, các bước tùy chọn được bỏ qua, và một plan một việc cover mọi yêu cầu được tạo luôn), `start_task`, `complete_task` kèm bằng chứng, và `record_converge`. Spec nhỏ có hơn 3 yêu cầu hoặc hơn 5 việc sẽ có cảnh báo gợi ý chuyển thành tính năng đầy đủ.
+
+**Bug.** Khi một bug làm hỏng một yêu cầu đã có, Claude mở plan sửa lỗi ghi rõ yêu cầu đó (`fixes`). Yêu cầu tụt về `planned` (xác nhận tay bị thu hồi, tính năng đã hội tụ quay lại đang làm) và giữ nguyên như vậy khi plan sửa lỗi còn mở; trong thời gian đó không xác nhận tay được. Các việc của plan sửa lỗi được tính cho yêu cầu nó sửa, nên yêu cầu trở lại `verified` nhờ bằng chứng của bản sửa, rồi Claude chạy converge lại cho tính năng:
+
+```
+verified ──► mở plan sửa lỗi ──► planned ──► việc sửa xong kèm bằng chứng ──► verified ──► converge lại
+```
+
+**Đổi spec.** Khi tính năng chưa có plan, spec đổi thoải mái. Từ lúc có plan, `update_spec` phải kèm `reason` (lý do). Mỗi lần đổi được ghi vào spec (thời điểm, lý do, các yêu cầu được thêm, bỏ hoặc đổi); yêu cầu bị đổi hoặc bỏ mất xác nhận tay, và bằng chứng ghi trước lần đổi gần nhất của một yêu cầu không còn được tính cho yêu cầu đó.
+
+**Làm tiếp qua nhiều session.** Khi bạn nói "làm tiếp" ở một session mới, Claude gọi `resume` trước mọi việc khác. Nó liệt kê việc đang mở (plan sửa lỗi đang mở, và tính năng, spec nhỏ chưa hội tụ, việc có hoạt động gần nhất đứng đầu) và, với việc bạn chọn, cho biết vị trí (`Nhóm 3/5 · TASK-015 · 14/32 task`), các việc đang làm, các việc tiếp theo đã đủ điều kiện, các việc xong gần nhất kèm mức bằng chứng, và phần cần kiểm lại: việc đã xong nhưng chỉ có lời khai (`claimed`), commit từng ghi là có thật nay không còn trong repo, các yêu cầu chưa xác minh và các lần đổi spec sau lần làm gần nhất. Mọi thứ trong đó lấy từ file, bằng chứng và repo git. Việc dừng giữa chừng có thể để lại ghi chú bàn giao (`docs/handoff-<task>.md`); `resume` chỉ trả về đường dẫn của nó, đánh dấu rõ đây là ghi chú của agent, không phải sự thật đã kiểm.
 
 ### Bằng chứng và độ phủ
 
@@ -168,12 +200,15 @@ Một việc đã xong đạt một trong ba mức: `verified` (thấy một l�
 
 | Trạng thái | Khi nào | Nghĩa là |
 |---|---|---|
+| `planned` | có plan sửa lỗi đang mở cho nó | đang được sửa, bất kể trước đó ở trạng thái nào |
 | `verified` | bạn đã xác nhận trên tab Độ phủ | một người đã xác nhận |
 | `uncovered` | không việc nào cover | chưa ai định làm |
 | `planned` | có việc cover chưa xong | đang làm |
 | `claimed` | mọi việc cover đã xong, có việc chỉ ở mức `claimed` | agent nói xong, chưa có gì kiểm được |
 | `implemented` | mọi việc cover đã xong, mức thấp nhất là `implemented` | có thay đổi thật, chưa thấy kiểm tra |
 | `verified` | mọi việc cover đã xong và đều `verified` | có kiểm tra chạy qua trong lúc làm |
+
+Lần hoàn thành ghi trước lần đổi nội dung gần nhất của một yêu cầu không được tính cho yêu cầu đó: việc chỉ ở mức `claimed` với yêu cầu này cho đến khi được hoàn thành lại. Các việc của plan sửa lỗi được tính cho các yêu cầu nó sửa.
 
 `claimed` là thứ các công cụ khác gọi là "xong". Tính năng chỉ thành `converged` khi một vòng converge không còn chỗ thiếu và mọi yêu cầu đều `verified`.
 
@@ -192,17 +227,19 @@ Chỉ trong `~/.plan-atlas`. Plan Atlas không ghi gì vào repo của dự án 
 ```
 ~/.plan-atlas/plans/<dự-án>/
   constitution.md                  tùy chọn, mỗi dự án một file
-  2026-11-20-old-plan.md           plan thường, giữ nguyên
+  2026-11-20-old-plan.md           plan nhập từ file, chưa gắn spec, giữ nguyên
+  2026-12-04-fix-review-limit.md   plan sửa lỗi: `fixes: [FEAT-…/FR-…]` trong front matter
   003-product-reviews/             một tính năng: thư mục có spec.md
-    spec.md                        user story, FR-001…, SC-001…, Clarifications
+    spec.md                        user story, FR-001…, SC-001…, Clarifications, nhật ký thay đổi
     plan.md                        plan duy nhất của tính năng, việc nằm bên trong
     research.md  data-model.md  quickstart.md  contracts/*.md
     checklists/<lĩnh-vực>.md       requirements.md, security.md, api.md, ui.md, ...
     analysis.md                    báo cáo của bước analyze
-    docs/*.md                      ghi chú và báo cáo viết trong lúc làm việc
+    docs/*.md                      ghi chú và báo cáo viết trong lúc làm việc, ghi chú bàn giao
     evidence/confirmations.jsonl   các yêu cầu bạn đã xác nhận hoặc thu hồi trên web
     evidence/<plan-id>.jsonl       bằng chứng hoàn thành các việc trong plan của tính năng
-  evidence/<plan-id>.jsonl         bằng chứng hoàn thành các việc của một plan thường
+  014-bump-axum/                   một spec nhỏ: spec.md (`kind: small`) và plan.md một việc
+  evidence/<plan-id>.jsonl         bằng chứng hoàn thành các việc của plan sửa lỗi hoặc plan nhập
 ```
 
 File Markdown vẫn là nguồn dữ liệu gốc; chỉ mục SQLite xoá đi dựng lại được. Plan bạn đang có giữ nguyên ID, đường dẫn và nội dung.
@@ -213,10 +250,14 @@ File Markdown vẫn là nguồn dữ liệu gốc; chỉ mục SQLite xoá đi d
   <img src="docs/images/feature-flow.png" alt="Tab Luồng của một tính năng: mỗi bước của quy trình một ô, kèm tài liệu bước đó sinh ra" width="900">
 </p>
 
-Trang tính năng có các tab **Luồng**, **Độ phủ**, **Đặc tả**, **Kế hoạch**, **Checklist** và **Tài liệu**. Tab Luồng là bản đồ của quy trình: tính năng đang ở bước nào, bước nào đã xong, bị bỏ qua hay đang chờ, tài liệu mỗi bước sinh ra (tài liệu viết trong lúc làm một việc được treo dưới việc đó), các vòng converge và số chỗ thiếu. Bấm một mã yêu cầu như `FR-003` để tô sáng các việc đáp ứng nó; yêu cầu chưa có việc nào sẽ được đánh dấu. Tab Độ phủ liệt kê mọi yêu cầu kèm trạng thái, các việc cover nó và bằng chứng của chúng (gắn nhãn quan sát được hoặc tự khai), lệnh kiểm tra hiện nguyên văn. Web chỉ có vài thao tác nhanh, ngoài ra không sửa được gì:
+Trang tính năng có các tab **Luồng**, **Độ phủ**, **Đặc tả**, **Kế hoạch**, **Checklist** và **Tài liệu**. Tab Luồng là bản đồ của quy trình: tính năng đang ở bước nào, bước nào đã xong, bị bỏ qua hay đang chờ, tài liệu mỗi bước sinh ra (tài liệu viết trong lúc làm một việc được treo dưới việc đó), các vòng converge và số chỗ thiếu. Bấm một mã yêu cầu như `FR-003` để tô sáng các việc đáp ứng nó; yêu cầu chưa có việc nào sẽ được đánh dấu. Tab Độ phủ liệt kê mọi yêu cầu kèm trạng thái, các việc cover nó và bằng chứng của chúng (gắn nhãn quan sát được hoặc tự khai), lệnh kiểm tra hiện nguyên văn. Mỗi yêu cầu còn liệt kê các plan sửa lỗi trỏ tới nó (ghi *đang sửa lỗi* khi còn mở) và ngày nội dung của nó đổi gần nhất; tab Đặc tả liệt kê các thay đổi sau khi spec được chốt.
+
+Tính năng chưa hội tụ có dải **Làm tiếp** phía trên các tab: dòng vị trí, những gì cần kiểm lại, plan sửa lỗi cần làm trước, và nút **Sao chép câu lệnh** chép một câu như `Làm tiếp FEAT-shop-003 trong Plan Atlas` để dán vào agent. Trang dự án mở đầu bằng các việc đang mở (**Đang làm dở**) và tách riêng các plan chưa gắn spec. Trang của plan sửa lỗi ghi rõ các yêu cầu nó sửa, liên kết tới chúng trên tab Độ phủ của tính năng, và spec nhỏ mang nhãn *Spec nhỏ*.
+
+Web chỉ có vài thao tác nhanh, ngoài ra không sửa được gì:
 
 - tick mục checklist (ghi thẳng vào file),
-- xác nhận hoặc thu hồi từng yêu cầu trên tab Độ phủ (cố ý không có nút "xác nhận tất cả"),
+- xác nhận hoặc thu hồi từng yêu cầu trên tab Độ phủ (cố ý không có nút "xác nhận tất cả", và không xác nhận được khi yêu cầu còn plan sửa lỗi đang mở),
 - xác nhận hoặc chỉnh các bước tùy chọn Claude đề xuất,
 - đổi trạng thái việc.
 
@@ -236,7 +277,7 @@ Quy trình, tên các bước, mã `US`/`FR`/`SC`/`CHK` và ý tưởng checklis
 | Thêm hook cho `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`, và cho `PostToolUse`, `PostToolUseFailure` với matcher `Bash` | `~/.claude/settings.json` (sao lưu kèm thời gian trước khi ghi; giữ nguyên hook sẵn có) |
 | Đăng ký MCP server | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` |
 
-Khi đã tích hợp, Claude tạo plan qua MCP server, ghi nhận tiến độ từng việc và liên kết các plan liên quan. Plan viết trong plan mode của Claude Code được đăng ký sau khi bạn duyệt. Để hoàn tác toàn bộ, chạy `plan-atlas uninstall-claude`.
+Khi đã tích hợp, Claude tạo plan qua MCP server, ghi nhận tiến độ từng việc và liên kết các plan liên quan. Plan viết trong plan mode của Claude Code được đăng ký sau khi bạn duyệt, theo một trong ba đường. Để hoàn tác toàn bộ, chạy `plan-atlas uninstall-claude`.
 
 **Nâng cấp:** nếu các Skill đã được cài, chạy phiên bản `plan-atlas` mới sẽ tự cập nhật chúng, và thêm các sự kiện hook mà phiên bản mới cần (sao lưu `settings.json` trước khi ghi). Chạy lại `plan-atlas setup` nếu thiếu skill.
 
@@ -298,6 +339,28 @@ File `plan.md` của một tính năng dùng cùng định dạng, thêm vài tr
 ```
 
 `story` gắn việc với một user story, `covers` liệt kê mã yêu cầu và tiêu chí thành công mà việc đáp ứng, còn `converge` (số vòng) và `gap` (`missing`, `partial`, `contradicts` hoặc `unrequested`) đánh dấu việc do một vòng converge sinh ra.
+
+Plan sửa lỗi là một plan nằm phẳng trong thư mục dự án, có `fixes` trong front matter. Server ghi trường này và `update_plan` giữ nguyên nó:
+
+```markdown
+---
+id: PLAN-shop-021
+project: shop
+title: Fix the review length limit
+fixes: [FEAT-shop-003/FR-002]
+---
+```
+
+Front matter của spec cũng do server quản lý. Cạnh `id`, `status` và `track`, nó có `kind: small` với spec nhỏ (không có `kind` nghĩa là tính năng đầy đủ) và, khi spec đã chốt, nhật ký thay đổi:
+
+```yaml
+changes:
+  - at: 2026-12-05T09:12:00+07:00
+    reason: Limit cut to 1000 characters
+    added: []
+    removed: []
+    changed: [FR-002]
+```
 
 </details>
 
