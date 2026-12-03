@@ -58,11 +58,12 @@
       : null,
   );
   const rel = $derived(hl ? relatedTo(hl, feature, plan) : null);
-  const untasked = $derived.by(() => {
-    if (!plan?.tasks.length) return new Set<string>();
-    const covered = new Set(plan.tasks.flatMap((x) => x.covers));
-    return new Set(feature.spec.requirements.map((r) => r.id).filter((id) => !covered.has(id)));
-  });
+  // Requirements no task covers, as derived by the server (spec §9.2).
+  const untasked = $derived(
+    new Set(
+      feature.derived.coverage.requirements.filter((r) => r.state === 'uncovered').map((r) => r.id),
+    ),
+  );
   const litSteps = $derived(
     new Set<FeatureStep>(
       rel ? ['specify', ...(rel.tasks.length ? (['tasks', 'implement'] as const) : [])] : [],
@@ -377,7 +378,7 @@
                   {:else if a.kind === 'rounds'}
                     {#each a.rounds as r (r.round)}
                       <li class="round" class:dim={rel} class:clean={r.gaps === 0}>
-                        {$t('fflow.round', { n: r.round, gaps: r.gaps })}
+                        {$t('fflow.round', { n: r.round, gaps: r.gaps, unverified: r.unverified })}
                       </li>
                     {/each}
                   {/if}

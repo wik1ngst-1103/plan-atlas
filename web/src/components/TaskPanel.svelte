@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from '../lib/api';
+  import { evidenceLines } from '../lib/coverage';
   import { STATUSES, STATUS_ICON } from '../lib/board';
   import { drawer, showRaw } from '../lib/drawer';
   import type { LogEntry } from '../lib/generated/LogEntry';
@@ -72,6 +73,9 @@
       (x, y) => y.at - x.at,
     ),
   );
+  /** The task's current completion (done tasks only; spec §9.2). */
+  const evidence = $derived(detail?.evidence.find((e) => e.task === taskId));
+  const proof = $derived(evidenceLines(evidence, $t));
   const model = $derived(task ? taskModel(task) : null);
   const effort = $derived(task ? taskEffort(task) : null);
   /** "Sonnet" for "claude-sonnet-4-5"; other names as they are. */
@@ -152,6 +156,27 @@
       </button>
     {/each}
   </div>
+
+  {#if task.status === 'done'}
+    <div class="box" data-testid="evidence">
+      <div class="kind">{$t('drawer.evidence')}</div>
+      {#if evidence}
+        <div class="small">
+          {$t('drawer.evidenceLevel', { level: $t(`coverage.state.${evidence.level}`) })}
+        </div>
+        {#each proof as l, i (i)}
+          <div class="eline">
+            <span class="lbl {l.label}">{$t(`coverage.label.${l.label}`)}</span>
+            {#if l.code}<code>{l.code}</code>{/if}
+            <span class="muted">{l.text}</span>
+          </div>
+        {/each}
+        {#if evidence.completion.note}<div class="muted small">{evidence.completion.note}</div>{/if}
+      {:else}
+        <div class="muted">{$t('coverage.noEvidence')}</div>
+      {/if}
+    </div>
+  {/if}
 
   <div class="box">
     <div class="kind">🤖 {$t('live.activityTitle')}</div>
@@ -287,6 +312,31 @@
   .seg button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
+  }
+  .eline {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  .eline code {
+    font-size: 12px;
+    word-break: break-all;
+  }
+  .lbl {
+    font-size: 11px;
+    border-radius: 4px;
+    padding: 0 5px;
+    border: 1px solid var(--line);
+  }
+  .lbl.observed {
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
+  .lbl.declared {
+    background: var(--type);
+    color: var(--typei);
   }
   .small {
     font-size: 13px;

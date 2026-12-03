@@ -340,7 +340,7 @@
   "fflow.noTask": "chưa có task",
   "fflow.fromTask": "từ {task}",
   "fflow.tasksDone": "{done}/{total} xong",
-  "fflow.round": "Vòng {n}: {gaps} gap",
+  "fflow.round": "Vòng {n}: {gaps} gap, {unverified} chưa xác minh",
   "fflow.openQuestions": "còn {n} chỗ chưa rõ",
   "fflow.nothing": "Chưa có gì",
   "fflow.reqHighlight": "Xem task nào phủ {id}",
@@ -386,5 +386,9 @@
   "coverage.revoke": "Thu hồi",
   "coverage.confirmFailed": "Không lưu được xác nhận: {message}",
   "coverage.jump": "Xem {id} trên bản đồ luồng",
-  "coverage.footnote": "“Đã xác minh” nghĩa là một lệnh kiểm tra do trợ lý lập trình nêu đã chạy thành công trong lúc làm task cover yêu cầu này, hoặc bạn đã tự xác nhận. Nó không chứng minh phần mềm đúng: lệnh được hiển thị nguyên văn để bạn tự đánh giá (ví dụ lệnh kết thúc bằng “|| true” luôn chạy qua)."
+  "coverage.footnote": "“Đã xác minh” nghĩa là một lệnh kiểm tra do trợ lý lập trình nêu đã chạy thành công trong lúc làm task cover yêu cầu này, hoặc bạn đã tự xác nhận. Nó không chứng minh phần mềm đúng: lệnh được hiển thị nguyên văn để bạn tự đánh giá (ví dụ lệnh kết thúc bằng “|| true” luôn chạy qua).",
+  "fflag.evidence_pending": "Chờ bằng chứng",
+  "feature.verified": "{verified}/{total} đã xác minh",
+  "drawer.evidence": "Bằng chứng",
+  "drawer.evidenceLevel": "Mức: {level}"
 }

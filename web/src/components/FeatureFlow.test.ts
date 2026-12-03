@@ -85,4 +85,42 @@ describe('FeatureFlow', () => {
     expect(col.querySelector('ul')).toBe(null);
     expect(col.textContent).toContain('Nothing yet');
   });
+
+  it('shows gaps and unverified for each converge round', () => {
+    const f = makeFeature();
+    f.meta.converge = [
+      { round: 1, gaps: 2, unverified: 3, at: '2026-12-02' },
+      { round: 2, gaps: 0, unverified: 1, at: '2026-12-03' },
+    ];
+    render(FeatureFlow, { feature: f, plan: makePlan() });
+    const rounds = [...document.querySelectorAll('[data-col="converge"] li.round')].map((li) =>
+      li.textContent?.trim(),
+    );
+    expect(rounds).toEqual(['Round 1: 2 gaps, 3 unverified', 'Round 2: 0 gaps, 1 unverified']);
+  });
+
+  it('labels the converge step when evidence is pending', () => {
+    const f = makeFeature();
+    f.derived.steps = f.derived.steps.map((v) =>
+      v.step === 'converge' ? { ...v, state: 'active', flags: ['evidence_pending'] } : v,
+    );
+    render(FeatureFlow, { feature: f, plan: makePlan() });
+    expect(node('converge').textContent).toContain('Evidence pending');
+  });
+
+  it('marks uncovered requirements from derived.coverage', () => {
+    const f = makeFeature();
+    // The plan covers FR-001 and FR-003; coverage says FR-001 is uncovered and FR-004 is not.
+    f.derived.coverage = {
+      requirements: [
+        { id: 'FR-001', state: 'uncovered', tasks: [], confirmed: false },
+        { id: 'FR-003', state: 'claimed', tasks: ['TASK-002'], confirmed: false },
+        { id: 'FR-004', state: 'verified', tasks: [], confirmed: true },
+      ],
+      counts: { uncovered: 1, planned: 0, claimed: 1, implemented: 0, verified: 1 },
+    };
+    render(FeatureFlow, { feature: f, plan: makePlan() });
+    expect(screen.getByRole('button', { name: /FR-001/ }).textContent).toContain('no task yet');
+    expect(screen.getByRole('button', { name: /FR-004/ }).textContent).not.toContain('no task yet');
+  });
 });

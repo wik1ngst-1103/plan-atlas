@@ -340,7 +340,7 @@
   "fflow.noTask": "no task yet",
   "fflow.fromTask": "from {task}",
   "fflow.tasksDone": "{done}/{total} done",
-  "fflow.round": "Round {n}: {gaps} gaps",
+  "fflow.round": "Round {n}: {gaps} gaps, {unverified} unverified",
   "fflow.openQuestions": "{n} open questions",
   "fflow.nothing": "Nothing yet",
   "fflow.reqHighlight": "Show what covers {id}",
@@ -386,5 +386,9 @@
   "coverage.revoke": "Revoke",
   "coverage.confirmFailed": "Could not save the confirmation: {message}",
   "coverage.jump": "Show {id} on the flow map",
-  "coverage.footnote": "“verified” means a check command named by the coding assistant ran successfully while a task covering this requirement was being done, or that you confirmed it yourself. It does not prove the software is correct: commands are shown exactly as written so you can judge them (for example, one ending in “|| true” always passes)."
+  "coverage.footnote": "“verified” means a check command named by the coding assistant ran successfully while a task covering this requirement was being done, or that you confirmed it yourself. It does not prove the software is correct: commands are shown exactly as written so you can judge them (for example, one ending in “|| true” always passes).",
+  "fflag.evidence_pending": "Evidence pending",
+  "feature.verified": "{verified}/{total} verified",
+  "drawer.evidence": "Evidence",
+  "drawer.evidenceLevel": "Level: {level}"
 }

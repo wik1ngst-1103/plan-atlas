@@ -9,6 +9,10 @@
 
   const pct = $derived(feature.task_count ? (feature.done_count / feature.task_count) * 100 : 0);
   const flags = $derived(summaryFlags(feature));
+  const cov = $derived(feature.coverage);
+  const reqTotal = $derived(
+    cov.uncovered + cov.planned + cov.claimed + cov.implemented + cov.verified,
+  );
   const go = () => navigate({ page: 'feature', feature: feature.id, tab: 'flow' });
   const key = (e: KeyboardEvent) => {
     if (e.target === e.currentTarget && e.key === 'Enter') go();
@@ -38,6 +42,9 @@
     <div class="meta">
       {$t('feature.tasksDone', { done: feature.done_count, total: feature.task_count })}
     </div>
+  {/if}
+  {#if reqTotal}
+    <div class="meta">{$t('feature.verified', { verified: cov.verified, total: reqTotal })}</div>
   {/if}
   {#if flags.length}
     <div class="flags">
