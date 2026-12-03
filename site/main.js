@@ -103,7 +103,7 @@
     wy2: 'Plan sửa lỗi', wy2d: 'Bug ở một hành vi spec đã yêu cầu. Plan trỏ tới đúng yêu cầu đó.',
     wy3: 'Spec nhỏ', wy3d: 'Còn lại: đổi cấu hình, nâng thư viện, bug chưa có yêu cầu nào. Vài dòng spec và plan một việc, tạo trong một lời gọi.',
     ltTh: 'Về sau', ltThDoes: 'Plan Atlas làm gì', ltThSaved: 'Lưu dưới dạng',
-    lt1: 'Có bug', lt1d: 'Yêu cầu bị hỏng tụt về đang làm, kể cả khi bạn đã xác nhận, và chỉ trở lại đã xác minh nhờ bằng chứng của bản sửa. Sau đó converge chạy lại.', lt1w: 'Plan sửa lỗi có <code>fixes</code>',
+    lt1: 'Có bug', lt1d: 'Yêu cầu bị hỏng tụt về đang làm, kể cả khi bạn đã xác nhận, và chỉ trở lại đã xác minh khi bản sửa đã xong, nhờ bằng chứng hoặc xác nhận của bạn. Sau đó converge chạy lại.', lt1w: 'Plan sửa lỗi có <code>fixes</code>',
     lt2: 'Đổi spec', lt2d: 'Khi tính năng đã có plan, đổi spec phải kèm lý do. Bằng chứng cũ hơn lần đổi của một yêu cầu không còn được tính cho yêu cầu đó.', lt2w: '<code>changes</code> trong <code>spec.md</code>',
     lt3: 'Session mới', lt3d: '<code>resume</code> suy ra từ file, bằng chứng và git việc đang dừng ở đâu, làm gì tiếp và cần kiểm lại gì.', lt3w: 'Không lưu: suy ra mỗi lần gọi',
     flAlt: 'Tab Luồng của một tính năng: các ô Đặc tả, Làm rõ, Lập kế hoạch, Checklist, Chia việc, Phân tích, Thực hiện và Hội tụ, mỗi ô kèm tài liệu nó sinh ra, và mũi tên vòng từ Hội tụ về Thực hiện.',
