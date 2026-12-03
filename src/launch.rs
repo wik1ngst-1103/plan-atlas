@@ -179,6 +179,27 @@ fn refresh_installed_skills(tax: &Taxonomy) {
     }
 }
 
+/// After an upgrade, add the hook events this version listens to when
+/// `plan-atlas setup` installed our hooks before (never installs them from
+/// nothing). Only the serve command does this; `mcp` and `hook` never edit
+/// settings.json.
+fn refresh_installed_hooks() {
+    let Some(home) = setup::claude_home() else {
+        return;
+    };
+    let Ok(bin) = std::env::current_exe() else {
+        return;
+    };
+    match setup::refresh_hooks(&home, &bin) {
+        Ok(true) => println!(
+            "Added the new Plan Atlas hook events to {} (backed up first)",
+            setup::settings_path(&home).display()
+        ),
+        Ok(false) => {}
+        Err(e) => eprintln!("plan-atlas: warning: updating hooks failed: {e:#}"),
+    }
+}
+
 /// Prune old events, scan everything and announce [`LiveEvent::IndexReady`],
 /// then import `~/.claude/plans` (rescanning and announcing again when
 /// anything was imported). Runs on a blocking thread.
@@ -242,6 +263,7 @@ pub async fn run(opts: ServeOpts) -> Result<()> {
     let tax = Arc::new(Taxonomy::load(&paths));
     if config.setup_done {
         refresh_installed_skills(&tax);
+        refresh_installed_hooks();
     }
     let store = Arc::new(Store::open(&paths.db, tax.clone())?);
 
