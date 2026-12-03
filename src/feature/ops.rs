@@ -186,7 +186,19 @@ pub fn create_feature_op(
     // Numbering is serialized on the project dir (lock order: project, then feature).
     let _project_lock = lock_dir(&project_dir)?;
     let short = short_name.filter(|s| !s.trim().is_empty()).unwrap_or(title);
-    let mut n = next_feature_number(&project_dir);
+    // A number still named by a fix plan (its folder deleted by hand) is never
+    // handed out again, or the orphaned fix would attach to the new feature.
+    let prefix = format!("FEAT-{project}-");
+    let fixed_max = store
+        .fix_plans_in_project(&project)
+        .map_err(OpError::internal)?
+        .iter()
+        .flat_map(|p| p.fixes.iter())
+        .filter_map(|r| crate::lineage::parse_req_ref(r))
+        .filter_map(|r| r.feature_id.strip_prefix(&prefix)?.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0);
+    let mut n = next_feature_number(&project_dir).max(fixed_max + 1);
     // A numbered dir without spec.md is not a feature; never write into it.
     let (name, dir) = loop {
         let name = feature_dir_name(n, short);

@@ -1449,3 +1449,31 @@ fn server_instructions_say_to_resume_first() {
         "{text}"
     );
 }
+
+/// Review I-1: deleting a feature folder by hand must not let the next
+/// feature take its number, or the orphaned fix plan would attach to it.
+#[test]
+fn feature_number_with_fix_plans_is_not_reused() {
+    let env = Env::new();
+    let (old_id, old_dir) = feature_in(&env, "my-repo", "Old feature");
+    let mut mcp = Mcp::start(&env);
+    let (err, out) = mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "fixes": [format!("{old_id}/FR-001")] }),
+    );
+    assert!(!err, "{out}");
+    std::fs::remove_dir_all(&old_dir).unwrap();
+
+    let (err, out) = mcp.call(
+        "create_feature",
+        json!({ "title": "Bump axum to 0.8", "spec_markdown": SMALL_SPEC, "kind": "small" }),
+    );
+    assert!(!err, "{out}");
+    let new_id = out["meta"]["id"].as_str().unwrap();
+    assert_ne!(new_id, old_id);
+    let (_, f) = mcp.call("get_feature", json!({ "feature_id": new_id }));
+    assert!(
+        f["feature"]["fix_plans"].as_array().unwrap().is_empty(),
+        "{f}"
+    );
+}
