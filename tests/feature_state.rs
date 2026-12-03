@@ -71,6 +71,7 @@ fn plan(tasks: Vec<Task>) -> Plan {
         related: vec![],
         created: None,
         feature: Some("001-reviews".into()),
+        fixes: vec![],
         sections: vec![],
         tasks,
         structured: true,

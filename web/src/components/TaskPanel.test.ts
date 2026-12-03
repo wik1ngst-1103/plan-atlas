@@ -18,6 +18,7 @@ const detail: PlanDetail = {
   related: [],
   created: null,
   feature: null,
+  fixes: [],
   sections: [],
   tasks: [
     {

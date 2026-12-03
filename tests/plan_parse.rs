@@ -202,3 +202,27 @@ fn plan_feature_frontmatter() {
     let p = parse_plan(b"---\nid: A\n---\n# T\n", Path::new("a.md"));
     assert_eq!(p.feature, None);
 }
+
+#[test]
+fn fixes_is_read_from_frontmatter() {
+    let p = parse_plan(
+        b"---\nid: A\nfixes: [FEAT-shop-003/FR-002, FEAT-shop-003/SC-001]\n---\n# T\n",
+        Path::new("a.md"),
+    );
+    assert_eq!(
+        p.fixes,
+        vec!["FEAT-shop-003/FR-002", "FEAT-shop-003/SC-001"]
+    );
+    assert!(p.warnings.iter().all(|w| w.code != "invalid_frontmatter"));
+}
+
+#[test]
+fn plan_without_fixes_has_none() {
+    let p = parse("structured.md");
+    assert!(p.fixes.is_empty());
+    // Plan JSON cached before 0.4 has no `fixes` key.
+    let mut v = serde_json::to_value(&p).unwrap();
+    v.as_object_mut().unwrap().remove("fixes");
+    let back: plan_atlas::plan::Plan = serde_json::from_value(v).unwrap();
+    assert!(back.fixes.is_empty());
+}

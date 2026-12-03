@@ -254,3 +254,110 @@ fn search_finds_doc_intro_text() {
     assert_eq!(r.features.len(), 1);
     assert_eq!(r.features[0].id, "FEAT-shop-003");
 }
+
+// --- lineage: fix plans ---
+
+fn fix_plan_md(id: &str, fixes: &str) -> String {
+    format!(
+        "---\nid: {id}\nproject: shop\ntitle: Fix {id}\nfixes: [{fixes}]\ncreated: 2026-12-04\n---\n## 04. Task Breakdown\n\n### TASK-001: Fix it\n- complexity: 1\n- status: todo\n"
+    )
+}
+
+/// Rename the spec's title on disk without reindexing, so a later reindex
+/// of the feature is visible in the store.
+fn retitle_spec(dir: &std::path::Path, title: &str) {
+    let spec = std::fs::read_to_string(dir.join("spec.md")).unwrap();
+    write(
+        &dir.join("spec.md"),
+        &spec.replace("title: Product reviews", &format!("title: {title}")),
+    );
+}
+
+#[test]
+fn indexing_a_fix_plan_reindexes_its_feature() {
+    let (_d, paths, store, idx) = setup();
+    let dir = feature_fixture(&paths);
+    idx.full_scan().unwrap();
+    retitle_spec(&dir, "Reviews v2");
+    let fix = paths.plans.join("shop").join("fix.md");
+    write(&fix, &fix_plan_md("PLAN-shop-021", "FEAT-shop-003/FR-001"));
+
+    let tax = Taxonomy::embedded_default();
+    let id = plan_atlas::index::index_file(&store, &tax, &paths.plans, &fix).unwrap();
+    assert_eq!(id.as_deref(), Some("PLAN-shop-021"));
+    let plan = store.get_plan("PLAN-shop-021").unwrap().unwrap();
+    assert_eq!(plan.fixes, vec!["FEAT-shop-003/FR-001"]);
+    assert!(
+        plan.warnings.iter().all(|w| w.code != "invalid_fixes"),
+        "{:?}",
+        plan.warnings
+    );
+    let f = store.get_feature("FEAT-shop-003").unwrap().unwrap();
+    assert_eq!(f.meta.title, "Reviews v2");
+    assert_eq!(store.fix_plans_for("FEAT-shop-003").unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn deleting_a_fix_plan_reindexes_its_feature() {
+    let (_d, paths, store, idx) = setup();
+    let dir = feature_fixture(&paths);
+    let fix = paths.plans.join("shop").join("fix.md");
+    write(&fix, &fix_plan_md("PLAN-shop-021", "FEAT-shop-003/FR-001"));
+    idx.full_scan().unwrap();
+    assert_eq!(store.fix_plans_for("FEAT-shop-003").unwrap().len(), 1);
+    retitle_spec(&dir, "Reviews v2");
+
+    let (tx, mut rx) = broadcast::channel(64);
+    let idx = Indexer::new(
+        paths.clone(),
+        store.clone(),
+        Arc::new(Taxonomy::embedded_default()),
+    );
+    let _h = idx.watch(tx).unwrap();
+    std::fs::remove_file(&fix).unwrap();
+    next_event(&mut rx, "PLAN-shop-021").await;
+    assert!(store.fix_plans_for("FEAT-shop-003").unwrap().is_empty());
+    let f = store.get_feature("FEAT-shop-003").unwrap().unwrap();
+    assert_eq!(f.meta.title, "Reviews v2");
+}
+
+#[test]
+fn fix_plan_for_a_missing_feature_gets_a_warning() {
+    let (_d, paths, store, idx) = setup();
+    feature_fixture(&paths);
+    let shop = paths.plans.join("shop");
+    write(
+        &shop.join("a.md"),
+        &fix_plan_md("PLAN-shop-021", "FEAT-shop-009/FR-001"),
+    );
+    write(
+        &shop.join("b.md"),
+        &fix_plan_md("PLAN-shop-022", "FEAT-shop-003/FR-404"),
+    );
+    write(
+        &shop.join("c.md"),
+        &fix_plan_md(
+            "PLAN-shop-023",
+            "FEAT-shop-003/FR-001, FEAT-shop-004/FR-001",
+        ),
+    );
+    write(
+        &shop.join("d.md"),
+        &fix_plan_md("PLAN-shop-024", "not a ref"),
+    );
+    idx.full_scan().unwrap();
+    for id in [
+        "PLAN-shop-021",
+        "PLAN-shop-022",
+        "PLAN-shop-023",
+        "PLAN-shop-024",
+    ] {
+        let plan = store.get_plan(id).unwrap().expect("plan still indexed");
+        assert!(
+            plan.warnings.iter().any(|w| w.code == "invalid_fixes"),
+            "{id}: {:?}",
+            plan.warnings
+        );
+    }
+    assert!(store.fix_plans_for("FEAT-shop-009").unwrap().len() == 1);
+}

@@ -206,17 +206,21 @@ impl Store {
 
     fn upsert_in(&self, tx: &Connection, plan: &Plan) -> Result<()> {
         let path = path_str(&plan.source_path);
-        let existing: Option<(String, String, Option<String>)> = tx
+        let existing: Option<(String, String, Option<String>, i64)> = tx
             .query_row(
-                "SELECT hash, path, feature FROM plans WHERE id = ?1",
+                "SELECT hash, path, feature, warnings_count FROM plans WHERE id = ?1",
                 [&plan.id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
-        if existing
-            .as_ref()
-            .is_some_and(|(h, p, f)| *h == plan.content_hash && *p == path && *f == plan.feature)
-        {
+        // Warnings can change without the file changing (a fix plan's target
+        // feature appearing or vanishing), so they count too.
+        if existing.as_ref().is_some_and(|(h, p, f, w)| {
+            *h == plan.content_hash
+                && *p == path
+                && *f == plan.feature
+                && *w == plan.warnings.len() as i64
+        }) {
             return Ok(());
         }
 
@@ -234,8 +238,8 @@ impl Store {
         }
 
         tx.execute(
-            "INSERT INTO plans (id, project, title, path, json, hash, created, structured, warnings_count, feature)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            "INSERT INTO plans (id, project, title, path, json, hash, created, structured, warnings_count, feature, fixes_feature)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 plan.id,
                 plan.project,
@@ -247,6 +251,7 @@ impl Store {
                 plan.structured,
                 plan.warnings.len() as i64,
                 plan.feature,
+                crate::lineage::fixes_target(&plan.fixes),
             ],
         )?;
         for tag in &plan.tags {
@@ -528,6 +533,30 @@ impl Store {
         Ok(stmt
             .query_map([project], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Plans whose fixes target this feature, in plan-id order.
+    pub fn fix_plans_for(&self, feature_id: &str) -> Result<Vec<Plan>> {
+        let conn = self.conn();
+        let mut stmt =
+            conn.prepare("SELECT json FROM plans WHERE fixes_feature = ?1 ORDER BY id")?;
+        let jsons: Vec<String> = stmt
+            .query_map([feature_id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        jsons.iter().map(|j| Ok(serde_json::from_str(j)?)).collect()
+    }
+
+    /// The feature targeted by the fix plan indexed at `path`, if any.
+    pub fn fixes_feature_at_path(&self, path: &Path) -> Result<Option<String>> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT fixes_feature FROM plans WHERE path = ?1",
+                [path_str(path)],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     /// Source file of a plan.

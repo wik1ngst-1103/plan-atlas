@@ -16,6 +16,7 @@ struct Frontmatter {
     related: Vec<Relation>,
     created: Option<String>,
     feature: Option<String>,
+    fixes: Vec<String>,
 }
 
 fn scalar_string(v: &Value) -> Option<String> {
@@ -56,6 +57,7 @@ fn parse_frontmatter(y: &str, warnings: &mut Vec<Warning>) -> Result<Frontmatter
         related: Vec::new(),
         created: None,
         feature: None,
+        fixes: Vec::new(),
     };
     for (k, v) in &map {
         let Some(key) = k.as_str() else { continue };
@@ -84,6 +86,21 @@ fn parse_frontmatter(y: &str, warnings: &mut Vec<Warning>) -> Result<Frontmatter
                 other => match scalar_string(other) {
                     Some(s) => fm.tags.push(s),
                     None => bad("tags", "expected a list of strings"),
+                },
+            },
+            "fixes" => match v {
+                Value::Null => {}
+                Value::Sequence(items) => {
+                    for it in items {
+                        match scalar_string(it) {
+                            Some(s) => fm.fixes.push(s),
+                            None => bad("fixes", "item is not a string"),
+                        }
+                    }
+                }
+                other => match scalar_string(other) {
+                    Some(s) => fm.fixes.push(s),
+                    None => bad("fixes", "expected a list of strings"),
                 },
             },
             "related" => match v {
@@ -169,6 +186,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
         .filter(|t| !t.is_empty());
 
     let structured = fm.is_some() && has_tasks_section;
+    let fixes = fm.as_ref().map(|f| f.fixes.clone()).unwrap_or_default();
     let (id, project, title, tags, related, created, feature) = match fm {
         Some(f) => (
             f.id.unwrap_or_else(|| stem.clone()),
@@ -198,6 +216,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
         related,
         created,
         feature,
+        fixes,
         sections,
         tasks,
         structured,

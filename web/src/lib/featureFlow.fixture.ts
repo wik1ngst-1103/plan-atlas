@@ -173,6 +173,7 @@ export function makePlan(): Plan {
     related: [],
     created: null,
     feature: 'P-003-product-reviews',
+    fixes: [],
     sections: [],
     tasks: [
       task('TASK-001', 'done', ['FR-001']),
