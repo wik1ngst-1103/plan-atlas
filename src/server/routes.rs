@@ -241,7 +241,11 @@ async fn plan(
         Ok(Some(mut p)) => {
             // Plain plans have no cached copy: read the file now.
             let file = crate::evidence::completions_path(&p.plan.source_path, &p.plan.id);
-            let (completions, _) = crate::evidence::read_completions(&file);
+            let (completions, warnings) = crate::evidence::read_completions(&file);
+            // Feature plans got these warnings when indexed (load_feature).
+            if p.plan.feature.is_none() {
+                p.plan.warnings.extend(warnings);
+            }
             p.evidence = crate::feature::load::task_evidence(Some(&p.plan), &completions);
             Ok(Json(p))
         }

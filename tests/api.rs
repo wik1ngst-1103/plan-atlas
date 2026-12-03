@@ -1120,3 +1120,37 @@ async fn closing_a_task_from_the_web_is_claimed() {
     let (_, v) = call(&e.app, get(&format!("/api/features/{id}"))).await;
     assert_eq!(req_state(&v["feature"], "FR-001")["state"], "claimed");
 }
+
+/// A damaged evidence file of a plain plan: the good records load and the
+/// plan carries one `invalid_evidence` warning (spec §4.2).
+#[tokio::test]
+async fn plain_plan_detail_warns_about_a_damaged_evidence_file() {
+    let e = env();
+    call(
+        &e.app,
+        patch_json(
+            &format!("/api/plans/{PLAN}/tasks/TASK-001"),
+            r#"{"status":"done"}"#,
+            true,
+        ),
+    )
+    .await;
+    let file = e
+        .paths
+        .plans
+        .join("auth-gateway/evidence/PLAN-auth-gateway-001.jsonl");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str("{\"type\":\"completion\",\"task\":\"TASK-0");
+    std::fs::write(&file, text).unwrap();
+    let (st, v) = call(&e.app, get(&format!("/api/plans/{PLAN}"))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v["evidence"].as_array().unwrap().len(), 1, "{v}");
+    let codes: Vec<&str> = v["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|w| w["code"].as_str())
+        .filter(|c| *c == "invalid_evidence")
+        .collect();
+    assert_eq!(codes.len(), 1, "{v}");
+}
