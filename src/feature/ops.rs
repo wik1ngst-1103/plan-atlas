@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::{Mapping, Value};
 
-use super::load::Feature;
+use super::load::{Feature, load_feature};
 use super::model::{ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, Step, Track};
 use super::parse::{parse_checklist, parse_spec};
 use super::state::tasks_hash;
@@ -16,6 +16,7 @@ use super::write::{
     with_spec_frontmatter,
 };
 use crate::config::Paths;
+use crate::evidence::{Confirmation, append_confirmation, confirmations_path};
 use crate::index::index_feature_dir;
 use crate::mcp::split_frontmatter;
 use crate::ops::{OpError, lock_dir, valid_id};
@@ -244,6 +245,12 @@ pub fn set_track_op(
 
 /// `rel_path` if it is one of the docs `write_doc` may write.
 fn check_doc_path(rel_path: &str) -> Result<(), OpError> {
+    // Evidence is written by the server only (spec §4.1).
+    if rel_path.split(['/', '\\']).next() == Some(crate::evidence::EVIDENCE_DIR) {
+        return Err(OpError::Invalid(format!(
+            "invalid doc path {rel_path:?}: evidence/ is managed by Plan Atlas"
+        )));
+    }
     let ok = TOP_DOCS.contains(&rel_path)
         || rel_path.split_once('/').is_some_and(|(d, f)| {
             DOC_DIRS.contains(&d) && f.strip_suffix(".md").is_some_and(valid_name)
@@ -429,14 +436,18 @@ pub fn record_converge_op(
 ) -> Result<Feature, OpError> {
     with_feature(store, tax, paths, feature_id, |dir| {
         let (text, spec) = read_spec(dir)?;
+        // Requirements not verified right now, from the files (spec §6).
+        let (fresh, _) = load_feature(tax, dir).map_err(OpError::internal)?;
+        let unverified = fresh.derived.coverage.unverified();
         let mut meta = spec.meta;
         let round = meta.converge.last().map_or(0, |r| r.round) + 1;
         meta.converge.push(ConvergeRound {
             round,
             gaps,
+            unverified,
             at: today.to_string(),
         });
-        meta.status = if gaps == 0 {
+        meta.status = if gaps == 0 && unverified == 0 {
             FeatureStatus::Converged
         } else {
             FeatureStatus::Active
@@ -478,4 +489,34 @@ pub fn update_constitution_op(
         }
     }
     Ok(())
+}
+
+/// Record the user's confirmation (or revocation) of one requirement in the
+/// feature's `evidence/confirmations.jsonl` (spec §4.1, §9.3). NotFound when
+/// `req_id` is not a requirement of the spec. Status is never changed here:
+/// the agent calls `record_converge` again (spec §6).
+pub fn confirm_requirement_op(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    req_id: &str,
+    confirmed: bool,
+) -> Result<Feature, OpError> {
+    let not_found = || OpError::NotFound(format!("requirement not found: {req_id}"));
+    if !valid_id(req_id) {
+        return Err(not_found());
+    }
+    with_feature(store, tax, paths, feature_id, |dir| {
+        let spec = parse_spec(read_text(&dir.join(SPEC_FILE))?.as_bytes(), dir);
+        if !spec.requirements.iter().any(|r| r.id == req_id) {
+            return Err(not_found());
+        }
+        let record = Confirmation {
+            requirement: req_id.to_string(),
+            confirmed,
+            at: crate::feature::local_rfc3339(crate::store::now_ms()),
+        };
+        append_confirmation(&confirmations_path(dir), &record).map_err(OpError::internal)
+    })
 }

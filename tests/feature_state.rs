@@ -21,6 +21,7 @@ fn spec(track: Track, converge: Vec<(u32, u32)>) -> Spec {
                 .map(|(round, gaps)| ConvergeRound {
                     round,
                     gaps,
+                    unverified: 0,
                     at: "2026-12-02".into(),
                 })
                 .collect(),
@@ -368,4 +369,36 @@ fn empty_domain_checklist_is_not_ticked() {
     let d = derive(&spec(track, vec![]), Some(&p), &cls, &[]);
     assert_ne!(view(&d, Step::Checklist).state, StepState::Done);
     assert!(!d.gate_open);
+}
+
+#[test]
+fn converge_step_flags_evidence_pending() {
+    let p = plan(vec![task("TASK-001", Done, None)]);
+    let mut sp = spec(confirmed(vec![]), vec![(1, 0)]);
+    sp.meta.converge[0].unverified = 2;
+    let d = derive(&sp, Some(&p), &[], &[]);
+    let v = view(&d, Step::Converge);
+    assert_eq!(v.state, StepState::Active);
+    assert_eq!(v.flags, vec![StepFlag::EvidencePending]);
+    assert_eq!(d.current, Some(Step::Converge));
+
+    // gaps > 0: active, no evidence flag.
+    let mut sp = spec(confirmed(vec![]), vec![(1, 3)]);
+    sp.meta.converge[0].unverified = 2;
+    let d = derive(&sp, Some(&p), &[], &[]);
+    assert_eq!(view(&d, Step::Converge).state, StepState::Active);
+    assert!(view(&d, Step::Converge).flags.is_empty());
+}
+
+#[test]
+fn old_round_without_unverified_is_done() {
+    let md = "---\nid: FEAT-shop-001\nproject: shop\nfeature: 001-reviews\ntitle: Reviews\nstatus: converged\nconverge:\n  - { round: 1, gaps: 0, at: 2026-12-01 }\n---\n# Reviews\n\n## Requirements\n- **FR-001**: A.\n";
+    let sp =
+        plan_atlas::feature::parse_spec(md.as_bytes(), std::path::Path::new("/k/shop/001-reviews"));
+    assert!(sp.warnings.is_empty(), "{:?}", sp.warnings);
+    assert_eq!(sp.meta.converge[0].unverified, 0);
+    assert_eq!(sp.meta.status, FeatureStatus::Converged);
+    let p = plan(vec![task("TASK-001", Done, None)]);
+    let d = derive(&sp, Some(&p), &[], &[]);
+    assert_eq!(view(&d, Step::Converge).state, StepState::Done);
 }

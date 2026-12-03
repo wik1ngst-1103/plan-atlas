@@ -64,8 +64,20 @@ enum Command {
 enum TaskAction {
     /// Mark a task as in progress
     Start { plan_id: String, task_id: String },
-    /// Mark a task as done
-    Done { plan_id: String, task_id: String },
+    /// Mark a task as done, optionally with evidence
+    Done {
+        plan_id: String,
+        task_id: String,
+        /// A commit made for this task (repeatable); looked up in the current repository
+        #[arg(long = "commit", value_name = "SHA")]
+        commits: Vec<String>,
+        /// A check command you ran for this task, exactly as run, not piped (repeatable)
+        #[arg(long = "check", value_name = "COMMAND")]
+        checks: Vec<String>,
+        /// A short note for the reader
+        #[arg(long)]
+        note: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -75,6 +87,9 @@ fn main() -> ExitCode {
         plan_atlas::events::run_hook(std::io::stdin(), &plan_atlas::config::Paths::resolve());
         return ExitCode::SUCCESS;
     }
+    // Still single-threaded: read the local offset now, so evidence written
+    // by every command (CLI, MCP, server) is timestamped in local time.
+    plan_atlas::feature::init_local_offset();
     let cli = Cli::parse();
     let command = cli.command.unwrap_or(Command::Serve(cli.serve));
     match run(command) {
@@ -102,7 +117,6 @@ fn run(command: Command) -> Result<(), String> {
 }
 
 fn run_serve(args: ServeArgs) -> Result<(), String> {
-    plan_atlas::feature::init_local_offset();
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -142,20 +156,63 @@ fn run_import(sources: &[std::path::PathBuf], project: Option<&str>) -> Result<(
 }
 
 fn run_task(action: TaskAction) -> Result<(), String> {
+    use plan_atlas::evidence::Via;
+    use plan_atlas::evidence::ops::{EvidenceInput, complete_task_op};
     use plan_atlas::plan::TaskStatus;
-    let (plan_id, task_id, status, label) = match action {
-        TaskAction::Start { plan_id, task_id } => {
-            (plan_id, task_id, TaskStatus::InProgress, "in_progress")
-        }
-        TaskAction::Done { plan_id, task_id } => (plan_id, task_id, TaskStatus::Done, "done"),
-    };
     let paths = plan_atlas::config::Paths::resolve();
     paths.ensure().map_err(|e| e.to_string())?;
     let tax = plan_atlas::taxonomy::Taxonomy::load(&paths);
     let store = plan_atlas::store::Store::open(&paths.db, std::sync::Arc::new(tax.clone()))
         .map_err(|e| format!("{e:#}"))?;
-    plan_atlas::ops::set_task_status_op(&store, &tax, &paths, &plan_id, &task_id, status)
-        .map_err(|e| e.to_string())?;
-    println!("{task_id} \u{2192} {label}");
+    match action {
+        TaskAction::Start { plan_id, task_id } => {
+            plan_atlas::ops::set_task_status_op(
+                &store,
+                &tax,
+                &paths,
+                &plan_id,
+                &task_id,
+                TaskStatus::InProgress,
+                Via::Cli,
+            )
+            .map_err(|e| e.to_string())?;
+            println!("{task_id} \u{2192} in_progress");
+        }
+        TaskAction::Done {
+            plan_id,
+            task_id,
+            commits,
+            checks,
+            note,
+        } => {
+            let evidence = (!commits.is_empty() || !checks.is_empty() || note.is_some()).then_some(
+                EvidenceInput {
+                    commits,
+                    checks,
+                    note,
+                },
+            );
+            let cwd = std::env::current_dir().ok();
+            let out = complete_task_op(
+                &store,
+                &tax,
+                &paths,
+                &plan_id,
+                &task_id,
+                evidence,
+                Via::Cli,
+                cwd.as_deref(),
+            )
+            .map_err(|e| e.to_string())?;
+            let level = serde_json::to_value(out.level)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap_or_default();
+            println!("{task_id} \u{2192} done ({level})");
+            for hint in &out.hints {
+                eprintln!("plan-atlas: {hint}");
+            }
+        }
+    }
     Ok(())
 }

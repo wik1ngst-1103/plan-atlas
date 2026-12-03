@@ -389,7 +389,7 @@ fn migrates_v1_database_to_v2() {
     let v: i64 = c
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 4);
+    assert_eq!(v, 5);
     let plans: i64 = c
         .query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0))
         .unwrap();
@@ -485,7 +485,7 @@ fn concurrent_first_open_creates_schema_once() {
         let v: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 4);
+        assert_eq!(v, 5);
     }
 }
 
@@ -588,7 +588,7 @@ fn migrates_v2_to_current() {
         .unwrap()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 4);
+    assert_eq!(v, 5);
     assert_eq!(s.get_plan("a-001").unwrap().unwrap(), p);
     let plans = s.list_plans(&PlanFilter::default()).unwrap();
     assert_eq!(plans.len(), 1);
@@ -626,6 +626,10 @@ fn feature_roundtrip() {
             done_count: 1,
             checklist_pending: true,
             proposal_pending: false,
+            coverage: plan_atlas::feature::coverage::CoverageCounts {
+                uncovered: 1,
+                ..Default::default()
+            },
         }]
     );
     assert_eq!(s.list_features(None).unwrap().len(), 1);
@@ -765,4 +769,173 @@ fn reads_plans_cached_by_older_versions() {
             .unwrap();
         assert_eq!(hash, "", "from v{from}");
     }
+}
+
+// --- evidence: post-tool events and task start marks (schema v5) ---
+
+fn hook_ev(
+    session: &str,
+    kind: plan_atlas::store::EventKind,
+    tool: Option<&str>,
+    at: i64,
+) -> plan_atlas::store::HookEvent {
+    let step = (kind == plan_atlas::store::EventKind::PreTool)
+        .then(|| plan_atlas::events::humanize(tool.unwrap_or("Read"), &serde_json::json!({})));
+    plan_atlas::store::HookEvent {
+        at,
+        session_id: session.into(),
+        agent_id: "main".into(),
+        role: "main".into(),
+        kind,
+        tool: tool.map(str::to_string),
+        step,
+        ok: None,
+        cmd_hash: None,
+    }
+}
+
+fn post_tool(session: &str, hash: &str, ok: bool, at: i64) -> plan_atlas::store::HookEvent {
+    let mut ev = hook_ev(session, plan_atlas::store::EventKind::PostTool, None, at);
+    ev.ok = Some(ok);
+    ev.cmd_hash = Some(hash.into());
+    ev
+}
+
+fn event_columns(db: &Path) -> Vec<String> {
+    let c = Connection::open(db).unwrap();
+    let mut stmt = c
+        .prepare("SELECT name FROM pragma_table_info('events')")
+        .unwrap();
+    stmt.query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn v4_database_migrates_to_v5() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("i.db");
+    let tax = Arc::new(Taxonomy::embedded_default());
+    drop(Store::open(&db, tax.clone()).unwrap());
+    {
+        let c = Connection::open(&db).unwrap();
+        c.execute_batch(
+            "ALTER TABLE events DROP COLUMN ok; ALTER TABLE events DROP COLUMN cmd_hash;",
+        )
+        .unwrap();
+        c.pragma_update(None, "user_version", 4).unwrap();
+    }
+    assert!(!event_columns(&db).contains(&"ok".to_string()));
+    drop(Store::open(&db, tax.clone()).unwrap());
+    let cols = event_columns(&db);
+    assert!(cols.contains(&"ok".to_string()), "{cols:?}");
+    assert!(cols.contains(&"cmd_hash".to_string()), "{cols:?}");
+    let v: i64 = Connection::open(&db)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, 5);
+    // Reopening an up-to-date database is a no-op.
+    Store::open(&db, tax).unwrap();
+}
+
+#[test]
+fn post_tool_is_stored_only_when_linked() {
+    let (_d, s) = store();
+    assert!(!s.insert_post_tool(&post_tool("s1", "h", true, 10)).unwrap());
+    assert_eq!(s.max_event_id().unwrap(), 0);
+    s.set_session_task("s1", "PLAN-a-001", "TASK-001").unwrap();
+    assert!(s.insert_post_tool(&post_tool("s1", "h", true, 20)).unwrap());
+    assert_eq!(
+        s.latest_check("PLAN-a-001", "TASK-001", "h").unwrap(),
+        Some((true, 20))
+    );
+}
+
+#[test]
+fn latest_check_takes_newest_after_marker() {
+    let (_d, s) = store();
+    s.set_session_task("s1", "P", "T").unwrap();
+    s.insert_task_start("P", "T", 10).unwrap();
+    s.insert_post_tool(&post_tool("s1", "h", false, 20))
+        .unwrap();
+    s.insert_post_tool(&post_tool("s1", "h", true, 30)).unwrap();
+    assert_eq!(s.latest_check("P", "T", "h").unwrap(), Some((true, 30)));
+    s.insert_task_start("P", "T", 40).unwrap();
+    assert_eq!(s.latest_check("P", "T", "h").unwrap(), None);
+    s.insert_post_tool(&post_tool("s1", "h", false, 50))
+        .unwrap();
+    assert_eq!(s.latest_check("P", "T", "h").unwrap(), Some((false, 50)));
+    assert_eq!(s.latest_check("P", "T", "other").unwrap(), None);
+    assert_eq!(s.latest_check("P", "T2", "h").unwrap(), None);
+}
+
+#[test]
+fn latest_check_without_marker_uses_all_rows() {
+    let (_d, s) = store();
+    s.set_session_task("s1", "P", "T").unwrap();
+    s.insert_post_tool(&post_tool("s1", "h", true, 20)).unwrap();
+    s.insert_post_tool(&post_tool("s1", "h", false, 30))
+        .unwrap();
+    assert_eq!(s.latest_check("P", "T", "h").unwrap(), Some((false, 30)));
+}
+
+#[test]
+fn edits_observed_counts_edit_tools_after_marker() {
+    use plan_atlas::store::EventKind::PreTool;
+    let (_d, s) = store();
+    s.set_session_task("s1", "P", "T").unwrap();
+    s.insert_event(&hook_ev("s1", PreTool, Some("Edit"), 5))
+        .unwrap();
+    s.insert_task_start("P", "T", 10).unwrap();
+    for tool in ["Edit", "Write", "Bash", "NotebookEdit"] {
+        s.insert_event(&hook_ev("s1", PreTool, Some(tool), 20))
+            .unwrap();
+    }
+    assert_eq!(s.edits_observed("P", "T").unwrap(), 3);
+    assert_eq!(s.edits_observed("P", "other").unwrap(), 0);
+}
+
+#[test]
+fn clear_task_sessions_removes_only_that_task() {
+    let (_d, s) = store();
+    s.set_session_task("s1", "P", "T1").unwrap();
+    s.set_session_task("s2", "P", "T1").unwrap();
+    s.set_session_task("s3", "P", "T2").unwrap();
+    s.clear_task_sessions("P", "T1").unwrap();
+    assert!(!s.insert_post_tool(&post_tool("s1", "h", true, 1)).unwrap());
+    assert!(!s.insert_post_tool(&post_tool("s2", "h", true, 1)).unwrap());
+    assert!(s.insert_post_tool(&post_tool("s3", "h", true, 1)).unwrap());
+}
+
+#[test]
+fn new_kinds_do_not_appear_in_live_or_log() {
+    use plan_atlas::store::EventKind::PreTool;
+    let (_d, s) = store();
+    s.set_session_task("s1", "P", "T").unwrap();
+    let at = plan_atlas::store::now_ms();
+    s.insert_event(&hook_ev("s1", PreTool, Some("Read"), at))
+        .unwrap();
+    let live = s.live_agents().unwrap();
+    let log = s.task_log("P", "T", 50).unwrap();
+    let steps = s.steps_after(0).unwrap();
+    s.insert_task_start("P", "T", at + 1).unwrap();
+    s.insert_post_tool(&post_tool("s1", "h", true, at + 2))
+        .unwrap();
+    assert_eq!(s.live_agents().unwrap(), live);
+    assert_eq!(s.task_log("P", "T", 50).unwrap(), log);
+    assert_eq!(s.steps_after(0).unwrap(), steps);
+    assert!(s.has_post_tool_events().unwrap());
+}
+
+#[test]
+fn has_post_tool_events_reports_any_row() {
+    let (_d, s) = store();
+    assert!(!s.has_post_tool_events().unwrap());
+    s.insert_task_start("P", "T", 1).unwrap();
+    assert!(!s.has_post_tool_events().unwrap());
+    s.set_session_task("s1", "P", "T").unwrap();
+    s.insert_post_tool(&post_tool("s1", "h", true, 2)).unwrap();
+    assert!(s.has_post_tool_events().unwrap());
 }

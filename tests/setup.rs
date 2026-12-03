@@ -5,14 +5,21 @@ use std::fs;
 use std::path::Path;
 
 use plan_atlas::setup::{
-    McpStatus, SKILL_TEMPLATE, STEP_SKILLS, install, is_ephemeral_exe, merge_hooks, refresh_skills,
-    render_skill, uninstall,
+    McpStatus, SKILL_TEMPLATE, STEP_SKILLS, install, is_ephemeral_exe, merge_hooks, refresh_hooks,
+    refresh_skills, render_skill, uninstall,
 };
 use plan_atlas::taxonomy::Taxonomy;
 use serde_json::{Value, json};
 
 const BIN: &str = "/opt/plan atlas/bin/plan-atlas";
-const EVENTS: [&str; 4] = ["PreToolUse", "SubagentStart", "SubagentStop", "SessionEnd"];
+const EVENTS: [&str; 6] = [
+    "PreToolUse",
+    "SubagentStart",
+    "SubagentStop",
+    "SessionEnd",
+    "PostToolUse",
+    "PostToolUseFailure",
+];
 
 fn user_settings() -> Value {
     json!({
@@ -657,4 +664,155 @@ fn refresh_skills_rewrites_only_when_installed() {
     }
     // Already current: nothing rewritten.
     assert!(refresh_skills(home.path(), &tax).unwrap().is_empty());
+}
+
+// --- post-command hooks (spec §8) ---
+
+/// settings.json as `plan-atlas setup` 0.3.x left it: our handler on 4 events.
+fn settings_0_3() -> Value {
+    let ours =
+        || json!([{ "type": "command", "command": format!("\"{BIN}\" hook"), "timeout": 5 }]);
+    json!({
+        "theme": "dark",
+        "hooks": {
+            "PreToolUse": [ { "matcher": "*", "hooks": ours() } ],
+            "SubagentStart": [ { "hooks": ours() } ],
+            "SubagentStop": [ { "hooks": ours() } ],
+            "SessionEnd": [ { "hooks": ours() } ],
+            "PostToolUse": [
+                { "matcher": "Edit", "hooks": [{ "type": "command", "command": "prettier --write" }] }
+            ]
+        }
+    })
+}
+
+fn backups(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".bak-"))
+        .collect()
+}
+
+#[test]
+fn merge_adds_six_events_with_bash_matcher_on_post_events() {
+    let merged = merge_hooks(json!({}), Path::new(BIN));
+    let hooks = merged["hooks"].as_object().unwrap();
+    assert_eq!(hooks.len(), 6);
+    for ev in EVENTS {
+        assert_eq!(
+            our_commands(&merged, ev),
+            [format!("\"{BIN}\" hook")],
+            "{ev}"
+        );
+    }
+    for ev in ["PostToolUse", "PostToolUseFailure"] {
+        assert_eq!(merged["hooks"][ev][0]["matcher"], "Bash", "{ev}");
+    }
+    assert_eq!(merged["hooks"]["PreToolUse"][0]["matcher"], "*");
+}
+
+#[test]
+fn merge_is_idempotent_with_six_events() {
+    let once = merge_hooks(settings_0_3(), Path::new(BIN));
+    assert_eq!(once["hooks"].as_object().unwrap().len(), 6);
+    assert_eq!(once.clone(), merge_hooks(once, Path::new(BIN)));
+}
+
+#[test]
+fn refresh_hooks_adds_missing_events_to_a_0_3_install() {
+    let home = tempfile::tempdir().unwrap();
+    let settings = home.path().join("settings.json");
+    fs::write(&settings, serde_json::to_string(&settings_0_3()).unwrap()).unwrap();
+    assert!(refresh_hooks(home.path(), Path::new("/elsewhere/plan-atlas")).unwrap());
+    let v: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(v["hooks"].as_object().unwrap().len(), 6);
+    for ev in EVENTS {
+        // The installed command is reused, not replaced by the launching binary.
+        assert_eq!(our_commands(&v, ev), [format!("\"{BIN}\" hook")], "{ev}");
+    }
+    assert_eq!(v["hooks"]["PostToolUseFailure"][0]["matcher"], "Bash");
+    assert_eq!(backups(home.path()).len(), 1);
+}
+
+#[test]
+fn refresh_hooks_keeps_other_peoples_hooks() {
+    let home = tempfile::tempdir().unwrap();
+    let settings = home.path().join("settings.json");
+    fs::write(&settings, serde_json::to_string(&settings_0_3()).unwrap()).unwrap();
+    refresh_hooks(home.path(), Path::new(BIN)).unwrap();
+    let v: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+    let post = v["hooks"]["PostToolUse"].as_array().unwrap();
+    assert_eq!(post.len(), 2);
+    assert_eq!(post[0], settings_0_3()["hooks"]["PostToolUse"][0]);
+    assert_eq!(post[1]["matcher"], "Bash");
+    assert_eq!(v["theme"], "dark");
+    for ev in ["PreToolUse", "SubagentStart", "SubagentStop", "SessionEnd"] {
+        assert_eq!(v["hooks"][ev], settings_0_3()["hooks"][ev], "{ev}");
+    }
+}
+
+#[test]
+fn refresh_hooks_does_nothing_when_we_are_not_installed() {
+    let home = tempfile::tempdir().unwrap();
+    let settings = home.path().join("settings.json");
+    let text = serde_json::to_string_pretty(&user_settings()).unwrap();
+    fs::write(&settings, &text).unwrap();
+    assert!(!refresh_hooks(home.path(), Path::new(BIN)).unwrap());
+    assert_eq!(fs::read_to_string(&settings).unwrap(), text);
+    assert!(backups(home.path()).is_empty());
+    // No settings.json at all: nothing is created.
+    let empty = tempfile::tempdir().unwrap();
+    assert!(!refresh_hooks(empty.path(), Path::new(BIN)).unwrap());
+    assert!(!empty.path().join("settings.json").exists());
+}
+
+#[test]
+fn refresh_hooks_does_nothing_when_up_to_date() {
+    let home = tempfile::tempdir().unwrap();
+    let settings = home.path().join("settings.json");
+    let full = merge_hooks(settings_0_3(), Path::new(BIN));
+    let text = serde_json::to_string_pretty(&full).unwrap();
+    fs::write(&settings, &text).unwrap();
+    assert!(!refresh_hooks(home.path(), Path::new(BIN)).unwrap());
+    assert_eq!(fs::read_to_string(&settings).unwrap(), text);
+    assert!(backups(home.path()).is_empty());
+}
+
+#[test]
+fn uninstall_removes_all_six_events() {
+    let home = tempfile::tempdir().unwrap();
+    let settings = home.path().join("settings.json");
+    fs::write(&settings, serde_json::to_string(&settings_0_3()).unwrap()).unwrap();
+    refresh_hooks(home.path(), Path::new(BIN)).unwrap();
+    uninstall(home.path(), None).unwrap();
+    let v: Value = serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+    for ev in EVENTS {
+        assert!(our_commands(&v, ev).is_empty(), "{ev}");
+    }
+    assert_eq!(
+        v,
+        json!({ "theme": "dark", "hooks": { "PostToolUse": settings_0_3()["hooks"]["PostToolUse"] } })
+    );
+}
+
+/// The implement and converge skills teach evidence and the converge gate (spec §10).
+#[test]
+fn skills_mention_evidence() {
+    let text = |name: &str| {
+        STEP_SKILLS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("no skill {name}"))
+            .1
+    };
+    let implement = text("atlas-implement");
+    assert!(implement.contains("evidence"), "atlas-implement");
+    assert!(implement.contains("not piped"), "atlas-implement: no pipes");
+    let converge = text("atlas-converge");
+    assert!(converge.contains("unverified"), "atlas-converge");
+    assert!(converge.contains("open_requirements"), "atlas-converge");
+    let orchestrator = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
+    assert!(orchestrator.contains("evidence"), "plan-atlas skill");
+    assert_eq!(STEP_SKILLS.len() + 1, 10);
 }

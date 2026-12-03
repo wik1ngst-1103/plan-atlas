@@ -40,7 +40,7 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
       confirmed: true,
       confirmed_at: '2026-12-01',
     },
-    converge: [{ round: 1, gaps: 2, at: '2026-12-02' }],
+    converge: [{ round: 1, gaps: 2, unverified: 0, at: '2026-12-02' }],
   };
   return {
     meta,
@@ -131,9 +131,19 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
       ],
       current: 'implement',
       gate_open: false,
+      // Matches makePlan(): TASK-001 (done) covers FR-001, TASK-002/003 cover FR-003.
+      coverage: {
+        requirements: [
+          { id: 'FR-001', state: 'claimed', tasks: ['TASK-001', 'TASK-003'], confirmed: false },
+          { id: 'FR-003', state: 'planned', tasks: ['TASK-002', 'TASK-003'], confirmed: false },
+          { id: 'FR-004', state: 'uncovered', tasks: [], confirmed: false },
+        ],
+        counts: { uncovered: 1, planned: 1, claimed: 1, implemented: 0, verified: 0 },
+      },
     },
     dir: '/x',
     has_constitution: false,
+    evidence: [],
     ...over,
   };
 }

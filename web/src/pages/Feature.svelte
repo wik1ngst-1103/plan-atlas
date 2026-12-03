@@ -1,6 +1,7 @@
 <script lang="ts">
   import BoardColumns from '../components/BoardColumns.svelte';
   import ChecklistView from '../components/ChecklistView.svelte';
+  import CoverageView from '../components/CoverageView.svelte';
   import DocTree from '../components/DocTree.svelte';
   import DocView from '../components/DocView.svelte';
   import FeatureFlow from '../components/FeatureFlow.svelte';
@@ -8,6 +9,7 @@
   import SpecView from '../components/SpecView.svelte';
   import TrackBanner from '../components/TrackBanner.svelte';
   import { ApiError, api } from '../lib/api';
+  import { drawer } from '../lib/drawer';
   import { featureNumber } from '../lib/featureText';
   import type { Feature } from '../lib/generated/Feature';
   import type { Plan } from '../lib/generated/Plan';
@@ -23,7 +25,7 @@
 
   const id = $derived($route.page === 'feature' ? $route.feature : '');
   const tab = $derived<FeatureTab>($route.page === 'feature' ? $route.tab : 'flow');
-  const TABS: FeatureTab[] = ['flow', 'spec', 'plan', 'checklist', 'docs'];
+  const TABS: FeatureTab[] = ['flow', 'coverage', 'spec', 'plan', 'checklist', 'docs'];
   const enc = encodeURIComponent;
 
   let feature = $state<Feature | null>(null);
@@ -67,18 +69,15 @@
       : $t('feature.trackCore');
     return $t(meta.track.confirmed ? 'feature.trackConfirmed' : 'feature.trackProposed', { steps });
   });
-  const tabLabel = (x: FeatureTab) =>
-    $t(
-      x === 'flow'
-        ? 'feature.tabFlow'
-        : x === 'spec'
-          ? 'feature.tabSpec'
-          : x === 'plan'
-            ? 'feature.tabPlan'
-            : x === 'checklist'
-              ? 'feature.tabChecklist'
-              : 'feature.tabDocs',
-    );
+  const TAB_LABEL: Record<FeatureTab, string> = {
+    flow: 'feature.tabFlow',
+    coverage: 'feature.tabCoverage',
+    spec: 'feature.tabSpec',
+    plan: 'feature.tabPlan',
+    checklist: 'feature.tabChecklist',
+    docs: 'feature.tabDocs',
+  };
+  const tabLabel = (x: FeatureTab) => $t(TAB_LABEL[x]);
 
   // Plan tab: the plan's document, tasks and flow, shown with the existing views.
   type PlanView = 'doc' | 'tasks' | 'flow';
@@ -102,6 +101,24 @@
         }))
       : [],
   );
+
+  /** Coverage tab: the user confirms or revokes one requirement (spec §9.1). */
+  async function confirmRequirement(reqId: string, confirmed: boolean) {
+    if (!feature) return;
+    try {
+      const r = await api.patch<{ feature: Feature; plan: Plan | null }>(
+        `/api/features/${enc(feature.meta.id)}/requirements/${enc(reqId)}`,
+        { confirmed },
+      );
+      feature = r.feature;
+      plan = r.plan;
+    } catch (e) {
+      toast($t('coverage.confirmFailed', { message: (e as Error).message }), { error: true });
+    }
+  }
+
+  const openTask = (taskId: string) =>
+    plan && drawer.open({ type: 'task', plan: plan.id, task: taskId });
 
   async function move(item: TaskItem, next: TaskStatus) {
     try {
@@ -145,7 +162,9 @@
       {/each}
     </nav>
 
-    {#if tab === 'spec'}
+    {#if tab === 'coverage'}
+      <CoverageView {feature} {plan} onConfirm={confirmRequirement} onOpenTask={openTask} />
+    {:else if tab === 'spec'}
       <SpecView spec={feature.spec} />
     {:else if tab === 'plan'}
       {#if !plan}

@@ -231,6 +231,7 @@ fn task_status_change_reindexes_feature() {
         "PLAN-shop-003",
         "TASK-002",
         plan_atlas::plan::TaskStatus::Done,
+        plan_atlas::evidence::Via::Web,
     )
     .unwrap();
 

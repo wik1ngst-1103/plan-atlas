@@ -1,5 +1,6 @@
 //! Spec-driven workflow: feature folders (`<project>/NNN-slug/`).
 
+pub mod coverage;
 pub mod layout;
 pub mod load;
 pub mod model;
@@ -32,4 +33,26 @@ pub fn local_today() -> String {
     let offset = LOCAL_OFFSET.get().copied().unwrap_or(time::UtcOffset::UTC);
     let d = time::OffsetDateTime::now_utc().to_offset(offset).date();
     format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+}
+
+/// Unix milliseconds as RFC 3339 in the local offset (UTC if not
+/// initialised), e.g. `2026-12-03T10:21:44+07:00`.
+pub fn local_rfc3339(ms: i64) -> String {
+    let offset = LOCAL_OFFSET.get().copied().unwrap_or(time::UtcOffset::UTC);
+    let t = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .unwrap_or(time::OffsetDateTime::UNIX_EPOCH)
+        .to_offset(offset);
+    let (h, m, _) = offset.as_hms();
+    let sign = if offset.is_negative() { '-' } else { '+' };
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{sign}{:02}:{:02}",
+        t.year(),
+        u8::from(t.month()),
+        t.day(),
+        t.hour(),
+        t.minute(),
+        t.second(),
+        h.unsigned_abs(),
+        m.unsigned_abs()
+    )
 }

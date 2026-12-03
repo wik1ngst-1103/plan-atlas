@@ -7,6 +7,7 @@ import type { PlanDetail } from '../lib/generated/PlanDetail';
 import { setLocale } from '../lib/i18n';
 import { activity } from '../lib/live';
 import { toastMsg } from '../lib/toast';
+import { EVIDENCE } from '../lib/coverage.fixture';
 import TaskPanel from './TaskPanel.svelte';
 
 const detail: PlanDetail = {
@@ -56,6 +57,7 @@ const detail: PlanDetail = {
   warnings: [],
   incoming: [],
   outgoing_titles: {},
+  evidence: [],
 };
 const log: LogEntry[] = [
   {
@@ -159,5 +161,34 @@ describe('TaskPanel', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Auth service' }));
     expect(get(drawer)).toHaveLength(2);
     expect(get(drawer)[1]).toEqual({ type: 'task', plan: 'PLAN-auth-001', task: 'TASK-001' });
+  });
+
+  it('shows the evidence level and lines of a done task', async () => {
+    const withEvidence = { ...detail, evidence: [EVIDENCE[0]] };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('/log') ? new Response('[]') : new Response(JSON.stringify(withEvidence)),
+      ),
+    );
+    render(TaskPanel, { plan: 'PLAN-auth-001', task: 'TASK-001' });
+    const box = await screen.findByTestId('evidence');
+    expect(box.textContent).toContain('Evidence');
+    expect(box.textContent).toContain('verified');
+    expect(box.querySelector('code')!.textContent).toBe('cargo test review || true');
+    expect(box.textContent).toContain('observed');
+    expect(box.textContent).toContain('9f2c1ab');
+  });
+
+  it('says "No evidence" for a done task without a completion', async () => {
+    render(TaskPanel, { plan: 'PLAN-auth-001', task: 'TASK-001' });
+    const box = await screen.findByTestId('evidence');
+    expect(box.textContent).toContain('No evidence');
+  });
+
+  it('has no evidence section for a task that is not done', async () => {
+    render(TaskPanel, { plan: 'PLAN-auth-001', task: 'TASK-002' });
+    await screen.findByText('Token Management');
+    expect(screen.queryByTestId('evidence')).toBe(null);
   });
 });

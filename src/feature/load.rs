@@ -6,10 +6,15 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::coverage::{CoverageCounts, derive_coverage};
 use super::model::{Checklist, Doc, FeatureMeta, FeatureStatus, Spec, Step};
 use super::parse::{parse_checklist, parse_doc, parse_spec};
 use super::state::{Derived, derive};
-use crate::plan::{Plan, parse_plan, validate};
+use crate::evidence::{
+    TaskEvidence, completions_path, confirmations_path, read_completions, read_confirmed,
+    task_level,
+};
+use crate::plan::{Plan, TaskStatus, parse_plan, validate};
 use crate::taxonomy::Taxonomy;
 
 const SPEC_FILE: &str = "spec.md";
@@ -28,6 +33,9 @@ pub struct Feature {
     #[ts(type = "string")]
     pub dir: PathBuf,
     pub has_constitution: bool,
+    /// Current completion and level of each done task with one.
+    #[serde(default)]
+    pub evidence: Vec<TaskEvidence>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -46,6 +54,9 @@ pub struct FeatureSummary {
     pub checklist_pending: bool,
     /// The proposed track is not confirmed yet.
     pub proposal_pending: bool,
+    /// Requirement counts by state (spec §5.3).
+    #[serde(default)]
+    pub coverage: CoverageCounts,
 }
 
 fn is_hidden(name: &str) -> bool {
@@ -104,7 +115,7 @@ fn collect_docs(dir: &Path, rel: &str, out: &mut Vec<Doc>) -> Result<()> {
 
 /// Reads spec.md, plan.md (via plan::parse_plan + validate), checklists/*.md, other docs.
 pub fn load_feature(tax: &Taxonomy, dir: &Path) -> Result<(Feature, Option<Plan>)> {
-    let spec = parse_spec(&read(&dir.join(SPEC_FILE))?, dir);
+    let mut spec = parse_spec(&read(&dir.join(SPEC_FILE))?, dir);
 
     let plan_path = dir.join(PLAN_FILE);
     let plan = if plan_path.is_file() {
@@ -132,7 +143,25 @@ pub fn load_feature(tax: &Taxonomy, dir: &Path) -> Result<(Feature, Option<Plan>
     collect_docs(dir, "", &mut docs)?;
     docs.sort_by(|a, b| a.path.cmp(&b.path));
 
-    let derived = derive(&spec, plan.as_ref(), &checklists, &docs);
+    let mut derived = derive(&spec, plan.as_ref(), &checklists, &docs);
+
+    // Evidence (spec §4): read warnings go to the plan, or the spec without one.
+    let mut plan = plan;
+    let completions = match plan.as_mut() {
+        Some(p) => {
+            let (map, warnings) = read_completions(&completions_path(&plan_path, &p.id));
+            p.warnings.extend(warnings);
+            map
+        }
+        None => Default::default(),
+    };
+    let (confirmed, warnings) = read_confirmed(&confirmations_path(dir));
+    match plan.as_mut() {
+        Some(p) => p.warnings.extend(warnings),
+        None => spec.warnings.extend(warnings),
+    }
+    derived.coverage = derive_coverage(&spec, plan.as_ref(), &completions, &confirmed);
+    let evidence = task_evidence(plan.as_ref(), &completions);
     let has_constitution = dir
         .parent()
         .is_some_and(|p| p.join("constitution.md").is_file());
@@ -145,8 +174,29 @@ pub fn load_feature(tax: &Taxonomy, dir: &Path) -> Result<(Feature, Option<Plan>
         derived,
         dir: dir.to_path_buf(),
         has_constitution,
+        evidence,
     };
     Ok((feature, plan))
+}
+
+/// Current completion and level of each done task that has one, in plan order.
+pub fn task_evidence(
+    plan: Option<&Plan>,
+    completions: &std::collections::BTreeMap<String, crate::evidence::Completion>,
+) -> Vec<TaskEvidence> {
+    plan.map(|p| p.tasks.as_slice())
+        .unwrap_or(&[])
+        .iter()
+        .filter(|t| t.status == TaskStatus::Done)
+        .filter_map(|t| {
+            let c = completions.get(&t.id)?;
+            Some(TaskEvidence {
+                task: t.id.clone(),
+                level: task_level(Some(c)),
+                completion: c.clone(),
+            })
+        })
+        .collect()
 }
 
 impl Feature {
@@ -163,6 +213,7 @@ impl Feature {
             done_count,
             checklist_pending: !self.derived.gate_open,
             proposal_pending: !self.meta.track.confirmed,
+            coverage: self.derived.coverage.counts.clone(),
         }
     }
 }

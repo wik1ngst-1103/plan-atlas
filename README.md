@@ -2,7 +2,7 @@
 
 # Plan Atlas
 
-**A local workspace for the implementation plans Claude Code writes, tracked across all your projects.**
+**Don't just watch your coding agent work: verify it did what the spec asked.**
 
 [![CI](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -17,7 +17,7 @@
   <img src="docs/images/plan-document.png" alt="A plan rendered as a document in Plan Atlas" width="900">
 </p>
 
-Plan Atlas collects the plans Claude Code produces, organizes them by project and presents each one as a structured document with tasks you can track. While Claude works, it shows which task is in progress and what each subagent is doing, in plain language that non-developers can follow. Everything runs on your machine from a single binary.
+Plan Atlas collects the plans Claude Code produces, organizes them by project and presents each one as a structured document with tasks you can track. While Claude works, it shows which task is in progress and what each subagent is doing, in plain language that non-developers can follow. Each requirement of a feature gets a state derived from evidence (commits that exist, check commands seen passing, your own confirmation), not from the agent saying it is done. Everything runs on your machine from a single binary.
 
 ## Contents
 
@@ -38,6 +38,7 @@ Plan Atlas collects the plans Claude Code produces, organizes them by project an
 
 - **Central plan store.** Plans from every project live in one place, grouped by project. Plans already in `~/.claude/plans` are imported automatically, and plans stored anywhere else can be imported from a file or folder. Source files are never modified.
 - **Spec-driven workflow.** For work users will see, Claude follows specify, plan, tasks, implement and converge, with optional clarify, checklist and analyze steps. Specs, plans, checklists and the notes written during each task are stored together per feature. See [what Plan Atlas sets up](#what-plan-atlas-sets-up-when-you-install-it).
+- **Evidence-based coverage.** Claude completes a task with the commits it made and the exact check commands it ran. Plan Atlas looks the commits up in git and matches each check against the command results its hooks saw, then labels every piece of evidence observed or declared. A Coverage tab shows each requirement as uncovered, planned, claimed, implemented or verified, and you can confirm one by hand. A feature converges only when every requirement is verified. See [Evidence and coverage](#evidence-and-coverage).
 - **Feature flow map.** A Flow tab for each feature shows the current workflow step, the documents each step produced and the converge rounds. Tick checklist items and confirm the proposed steps on the web.
 - **Plans as documents.** A consistent structure (Overview, Requirements & Scope, Technical Analysis, Task Breakdown, Risks & Rollback) with a section outline that follows your reading position.
 - **Task tracking.** Each task carries a status, a complexity score from 1 to 5 and a recommended model and effort level. Update tasks from a board by drag and drop.
@@ -101,6 +102,7 @@ Running the command again while Plan Atlas is already running opens a new browse
 | `plan-atlas uninstall-claude [--yes]` | Remove everything `setup` added. Other settings are left untouched. |
 | `plan-atlas import [PATH]... [--project <name>]` | Import plans. Without a path, imports `~/.claude/plans`. |
 | `plan-atlas task start\|done <plan-id> <task-id>` | Update a task's status from the command line. |
+| `plan-atlas task done <plan-id> <task-id> [--commit <sha>]... [--check "<command>"]... [--note <text>]` | Complete a task with evidence; prints the level it reached (`claimed`, `implemented`, `verified`). |
 | `plan-atlas mcp` | Run the MCP server over stdio. Started by Claude Code. |
 | `plan-atlas hook` | Handle a Claude Code hook event. Invoked by Claude Code. |
 
@@ -124,7 +126,7 @@ Installing the binary and running `plan-atlas setup` (offered on first launch) d
 | What | Where | What it is for |
 |---|---|---|
 | **10 Skills** | `~/.claude/skills/plan-atlas/` and `~/.claude/skills/atlas-*/` | `plan-atlas` is the coordinating skill; nine `atlas-*` skills guide one workflow step each |
-| **Hooks** | `~/.claude/settings.json` (timestamped backup first, existing hooks kept) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: show live what Claude and each subagent do |
+| **Hooks, 6 events** | `~/.claude/settings.json` (timestamped backup first, existing hooks kept) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: show live what Claude and each subagent do; `PostToolUse` and `PostToolUseFailure` (Bash only): record whether each command succeeded, as evidence for the task in progress |
 | **MCP server, 18 tools** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | The only way Claude writes plans, specs and notes; it never writes into `~/.plan-atlas` directly |
 
 The 18 MCP tools:
@@ -154,9 +156,34 @@ The five steps in the top row are the **short path**, always used for a feature.
 
 A project can also have a **constitution** (core principles and governance, once per project) that the workflow checks against. It is optional and not part of the per-feature flow.
 
-**Converge** compares the finished work with the spec and plan. Each gap becomes a new task (`converge`, `gap`, `covers` fields); implement and converge repeat until a round finds 0 gaps. The checklists gate implement: if any are not fully ticked, Claude stops and asks before going on.
+**Converge** compares the finished work with the spec and plan. Each gap becomes a new task (`converge`, `gap`, `covers` fields); implement and converge repeat until a round finds 0 gaps **and** every requirement is `verified` (see below). The checklists gate implement: if any are not fully ticked, Claude stops and asks before going on.
 
 You do not have to run all nine steps. Small work (a bug fix, a config change, a dependency bump, cleanup) skips the workflow and stays a **plain plan** created with `create_plan`, shown like any other plan. When it is unclear, Claude asks you.
+
+### Evidence and coverage
+
+When Claude completes a task it can pass evidence: the commits it made and each check command (tests, lint, build) exactly as it ran it. Plan Atlas checks what it can and labels each item **observed** (seen by Plan Atlas: a commit found in the repository, a check command its hook saw succeed since the task was started) or **declared** (stated by the agent, not checked). If the last observed run of a declared check failed, the completion is refused and the task stays in progress. The result is appended to a file next to the plan, so it survives rebuilding the index.
+
+A completed task reaches one of three levels: `verified` (a declared check was seen passing), `implemented` (a verified commit or observed file edits) or `claimed` (nothing could be checked). Each requirement (`FR-…`, `SC-…`) gets a state from the tasks that cover it; the first matching row wins:
+
+| State | When | What it means |
+|---|---|---|
+| `verified` | you confirmed it on the Coverage tab | a person confirmed it |
+| `uncovered` | no task covers it | nobody plans to do it yet |
+| `planned` | a covering task is not done | work in progress |
+| `claimed` | every covering task is done, one of them only `claimed` | the agent says it is done; nothing was checked |
+| `implemented` | every covering task is done, the lowest level is `implemented` | real changes, no check seen |
+| `verified` | every covering task is done and `verified` | a check passed while the work was done |
+
+`claimed` is what other tools call "done". A feature becomes `converged` only when a converge round finds 0 gaps and every requirement is `verified`.
+
+**Limits.** `verified` means "a check command named by the agent ran successfully while a task covering this requirement was being done". It does not prove the software is correct, so check commands are always shown verbatim for you to judge (a command ending in `|| true` always passes). Also:
+
+- A piped command (`cargo test | tail`) reports the exit code of its last command, so the skills ask Claude to run checks without pipes.
+- Checks match the exact text: declaring `cargo test` after running `cargo test --lib` gives `unobserved`. Commands run before the task was started are not recorded.
+- A session is linked to one task at a time. When one session works on several tasks in parallel, commands are recorded for the task started last, and the other tasks' checks come out `unobserved`. The error is always towards recording too little, never towards recording something that did not happen.
+
+Other agents can use the MCP server or the `plan-atlas task done` flags; without the hooks, evidence stops at declared checks and verified commits.
 
 ### Where everything is stored
 
@@ -173,6 +200,9 @@ Only in `~/.plan-atlas`. Plan Atlas writes nothing into your project repositorie
     checklists/<domain>.md         requirements.md, security.md, api.md, ui.md, ...
     analysis.md                    report of the analyze step
     docs/*.md                      notes and reports written while doing a task
+    evidence/confirmations.jsonl   requirements you confirmed or revoked on the web
+    evidence/<plan-id>.jsonl       completion evidence of the feature plan's tasks
+  evidence/<plan-id>.jsonl         completion evidence of a plain plan's tasks
 ```
 
 Markdown files stay the source of truth; the SQLite index can be deleted and rebuilt. Plans you already have keep their ids, paths and content.
@@ -183,9 +213,10 @@ Markdown files stay the source of truth; the SQLite index can be deleted and reb
   <img src="docs/images/feature-flow.png" alt="The Flow tab of a feature: one box per workflow step with the documents it produced" width="900">
 </p>
 
-A feature page has the tabs **Flow**, **Spec**, **Plan**, **Checklists** and **Documents**. The Flow tab is a map of the workflow: which step the feature is in now, which steps are done, skipped or waiting, the documents each step produced (documents written during a task hang under that task), the converge rounds and their gaps. Click a requirement code such as `FR-003` to highlight the tasks that cover it; requirements no task covers are marked. A few quick actions are available, and nothing else is editable on the web:
+A feature page has the tabs **Flow**, **Coverage**, **Spec**, **Plan**, **Checklists** and **Documents**. The Flow tab is a map of the workflow: which step the feature is in now, which steps are done, skipped or waiting, the documents each step produced (documents written during a task hang under that task), the converge rounds and their gaps. Click a requirement code such as `FR-003` to highlight the tasks that cover it; requirements no task covers are marked. The Coverage tab lists every requirement with its state, the covering tasks and their evidence labelled observed or declared, with check commands shown verbatim. A few quick actions are available, and nothing else is editable on the web:
 
 - tick checklist items (written straight into the file),
+- confirm or revoke one requirement on the Coverage tab (there is deliberately no "confirm all"),
 - confirm or adjust the optional steps Claude proposed,
 - change a task's status.
 
@@ -202,12 +233,12 @@ The workflow, its step names, the `US`/`FR`/`SC`/`CHK` codes and the checklist i
 | Change | Location |
 |---|---|
 | Installs 10 Skills: `plan-atlas` tells Claude where and how to write plans and specs, and nine `atlas-*` skills guide the workflow steps | `~/.claude/skills/plan-atlas/`, `~/.claude/skills/atlas-*/` |
-| Adds hooks for `PreToolUse`, `SubagentStart`, `SubagentStop` and `SessionEnd` | `~/.claude/settings.json` (a timestamped backup is written first; existing hooks are preserved) |
+| Adds hooks for `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`, and for `PostToolUse` and `PostToolUseFailure` with the `Bash` matcher | `~/.claude/settings.json` (a timestamped backup is written first; existing hooks are preserved) |
 | Registers the MCP server | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` |
 
 With the integration in place, Claude creates plans through the MCP server, records task progress, and links related plans. Plans written in Claude Code's plan mode are registered after you approve them. To revert all changes, run `plan-atlas uninstall-claude`.
 
-**Upgrading:** when the Skills are already installed, launching a new version of `plan-atlas` updates them in place. Run `plan-atlas setup` again if skills are missing.
+**Upgrading:** when the Skills are already installed, launching a new version of `plan-atlas` updates them in place, and adds any hook events the new version needs (a backup of `settings.json` is written first). Run `plan-atlas setup` again if skills are missing.
 
 ## Configuration
 
@@ -289,6 +320,7 @@ Claude Code ── hooks ──────── plan-atlas hook ─┼──�
 - No telemetry. The server listens only on `127.0.0.1` and makes no outbound connections.
 - Requests are rejected unless the `Host` header names the local server, which protects against DNS rebinding. Write requests also require a custom header.
 - Plan content is sanitized before rendering.
+- For Bash commands the hook stores only whether the command succeeded and a hash of its text, never the command itself or its output, because commands can contain tokens.
 - The hook handler is designed never to interfere with Claude Code: it always exits with code 0, prints nothing and finishes within 200 ms.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md).

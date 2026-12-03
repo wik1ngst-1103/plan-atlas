@@ -123,3 +123,127 @@ fn load_feature_skips_symlink_loops() {
     let docs: Vec<_> = f.docs.iter().map(|d| d.path.as_str()).collect();
     assert_eq!(docs, vec!["docs/notes.md", "research.md"]);
 }
+
+// --- evidence and coverage (spec §5.3, §4.2) ---
+
+fn evidence_fixture(root: &Path) -> PathBuf {
+    let dir = fixture(root);
+    let plan = PLAN.replace(
+        "### TASK-001: Review model\n- complexity: 2\n",
+        "### TASK-001: Review model\n- complexity: 2\n- covers: FR-001\n",
+    );
+    write(&dir.join("plan.md"), &plan);
+    dir
+}
+
+#[test]
+fn load_feature_reads_evidence_and_confirmations() {
+    use plan_atlas::evidence::*;
+    use plan_atlas::feature::coverage::ReqState;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = evidence_fixture(tmp.path());
+    let tax = Taxonomy::embedded_default();
+
+    let (f, plan) = load_feature(&tax, &dir).unwrap();
+    assert_eq!(f.derived.coverage.requirements[0].state, ReqState::Claimed);
+    assert!(f.evidence.is_empty());
+    assert!(
+        plan.unwrap()
+            .warnings
+            .iter()
+            .all(|w| w.code != "invalid_evidence")
+    );
+
+    let file = completions_path(&dir.join("plan.md"), "PLAN-shop-003");
+    append_completion(
+        &file,
+        &Completion {
+            task: "TASK-001".into(),
+            at: "2026-12-03T10:00:00+07:00".into(),
+            via: Via::Mcp,
+            covers: vec!["FR-001".into()],
+            commits: vec![],
+            checks: vec![CheckEvidence {
+                command: "cargo test review".into(),
+                result: CheckResult::Pass,
+                observed_at: Some("2026-12-03T09:59:00+07:00".into()),
+            }],
+            edits_observed: 2,
+            note: None,
+        },
+    )
+    .unwrap();
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&file)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, b"{\"type\":\"completion\",\"ta\n"))
+        .unwrap();
+    let (f, plan) = load_feature(&tax, &dir).unwrap();
+    let r = &f.derived.coverage.requirements[0];
+    assert_eq!((r.id.as_str(), r.state), ("FR-001", ReqState::Verified));
+    assert_eq!(r.tasks, ["TASK-001"]);
+    assert_eq!(f.evidence.len(), 1);
+    assert_eq!(f.evidence[0].task, "TASK-001");
+    assert_eq!(f.evidence[0].level, TaskLevel::Verified);
+    let plan = plan.unwrap();
+    assert_eq!(
+        plan.warnings
+            .iter()
+            .filter(|w| w.code == "invalid_evidence")
+            .count(),
+        1
+    );
+
+    // A confirmation, then its revocation.
+    let conf = confirmations_path(&dir);
+    append_confirmation(
+        &conf,
+        &Confirmation {
+            requirement: "FR-001".into(),
+            confirmed: true,
+            at: "t".into(),
+        },
+    )
+    .unwrap();
+    let (f, _) = load_feature(&tax, &dir).unwrap();
+    assert!(f.derived.coverage.requirements[0].confirmed);
+    append_confirmation(
+        &conf,
+        &Confirmation {
+            requirement: "FR-001".into(),
+            confirmed: false,
+            at: "t2".into(),
+        },
+    )
+    .unwrap();
+    let (f, _) = load_feature(&tax, &dir).unwrap();
+    assert!(!f.derived.coverage.requirements[0].confirmed);
+    assert_eq!(f.derived.coverage.counts.verified, 1);
+}
+
+#[test]
+fn cached_feature_json_without_coverage_still_deserializes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = evidence_fixture(tmp.path());
+    let (f, _) = load_feature(&Taxonomy::embedded_default(), &dir).unwrap();
+    let mut v = serde_json::to_value(&f).unwrap();
+    v["derived"].as_object_mut().unwrap().remove("coverage");
+    v.as_object_mut().unwrap().remove("evidence");
+    let old: plan_atlas::feature::Feature = serde_json::from_value(v).unwrap();
+    assert!(old.derived.coverage.requirements.is_empty());
+    assert!(old.evidence.is_empty());
+    let mut s = serde_json::to_value(f.summary(2, 1)).unwrap();
+    s.as_object_mut().unwrap().remove("coverage");
+    let summary: plan_atlas::feature::FeatureSummary = serde_json::from_value(s).unwrap();
+    assert_eq!(summary.coverage, Default::default());
+}
+
+#[test]
+fn summary_carries_coverage_counts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = evidence_fixture(tmp.path());
+    let (f, _) = load_feature(&Taxonomy::embedded_default(), &dir).unwrap();
+    let s = f.summary(2, 1);
+    assert_eq!(s.coverage, f.derived.coverage.counts);
+    assert_eq!(s.coverage.claimed, 1);
+}

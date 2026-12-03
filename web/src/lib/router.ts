@@ -1,8 +1,8 @@
 import { readable } from 'svelte/store';
 
 export type PlanTab = 'docs' | 'tasks' | 'flow';
-export type FeatureTab = 'flow' | 'spec' | 'plan' | 'checklist' | 'docs';
-const FEATURE_TABS: FeatureTab[] = ['flow', 'spec', 'plan', 'checklist', 'docs'];
+export type FeatureTab = 'flow' | 'coverage' | 'spec' | 'plan' | 'checklist' | 'docs';
+const FEATURE_TABS: FeatureTab[] = ['flow', 'coverage', 'spec', 'plan', 'checklist', 'docs'];
 export type Route =
   | { page: 'home' }
   | { page: 'project'; project: string }

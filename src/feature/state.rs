@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::coverage::Coverage;
 use super::model::{Checklist, Doc, OptStep, Spec, Step};
 use crate::plan::model::{Plan, TaskStatus};
 
@@ -39,6 +40,8 @@ pub enum StepFlag {
     ClarifyPending,
     AnalysisStale,
     ProposalPending,
+    /// The last converge round found no gaps, but some requirements are not verified.
+    EvidencePending,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -60,6 +63,9 @@ pub struct Derived {
     pub current: Option<Step>,
     /// Every checklist, including `requirements.md`, is fully ticked.
     pub gate_open: bool,
+    /// Requirement states from evidence; filled in by `load_feature`.
+    #[serde(default)]
+    pub coverage: Coverage,
 }
 
 /// blake3 hex of the task set: for each task in order
@@ -104,7 +110,8 @@ fn fully_ticked(c: &Checklist) -> bool {
 pub fn derive(spec: &Spec, plan: Option<&Plan>, checklists: &[Checklist], docs: &[Doc]) -> Derived {
     let track = &spec.meta.track;
     let tasks = plan.map(|p| p.tasks.as_slice()).unwrap_or(&[]);
-    let last_gaps = spec.meta.converge.last().map(|r| r.gaps);
+    let last_round = spec.meta.converge.last();
+    let last_gaps = last_round.map(|r| r.gaps);
     let all_tasks_done = !tasks.is_empty() && tasks.iter().all(|t| t.status == TaskStatus::Done);
 
     let mut steps: Vec<StepView> = ORDER
@@ -172,9 +179,14 @@ pub fn derive(spec: &Spec, plan: Option<&Plan>, checklists: &[Checklist], docs: 
                         StepState::Todo
                     }
                 }
-                Step::Converge => match last_gaps {
-                    Some(0) => StepState::Done,
-                    Some(_) => StepState::Active,
+                Step::Converge => match last_round {
+                    Some(r) if r.gaps == 0 && r.unverified == 0 => StepState::Done,
+                    Some(r) => {
+                        if r.gaps == 0 {
+                            flags.push(StepFlag::EvidencePending);
+                        }
+                        StepState::Active
+                    }
                     None => StepState::Todo,
                 },
             };
@@ -208,6 +220,7 @@ pub fn derive(spec: &Spec, plan: Option<&Plan>, checklists: &[Checklist], docs: 
         steps,
         current,
         gate_open: checklists.iter().all(fully_ticked),
+        coverage: Coverage::default(),
     }
 }
 

@@ -415,6 +415,7 @@ impl Store {
             plan,
             incoming,
             outgoing_titles,
+            evidence: Vec::new(),
         }))
     }
 

@@ -52,7 +52,7 @@ describe('buildFlow', () => {
       task: 'TASK-001',
     });
     expect(col(cols, 'converge').artifacts).toEqual([
-      { kind: 'rounds', rounds: [{ round: 1, gaps: 2, at: '2026-12-02' }] },
+      { kind: 'rounds', rounds: [{ round: 1, gaps: 2, unverified: 0, at: '2026-12-02' }] },
     ]);
     expect(kinds(col(cols, 'clarify'))).toEqual([]);
   });

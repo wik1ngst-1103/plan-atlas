@@ -20,9 +20,23 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 - Take tasks from `plan` / `mcp__plan-atlas__get_plan` in dependency order (`depends_on`), skipping tasks already `done`. Tasks without mutual dependencies may run in parallel.
 - Right before working on a task: `mcp__plan-atlas__start_task` (`plan_id`, `task_id`).
 - Implement it, following the task's description, `covers` (the FR/SC ids it must satisfy) and the design docs. Write the failing test first when the project uses TDD.
-- When it is finished **and verified** (tests pass): `mcp__plan-atlas__complete_task` (`plan_id`, `task_id`).
+- When it is finished **and verified** (tests pass): `mcp__plan-atlas__complete_task` (`plan_id`, `task_id`, `evidence`) — see below.
 - When dispatching a subagent, pass the task's model (explicit `model`/`effort`, otherwise the complexity default from the `plan-atlas` skill) and the effort in the prompt.
 - If the plan turns out wrong, revise it with `mcp__plan-atlas__update_plan` (full Markdown) and tell the user.
+
+## Completing a task with evidence
+
+Plan Atlas derives each requirement's state from evidence, not from the fact that a task was closed. Pass `evidence` to `complete_task`:
+
+- `commits`: the commits you made for this task (sha), if you committed.
+- `checks`: every check command you ran for this task (tests, lint, build), **exactly as you ran it with the Bash tool, not piped** — `cargo test review`, not `cargo test review | tail`. A pipe reports the exit code of its last command, and a command that differs by one flag does not match.
+- `note`: optional, one or two sentences for the reader.
+
+The result's `level` says what Plan Atlas could check: `verified` (a declared check was seen passing since `start_task`), `implemented` (a verified commit or observed file edits) or `claimed` (nothing it could check). Read the `hints`.
+
+If the call is **refused because a check failed**, the task stays `in_progress`: fix the problem, run the check again, then call `complete_task` again with the same checks. Never drop the check to get past the refusal.
+
+Only commands run after `start_task`, in the session linked to the task, are observed. With several tasks in parallel in one session (subagents included: they share the session), the session is linked to the task started last, so the checks of all the other tasks come out `unobserved`. When evidence matters, run the checks of a task right after starting it, one task at a time.
 
 ## Documents produced during a task
 

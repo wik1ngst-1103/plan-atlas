@@ -62,12 +62,14 @@ pub const STEP_SKILLS: &[(&str, &str)] = &[
 
 const SERVER_NAME: &str = "plan-atlas";
 const HOOK_TIMEOUT_SECS: u64 = 5;
-/// Events we listen to; `true` = the event takes a tool matcher.
-const HOOK_EVENTS: [(&str, bool); 4] = [
-    ("PreToolUse", true),
-    ("SubagentStart", false),
-    ("SubagentStop", false),
-    ("SessionEnd", false),
+/// Events we listen to, with the tool matcher of our group (if the event takes one).
+const HOOK_EVENTS: [(&str, Option<&str>); 6] = [
+    ("PreToolUse", Some("*")),
+    ("SubagentStart", None),
+    ("SubagentStop", None),
+    ("SessionEnd", None),
+    ("PostToolUse", Some("Bash")),
+    ("PostToolUseFailure", Some("Bash")),
 ];
 const GROUP_ORDER: [&str; 3] = ["type", "domain", "tech"];
 
@@ -252,7 +254,7 @@ pub fn merge_hooks(settings: Value, bin: &Path) -> Value {
         .or_insert_with(|| Value::Object(Map::new()))
         .as_object_mut()
         .expect("checked");
-    for (event, with_matcher) in HOOK_EVENTS {
+    for (event, matcher) in HOOK_EVENTS {
         let groups = hooks
             .entry(event)
             .or_insert_with(|| Value::Array(Vec::new()))
@@ -269,17 +271,85 @@ pub fn merge_hooks(settings: Value, bin: &Path) -> Value {
             h["command"] = Value::String(command.clone());
         }
         if !found {
-            let handler =
-                json!({ "type": "command", "command": command, "timeout": HOOK_TIMEOUT_SECS });
-            let mut group = Map::new();
-            if with_matcher {
-                group.insert("matcher".into(), json!("*"));
-            }
-            group.insert("hooks".into(), json!([handler]));
-            groups.push(Value::Object(group));
+            groups.push(our_group(matcher, &command));
         }
     }
     settings
+}
+
+fn our_group(matcher: Option<&str>, command: &str) -> Value {
+    let handler = json!({ "type": "command", "command": command, "timeout": HOOK_TIMEOUT_SECS });
+    let mut group = Map::new();
+    if let Some(m) = matcher {
+        group.insert("matcher".into(), json!(m));
+    }
+    group.insert("hooks".into(), json!([handler]));
+    Value::Object(group)
+}
+
+/// Our handlers' commands in `event`'s groups.
+fn our_commands_in(hooks: &Map<String, Value>, event: &str) -> Vec<String> {
+    hooks
+        .get(event)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|g| g.get("hooks").and_then(Value::as_array))
+        .flatten()
+        .filter(|h| is_our_handler(h))
+        .filter_map(|h| h.get("command").and_then(Value::as_str).map(str::to_string))
+        .collect()
+}
+
+/// After an upgrade: only when settings.json already holds one of our handlers,
+/// add the events that are missing (timestamped backup first, as `install` does).
+/// Returns whether the file was rewritten. Never installs hooks from nothing.
+///
+/// New groups reuse the command already installed (setup chose that binary);
+/// `bin` is used only if none can be read. Existing handlers are not touched.
+pub fn refresh_hooks(claude_home: &Path, bin: &Path) -> Result<bool> {
+    let settings_file = settings_path(claude_home);
+    let Some(old) = read_settings(&settings_file)? else {
+        return Ok(false);
+    };
+    let Some(hooks) = old.get("hooks").and_then(Value::as_object) else {
+        return Ok(false);
+    };
+    let installed: Vec<String> = HOOK_EVENTS
+        .iter()
+        .flat_map(|(event, _)| our_commands_in(hooks, event))
+        .collect();
+    let Some(command) = installed.first().cloned() else {
+        return Ok(false);
+    };
+    let missing: Vec<(&str, Option<&str>)> = HOOK_EVENTS
+        .iter()
+        .filter(|(event, _)| our_commands_in(hooks, event).is_empty())
+        .copied()
+        .collect();
+    if missing.is_empty() {
+        return Ok(false);
+    }
+    let command = if command.is_empty() {
+        hook_command(bin)
+    } else {
+        command
+    };
+    let mut new = old.clone();
+    let hooks = new
+        .get_mut("hooks")
+        .and_then(Value::as_object_mut)
+        .expect("checked above");
+    for (event, matcher) in missing {
+        hooks
+            .entry(event)
+            .or_insert_with(|| Value::Array(Vec::new()))
+            .as_array_mut()
+            .expect("check_shape: hook events are arrays")
+            .push(our_group(matcher, &command));
+    }
+    let (changed, _) = write_settings(&settings_file, Some(&old), &new)?;
+    Ok(changed)
 }
 
 /// Remove our handlers from every event, then drop matcher groups, event
@@ -643,7 +713,7 @@ pub fn run_setup(yes: bool) -> Result<(), String> {
         home.join("skills").display()
     );
     println!(
-        "  - add hooks (PreToolUse, SubagentStart, SubagentStop, SessionEnd) running `{}` to {} (backed up first)",
+        "  - add hooks (PreToolUse, SubagentStart, SubagentStop, SessionEnd, PostToolUse, PostToolUseFailure) running `{}` to {} (backed up first)",
         hook_command(&bin),
         settings.display()
     );

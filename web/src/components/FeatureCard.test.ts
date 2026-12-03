@@ -15,6 +15,7 @@ const feature: FeatureSummary = {
   done_count: 1,
   checklist_pending: true,
   proposal_pending: false,
+  coverage: { uncovered: 0, planned: 0, claimed: 0, implemented: 0, verified: 0 },
 };
 
 afterEach(cleanup);
@@ -33,5 +34,22 @@ describe('FeatureCard', () => {
     render(FeatureCard, { feature });
     expect(screen.getByText('Chờ duyệt checklist')).toBeTruthy();
     setLocale('en');
+  });
+
+  it('shows verified/total requirements', () => {
+    setLocale('en');
+    render(FeatureCard, {
+      feature: {
+        ...feature,
+        coverage: { uncovered: 1, planned: 2, claimed: 1, implemented: 1, verified: 7 },
+      },
+    });
+    expect(screen.getByText('7/12 verified')).toBeTruthy();
+  });
+
+  it('hides the counter when the spec has no requirements', () => {
+    setLocale('en');
+    const { container } = render(FeatureCard, { feature });
+    expect(container.textContent).not.toMatch(/verified/);
   });
 });

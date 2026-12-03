@@ -1,0 +1,1 @@
+{"session_id":"sess-1","transcript_path":"/home/user/.claude/projects/x/sess-1.jsonl","cwd":"/home/user/my-project","permission_mode":"default","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"/p/a.rs","content":"x"},"tool_response":{"filePath":"/p/a.rs"},"tool_use_id":"toolu_01W"}
