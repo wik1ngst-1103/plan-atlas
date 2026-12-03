@@ -124,6 +124,9 @@ pub struct PlanSummary {
     pub warnings_count: u32,
     /// Feature dir name (`NNN-slug`) when this is a feature's plan.md.
     pub feature: Option<String>,
+    /// Requirements this plan fixes (`<feature id>/<requirement id>`).
+    #[serde(default)]
+    pub fixes: Vec<String>,
     /// The plan's tasks in file order, without bodies (cards, live activity).
     pub tasks: Vec<TaskBrief>,
 }

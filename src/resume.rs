@@ -633,3 +633,118 @@ fn instructions(open_count: usize, sel: Option<&WorkDetail>) -> Vec<String> {
     }
     out
 }
+
+/// `cwd` when it is inside a git repository, else None: outside a repository
+/// every recorded commit would look lost.
+pub fn repo_cwd(cwd: &Path) -> Option<&Path> {
+    cwd.ancestors()
+        .any(|d| d.join(".git").exists())
+        .then_some(cwd)
+}
+
+fn step_name<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// Plain-text rendering for the CLI (spec-lineage §7.2).
+pub fn render_text(b: &ResumeBrief) -> String {
+    use std::fmt::Write;
+    let mut s = String::new();
+    if b.open.is_empty() && b.selected.is_none() {
+        let _ = writeln!(s, "No open work in {}.", b.project);
+        return s;
+    }
+    if !b.open.is_empty() {
+        let _ = writeln!(s, "Open work in {}:", b.project);
+        for o in &b.open {
+            let step = o.step.as_ref().map(step_name).unwrap_or_else(|| "-".into());
+            let _ = writeln!(
+                s,
+                "  {}  [{}]  {}  step {}  {}/{} tasks  last activity {}",
+                o.id,
+                step_name(&o.kind),
+                o.title,
+                step,
+                o.done,
+                o.total,
+                o.last_activity.as_deref().unwrap_or("-")
+            );
+        }
+    }
+    if let Some(d) = &b.selected {
+        let _ = writeln!(s, "\n{} [{}]", d.id, step_name(&d.kind));
+        if let Some(spec) = &d.spec {
+            let _ = writeln!(
+                s,
+                "Spec: {} {} ({})",
+                spec.feature_id, spec.title, spec.path
+            );
+        }
+        if let Some(step) = &d.step {
+            let _ = writeln!(s, "Step: {}", step_name(step));
+        }
+        let p = &d.progress;
+        match &p.position {
+            Some(pos) => {
+                let _ = writeln!(
+                    s,
+                    "Group {}/{} · {} · {}/{} tasks",
+                    pos.group_index, pos.group_count, pos.task, p.done, p.total
+                );
+            }
+            None => {
+                let _ = writeln!(s, "{}/{} tasks", p.done, p.total);
+            }
+        }
+        for ip in &d.in_progress {
+            match &ip.handoff_doc {
+                Some(doc) => {
+                    let _ = writeln!(s, "In progress: {} (handoff note: {doc})", ip.task);
+                }
+                None => {
+                    let _ = writeln!(s, "In progress: {}", ip.task);
+                }
+            }
+        }
+        if !d.next.is_empty() {
+            let _ = writeln!(s, "Next: {}", d.next.join(", "));
+        }
+        for t in &d.last_done {
+            let _ = writeln!(s, "Done: {} at {} ({})", t.task, t.at, step_name(&t.level));
+        }
+        if !d.open_fixes.is_empty() {
+            let _ = writeln!(s, "Open fix plans: {}", d.open_fixes.join(", "));
+        }
+        let tc = &d.truth_check;
+        let _ = writeln!(s, "Truth check:");
+        if !tc.claimed_done.is_empty() {
+            let _ = writeln!(s, "  done but only claimed: {}", tc.claimed_done.join(", "));
+        }
+        for c in &tc.lost_commits {
+            let _ = writeln!(s, "  lost commit: {} ({})", c.sha, c.task);
+        }
+        let o = &tc.open_requirements;
+        let _ = writeln!(
+            s,
+            "  open requirements: {} uncovered, {} planned, {} claimed, {} implemented",
+            o.uncovered, o.planned, o.claimed, o.implemented
+        );
+        if tc.spec_changed {
+            let n = d.spec.as_ref().map_or(0, |sp| sp.changes_since.len());
+            let _ = writeln!(
+                s,
+                "  spec changed since the last completion ({n} change(s))"
+            );
+        }
+    }
+    if !b.instructions.is_empty() {
+        let _ = writeln!(s, "Instructions:");
+        for (i, line) in b.instructions.iter().enumerate() {
+            let _ = writeln!(s, "  {}. {line}", i + 1);
+        }
+    }
+    s
+}

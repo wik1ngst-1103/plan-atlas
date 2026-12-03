@@ -247,3 +247,114 @@ fn task_done_records_time_in_local_offset() {
         c.at
     );
 }
+
+// --- resume (spec-lineage §7.2) ---
+
+/// PLAN_ATLAS_HOME with feature FEAT-shop-001: US1 done (2/2), US2 1/3, one
+/// verified commit recorded on TASK-001. Not indexed: `resume` scans.
+fn resume_home(open: bool) -> (tempfile::TempDir, plan_atlas::config::Paths) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = plan_atlas::config::Paths::from_home(dir.path().join("atlas"));
+    paths.ensure().unwrap();
+    let f = paths.plans.join("shop/001-reviews");
+    std::fs::create_dir_all(&f).unwrap();
+    let status = if open { "active" } else { "converged" };
+    std::fs::write(
+        f.join("spec.md"),
+        format!(
+            "---\nid: FEAT-shop-001\nproject: shop\nfeature: 001-reviews\ntitle: Reviews\n\
+             status: {status}\ncreated: 2026-12-01\ntrack:\n  proposed: []\n  confirmed: true\n---\n\
+             # Spec\n\n## Requirements\n- **FR-001**: Post.\n"
+        ),
+    )
+    .unwrap();
+    let mut tasks = String::new();
+    for (id, st, story) in [
+        ("TASK-001", "done", "US1"),
+        ("TASK-002", "done", "US1"),
+        ("TASK-003", "done", "US2"),
+        ("TASK-004", "todo", "US2"),
+        ("TASK-005", "todo", "US2"),
+    ] {
+        tasks.push_str(&format!(
+            "### {id}: Do\n- status: {st}\n- story: {story}\n- covers: [FR-001]\n\nBody.\n\n"
+        ));
+    }
+    std::fs::write(
+        f.join("plan.md"),
+        format!(
+            "---\nid: PLAN-shop-001\nproject: shop\ntitle: Reviews plan\nfeature: 001-reviews\n---\n\
+             ## 04. Task Breakdown\n\n{tasks}"
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(f.join("evidence")).unwrap();
+    std::fs::write(
+        f.join("evidence/PLAN-shop-001.jsonl"),
+        "{\"kind\":\"completion\",\"task\":\"TASK-001\",\"at\":\"2026-12-02T10:00:00+07:00\",\
+         \"via\":\"mcp\",\"commits\":[{\"sha\":\"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\",\
+         \"verified\":true}]}\n",
+    )
+    .unwrap();
+    (dir, paths)
+}
+
+fn resume_cmd(dir: &std::path::Path, paths: &plan_atlas::config::Paths) -> Command {
+    let mut c = bin();
+    c.env("PLAN_ATLAS_HOME", &paths.home).current_dir(dir);
+    c
+}
+
+#[test]
+fn resume_prints_position_and_instructions() {
+    let (dir, paths) = resume_home(true);
+    resume_cmd(dir.path(), &paths)
+        .args(["resume", "--project", "shop"])
+        .assert()
+        .success()
+        .stdout(
+            predicate::str::contains("FEAT-shop-001")
+                .and(predicate::str::contains("Group 2/2 · TASK-004 · 3/5 tasks"))
+                .and(predicate::str::contains("claimed"))
+                .and(predicate::str::contains("1. ")),
+        );
+}
+
+#[test]
+fn resume_json_is_valid_json_with_open_and_instructions() {
+    let (dir, paths) = resume_home(true);
+    let out = resume_cmd(dir.path(), &paths)
+        .args(["resume", "FEAT-shop-001", "--project", "shop", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["open"][0]["id"], "FEAT-shop-001");
+    assert_eq!(v["selected"]["progress"]["position"]["task"], "TASK-004");
+    assert!(!v["instructions"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn resume_outside_a_repository_reports_no_lost_commits_and_exits_zero() {
+    let (dir, paths) = resume_home(true);
+    let out = resume_cmd(dir.path(), &paths)
+        .args(["resume", "--project", "shop", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        v["selected"]["truth_check"]["lost_commits"],
+        serde_json::json!([])
+    );
+}
+
+#[test]
+fn resume_with_nothing_open_says_so() {
+    let (dir, paths) = resume_home(false);
+    resume_cmd(dir.path(), &paths)
+        .args(["resume", "--project", "shop"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No open work"));
+}

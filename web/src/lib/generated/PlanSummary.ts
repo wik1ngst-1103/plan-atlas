@@ -7,6 +7,10 @@ export type PlanSummary = { id: string, project: string, title: string, tags: Ar
  */
 feature: string | null, 
 /**
+ * Requirements this plan fixes (`<feature id>/<requirement id>`).
+ */
+fixes: Array<string>, 
+/**
  * The plan's tasks in file order, without bodies (cards, live activity).
  */
 tasks: Array<TaskBrief>, };

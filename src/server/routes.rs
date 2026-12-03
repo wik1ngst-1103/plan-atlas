@@ -86,6 +86,7 @@ pub(super) fn router() -> Router<AppState> {
         .route("/api/topics", get(topics))
         .route("/api/graph", get(graph))
         .route("/api/search", get(search))
+        .route("/api/resume", get(resume))
         .route("/api/stream", get(stream))
         .route(
             "/api/import",
@@ -415,6 +416,32 @@ async fn features(
             .list_features(q.project.as_deref())
             .map(Json)
             .map_err(ApiError::internal)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct ResumeQuery {
+    project: Option<String>,
+    id: Option<String>,
+}
+
+/// The resume brief (spec-lineage §7.2), without `lost_commits`: the server
+/// has no working directory of the project.
+async fn resume(
+    State(s): State<AppState>,
+    Query(q): Query<ResumeQuery>,
+) -> ApiResult<crate::resume::ResumeBrief> {
+    let Some(project) = q.project.filter(|p| !p.trim().is_empty()) else {
+        return Err(ApiError::BadRequest("project is required".into()));
+    };
+    if q.id.as_deref().is_some_and(|id| !valid_id(id)) {
+        return Err(ApiError::NotFound);
+    }
+    blocking(move || {
+        crate::resume::build_resume(&s.store, &s.paths, &project, q.id.as_deref(), None)
+            .map(Json)
+            .map_err(op_err)
     })
     .await
 }

@@ -19,6 +19,7 @@ const plan: PlanSummary = {
   structured: true,
   warnings_count: 0,
   feature: null,
+  fixes: [],
   tasks: [
     { id: 'TASK-001', name: 'Auth service', status: 'done' },
     { id: 'TASK-002', name: 'Token Management', status: 'in_progress' },

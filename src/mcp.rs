@@ -200,6 +200,15 @@ pub struct CreateFeatureArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct ResumeArgs {
+    /// Feature id or plan id to continue; omit to list the open work (the
+    /// only open item is selected automatically).
+    pub id: Option<String>,
+    /// Project name; defaults to the current git repository's directory name.
+    pub project: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct UpdateSpecArgs {
     /// Feature id, e.g. FEAT-my-project-003.
     pub feature_id: String,
@@ -916,6 +925,35 @@ check that every checklist is fully ticked; if not, stop and ask the user whethe
     ) -> Result<CallToolResult, ErrorData> {
         self.blocking(move |ctx| get_feature(ctx, &args.feature_id))
             .await
+    }
+
+    #[tool(
+        description = "Where the work stands and what to do next, derived from the spec, plan, \
+docs and evidence on disk (not from memory). Call it FIRST when the user asks to continue / \
+resume, or when a session starts in a project with open work and the request does not say \
+which. Without `id` it lists the open work (fix plans, features and small specs not converged), \
+most recent first; with one open item, or with `id` (feature id or plan id), it adds the detail: \
+spec, step, progress by group, in-progress tasks (with the handoff note path, the agent's own \
+note), the last done tasks, the next ready tasks, and a truth check (done tasks that are only \
+claimed, recorded commits gone from the repository, open requirements, spec changes since the \
+last completion). Follow its `instructions` in order; with several open items, ask the user.",
+        annotations(read_only_hint = true)
+    )]
+    async fn resume(
+        &self,
+        Parameters(args): Parameters<ResumeArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            let project = project_or_default(ctx, args.project);
+            crate::resume::build_resume(
+                &ctx.store,
+                &ctx.paths,
+                &project,
+                args.id.as_deref(),
+                crate::resume::repo_cwd(&ctx.cwd),
+            )
+        })
+        .await
     }
 
     #[tool(

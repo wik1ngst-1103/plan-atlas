@@ -241,6 +241,7 @@ fn tools_list_has_all_tools() {
             "list_features",
             "list_plans",
             "record_converge",
+            "resume",
             "search_plans",
             "set_track",
             "start_task",
@@ -265,6 +266,7 @@ fn tools_list_has_all_tools() {
             "get_feature",
             "list_features",
             "get_constitution",
+            "resume",
         ]
         .contains(&t["name"].as_str().unwrap());
         let hint = t["annotations"]["readOnlyHint"].as_bool();
@@ -1008,12 +1010,20 @@ fn update_plan_cannot_carry_old_evidence_over() {
 }
 
 #[test]
-fn tool_list_still_has_18_tools() {
+fn tool_list_has_19_tools_including_resume() {
     let env = Env::new();
     let mut mcp = Mcp::start(&env);
     let resp = mcp.request("tools/list", json!({}));
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 18);
+    assert_eq!(tools.len(), 19);
+    let resume = tools.iter().find(|t| t["name"] == "resume").unwrap();
+    let desc = resume["description"].as_str().unwrap();
+    assert!(desc.contains("continue"), "{desc}");
+    let props = &resume["inputSchema"]["properties"];
+    assert!(
+        props["id"].is_object() && props["project"].is_object(),
+        "{resume}"
+    );
     let complete = tools.iter().find(|t| t["name"] == "complete_task").unwrap();
     let desc = complete["description"].as_str().unwrap();
     assert!(desc.contains("evidence"), "{desc}");
@@ -1401,4 +1411,25 @@ fn small_spec_runs_start_complete_converge() {
     assert!(!err, "{out}");
     assert_eq!(out["meta"]["status"], "converged");
     assert_eq!(out["unverified"], 0);
+}
+
+#[test]
+fn resume_tool_returns_the_brief_for_the_default_project() {
+    let env = Env::new();
+    let (id, _) = feature_in(&env, "my-repo", "Reviews");
+    let mut mcp = Mcp::start(&env);
+    let (err, out) = mcp.call("resume", json!({}));
+    assert!(!err, "{out}");
+    assert_eq!(out["project"], "my-repo");
+    assert_eq!(out["open"][0]["id"], id.as_str());
+    assert_eq!(out["selected"]["id"], id.as_str());
+    let instructions = out["instructions"].as_array().unwrap();
+    assert!(
+        instructions
+            .iter()
+            .any(|i| i.as_str().unwrap().contains("get_feature")),
+        "{out}"
+    );
+    let (err, out) = mcp.call("resume", json!({ "id": "PLAN-my-repo-404" }));
+    assert!(err, "{out}");
 }

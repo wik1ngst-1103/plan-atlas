@@ -14,6 +14,7 @@ const plan = (id: string, tasks = 3): PlanSummary => ({
   structured: true,
   warnings_count: 0,
   feature: null,
+  fixes: [],
   tasks: [],
 });
 const nodes = [

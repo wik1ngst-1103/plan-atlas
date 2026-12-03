@@ -1186,3 +1186,101 @@ async fn confirm_with_open_fix_is_400() {
     assert_eq!(r["fix_plans"], serde_json::json!(["PLAN-shop-021"]));
     assert_eq!(f["feature"]["fix_plans"][0]["plan_id"], "PLAN-shop-021");
 }
+
+// --- resume and lineage fields (spec-lineage §7.2, §8) ---
+
+#[tokio::test]
+async fn resume_route_returns_open_work() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, true);
+    let (st, v) = call(&e.app, get("/api/resume?project=shop")).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["project"], "shop");
+    assert_eq!(v["open"][0]["id"], id.as_str());
+    assert_eq!(v["selected"]["id"], id.as_str());
+    assert_eq!(
+        v["selected"]["truth_check"]["lost_commits"],
+        serde_json::json!([])
+    );
+    let (st, v) = call(&e.app, get(&format!("/api/resume?project=shop&id={id}"))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["selected"]["kind"], "feature");
+}
+
+#[tokio::test]
+async fn resume_route_requires_project() {
+    let e = env();
+    let (st, v) = call(&e.app, get("/api/resume")).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
+}
+
+#[tokio::test]
+async fn resume_route_unknown_id_is_404() {
+    let e = env();
+    let (st, v) = call(&e.app, get("/api/resume?project=shop&id=FEAT-shop-404")).await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{v}");
+}
+
+#[tokio::test]
+async fn plan_list_and_detail_carry_fixes() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, false);
+    let fix = e.paths.plans.join("shop/fix.md");
+    std::fs::write(
+        &fix,
+        format!(
+            "---\nid: PLAN-shop-021\nproject: shop\ntitle: Fix\nfixes: [{id}/FR-001]\n---\n## 04. Task Breakdown\n\n### TASK-001: Fix\n- status: todo\n"
+        ),
+    )
+    .unwrap();
+    plan_atlas::index::index_file(&e.state.store, &e.state.tax, &e.paths.plans, &fix).unwrap();
+    let fixes = serde_json::json!([format!("{id}/FR-001")]);
+    let (_, list) = call(&e.app, get("/api/plans?project=shop")).await;
+    let row = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "PLAN-shop-021")
+        .unwrap();
+    assert_eq!(row["fixes"], fixes);
+    let (_, other) = call(&e.app, get("/api/plans?project=auth-gateway")).await;
+    assert_eq!(other[0]["fixes"], serde_json::json!([]));
+    let (st, d) = call(&e.app, get("/api/plans/PLAN-shop-021")).await;
+    assert_eq!(st, StatusCode::OK, "{d}");
+    assert_eq!(d["fixes"], fixes);
+}
+
+#[tokio::test]
+async fn feature_list_carries_kind() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, false);
+    plan_atlas::feature::ops::create_feature_op(
+        &e.state.store,
+        &e.state.tax,
+        &e.paths,
+        "shop",
+        "Bump axum",
+        None,
+        "# Spec: Bump axum\n\n## Requirements\n- **FR-001**: Builds.\n\n## Out of scope\n- x\n",
+        None,
+        plan_atlas::feature::FeatureKind::Small,
+        "2026-12-02",
+    )
+    .unwrap();
+    let (st, v) = call(&e.app, get("/api/features?project=shop")).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let kinds: Vec<(&str, &str)> = v
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["id"].as_str().unwrap(), f["kind"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [(id.as_str(), "feature"), ("FEAT-shop-002", "small")]
+    );
+    let (_, f) = call(&e.app, get("/api/features/FEAT-shop-002")).await;
+    assert_eq!(f["feature"]["meta"]["kind"], "small");
+    assert_eq!(f["feature"]["meta"]["changes"], serde_json::json!([]));
+    assert_eq!(f["feature"]["fix_plans"], serde_json::json!([]));
+}

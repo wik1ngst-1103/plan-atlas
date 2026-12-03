@@ -75,7 +75,7 @@ const SUMMARY_SQL: &str =
     "SELECT p.id, p.project, p.title, p.created, p.structured, p.warnings_count,
         (SELECT count(*) FROM tasks t WHERE t.plan_id = p.id),
         (SELECT count(*) FROM tasks t WHERE t.plan_id = p.id AND t.status = 'done'),
-        p.feature
+        p.feature, coalesce(json_extract(p.json, '$.fixes'), '[]')
      FROM plans p";
 
 fn query_summaries(
@@ -97,6 +97,7 @@ fn query_summaries(
                 task_count: r.get(6)?,
                 done_count: r.get(7)?,
                 feature: r.get(8)?,
+                fixes: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
                 tags: vec![],
                 tasks: vec![],
             })

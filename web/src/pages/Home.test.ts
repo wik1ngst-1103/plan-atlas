@@ -15,6 +15,7 @@ const plan: PlanSummary = {
   structured: true,
   warnings_count: 0,
   feature: null,
+  fixes: [],
   tasks: [{ id: 'TASK-001', name: 'Do it', status: 'todo' }],
 };
 
