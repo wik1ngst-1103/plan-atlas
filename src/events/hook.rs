@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use super::humanize::humanize;
 use crate::config::Paths;
+use crate::evidence::verify::cmd_hash;
 use crate::store::{EventKind, HookEvent, Store, now_ms};
 use crate::taxonomy::Taxonomy;
 
@@ -24,7 +25,6 @@ const DEADLINE: Duration = Duration::from_millis(200);
 const MAX_STDIN: u64 = 1024 * 1024;
 
 const MCP_START: &str = "mcp__plan-atlas__start_task";
-const MCP_COMPLETE: &str = "mcp__plan-atlas__complete_task";
 
 #[derive(Deserialize)]
 struct Payload {
@@ -35,14 +35,71 @@ struct Payload {
     tool_input: Value,
     agent_id: Option<String>,
     agent_type: Option<String>,
+    /// `PostToolUse` only.
+    #[serde(default)]
+    tool_response: Value,
+    /// `PostToolUseFailure` only.
+    #[serde(default)]
+    is_interrupt: Value,
 }
 
-/// What a tool call means for the session's task link.
+/// What a tool call means for the session's task link. Completing a task
+/// does not unlink here: the op does, after the completion succeeded, so a
+/// refused completion keeps recording reruns (spec §7.2).
 #[derive(Debug, PartialEq, Eq)]
 enum Link {
     Start(String, String),
-    Done,
     None,
+}
+
+/// Whether a finished Bash call succeeded; `None` = not recorded.
+///
+/// Checked against real payloads (Claude Code 2.1.335): exit 0 arrives as
+/// `PostToolUse` with an object `tool_response`; a non-zero exit as
+/// `PostToolUseFailure` with `is_interrupt: false`. The string and
+/// `interrupted` cases are kept defensively.
+fn outcome(p: &Payload) -> Option<bool> {
+    match p.hook_event_name.as_str() {
+        "PostToolUseFailure" => (p.is_interrupt != Value::Bool(true)).then_some(false),
+        "PostToolUse" => match &p.tool_response {
+            Value::String(_) => Some(false),
+            r if r.get("interrupted") == Some(&Value::Bool(true)) => None,
+            _ => Some(true),
+        },
+        _ => None,
+    }
+}
+
+/// `PostToolUse` / `PostToolUseFailure` of a Bash command: store whether it
+/// succeeded and the hash of the command (never its text or output), only
+/// when the session is linked to a task.
+fn record_post_tool(p: Payload, paths: &Paths) -> Result<()> {
+    if p.tool_name.as_deref() != Some("Bash") {
+        return Ok(());
+    }
+    let Some(command) = p.tool_input.get("command").and_then(Value::as_str) else {
+        return Ok(());
+    };
+    let Some(ok) = outcome(&p) else {
+        return Ok(());
+    };
+    let cmd_hash = cmd_hash(command);
+    if !paths.home.exists() {
+        let _ = paths.ensure();
+    }
+    let store = Store::open(&paths.db, Arc::new(Taxonomy::embedded_default()))?;
+    store.insert_post_tool(&HookEvent {
+        at: now_ms(),
+        session_id: p.session_id,
+        agent_id: p.agent_id.unwrap_or_else(|| "main".into()),
+        role: p.agent_type.unwrap_or_else(|| "main".into()),
+        kind: EventKind::PostTool,
+        tool: None,
+        step: None,
+        ok: Some(ok),
+        cmd_hash: Some(cmd_hash),
+    })?;
+    Ok(())
 }
 
 /// Handle one hook payload. Never panics, never writes to stdout, and
@@ -69,6 +126,7 @@ fn process(stdin: impl Read, paths: &Paths) -> Result<()> {
     stdin.take(MAX_STDIN).read_to_end(&mut buf)?;
     let p: Payload = serde_json::from_slice(&buf)?;
     let kind = match p.hook_event_name.as_str() {
+        "PostToolUse" | "PostToolUseFailure" => return record_post_tool(p, paths),
         "PreToolUse" => EventKind::PreTool,
         "SubagentStart" => EventKind::SubagentStart,
         "SubagentStop" => EventKind::SubagentStop,
@@ -96,12 +154,10 @@ fn process(stdin: impl Read, paths: &Paths) -> Result<()> {
         ok: None,
         cmd_hash: None,
     };
-    // The start call itself stays unlinked; the completing call is the
-    // task's last step.
+    // The start call itself stays unlinked.
     store.insert_event(&ev)?;
     match link {
         Link::Start(plan, task) => store.set_session_task(&ev.session_id, &plan, &task)?,
-        Link::Done => store.clear_session(&ev.session_id)?,
         Link::None if kind == EventKind::SessionEnd => store.clear_session(&ev.session_id)?,
         Link::None => {}
     }
@@ -115,7 +171,6 @@ fn link_of(tool: &str, input: &Value) -> Link {
             (Some(p), Some(t)) => Link::Start(p.into(), t.into()),
             _ => Link::None,
         },
-        MCP_COMPLETE => Link::Done,
         "Bash" => input
             .get("command")
             .and_then(Value::as_str)
@@ -124,8 +179,8 @@ fn link_of(tool: &str, input: &Value) -> Link {
     }
 }
 
-/// Finds `plan-atlas task start <plan> <task>` / `plan-atlas task done …`
-/// anywhere in a shell command (the binary may be given by path).
+/// Finds `plan-atlas task start <plan> <task>` anywhere in a shell command
+/// (the binary may be given by path).
 fn bash_link(cmd: &str) -> Link {
     let words: Vec<&str> = cmd
         .split_whitespace()
@@ -136,17 +191,12 @@ fn bash_link(cmd: &str) -> Link {
         if !matches!(bin, "plan-atlas" | "plan-atlas.exe") || words.get(i + 1) != Some(&"task") {
             continue;
         }
-        match words.get(i + 2) {
-            Some(&"start") => {
-                if let (Some(p), Some(t)) = (words.get(i + 3), words.get(i + 4))
-                    && valid_id(p)
-                    && valid_id(t)
-                {
-                    return Link::Start(p.to_string(), t.to_string());
-                }
-            }
-            Some(&"done") => return Link::Done,
-            _ => {}
+        if words.get(i + 2) == Some(&"start")
+            && let (Some(p), Some(t)) = (words.get(i + 3), words.get(i + 4))
+            && valid_id(p)
+            && valid_id(t)
+        {
+            return Link::Start(p.to_string(), t.to_string());
         }
     }
     Link::None
@@ -176,7 +226,7 @@ mod tests {
         );
         assert_eq!(
             bash_link("plan-atlas task done PLAN-a-001 TASK-002"),
-            Link::Done
+            Link::None
         );
         assert_eq!(bash_link("plan-atlas task start PLAN-a-001"), Link::None);
         assert_eq!(bash_link("plan-atlas task start ../x TASK-1"), Link::None);

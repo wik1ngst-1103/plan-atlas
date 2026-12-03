@@ -140,8 +140,9 @@ fn subagent_stop_removes_agent() {
 }
 
 #[test]
-fn complete_task_and_session_end_unlink() {
+fn complete_task_keeps_link_and_session_end_unlinks() {
     let (_d, paths, store) = setup();
+    // The completing call no longer unlinks (the op does, after success).
     feed(
         &paths,
         &[
@@ -151,18 +152,10 @@ fn complete_task_and_session_end_unlink() {
         ],
     );
     let log = store.task_log(PLAN, "TASK-001", 30).unwrap();
-    assert_eq!(
-        log.len(),
-        1,
-        "only the complete_task step is linked: {log:?}"
-    );
-    assert_eq!(log[0].step.text_en, "update the plan");
-    assert!(store.live_agents().unwrap().is_empty());
+    assert_eq!(log.len(), 2, "{log:?}");
+    assert_eq!(log[1].step.text_en, "update the plan");
 
-    feed(
-        &paths,
-        &["pre_tool_start_task", "pre_tool_read", "session_end"],
-    );
+    feed(&paths, &["session_end", "pre_tool_read"]);
     assert_eq!(store.task_log(PLAN, "TASK-001", 30).unwrap().len(), 2);
     assert!(store.live_agents().unwrap().is_empty());
 }
@@ -406,4 +399,182 @@ fn exit_code_always_success() {
         before + 1,
         "valid payload was recorded"
     );
+}
+
+// --- post-command events (spec §7.2, §8) ---
+
+fn check(store: &Store, cmd: &str) -> Option<bool> {
+    store
+        .latest_check(
+            PLAN,
+            "TASK-001",
+            &plan_atlas::evidence::verify::cmd_hash(cmd),
+        )
+        .unwrap()
+        .map(|(ok, _)| ok)
+}
+
+fn post_payload(command: serde_json::Value) -> Vec<u8> {
+    serde_json::json!({
+        "session_id": "sess-1",
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": { "command": command },
+        "tool_response": { "stdout": "", "stderr": "", "interrupted": false }
+    })
+    .to_string()
+    .into_bytes()
+}
+
+#[test]
+fn post_tool_use_on_linked_session_stores_ok_and_hash() {
+    let (_d, paths, store) = setup();
+    feed(&paths, &["pre_tool_start_task", "post_tool_bash_ok"]);
+    assert_eq!(check(&store, "cargo test"), Some(true));
+    assert_eq!(check(&store, "  cargo   test "), Some(true));
+    assert_eq!(check(&store, "cargo test --lib"), None);
+}
+
+#[test]
+fn post_tool_use_failure_stores_not_ok() {
+    let (_d, paths, store) = setup();
+    feed(
+        &paths,
+        &[
+            "pre_tool_start_task",
+            "post_tool_bash_ok",
+            "post_tool_failure_bash",
+        ],
+    );
+    assert_eq!(check(&store, "cargo test"), Some(false));
+}
+
+#[test]
+fn interrupted_failure_is_ignored() {
+    let (_d, paths, store) = setup();
+    feed(
+        &paths,
+        &[
+            "pre_tool_start_task",
+            "post_tool_failure_interrupt",
+            "post_tool_bash_interrupted_response",
+        ],
+    );
+    assert_eq!(check(&store, "cargo test"), None);
+    assert!(!store.has_post_tool_events().unwrap());
+}
+
+#[test]
+fn string_tool_response_counts_as_failure() {
+    let (_d, paths, store) = setup();
+    feed(
+        &paths,
+        &["pre_tool_start_task", "post_tool_bash_string_response"],
+    );
+    assert_eq!(check(&store, "cargo test"), Some(false));
+}
+
+#[test]
+fn post_tool_use_without_link_stores_nothing() {
+    let (_d, paths, store) = setup();
+    feed(&paths, &["post_tool_bash_ok", "post_tool_failure_bash"]);
+    assert_eq!(store.max_event_id().unwrap(), 0);
+    assert!(!store.has_post_tool_events().unwrap());
+}
+
+#[test]
+fn non_bash_post_tool_use_is_ignored() {
+    let (_d, paths, store) = setup();
+    feed(&paths, &["pre_tool_start_task"]);
+    let before = store.max_event_id().unwrap();
+    feed(&paths, &["post_tool_write"]);
+    assert_eq!(store.max_event_id().unwrap(), before);
+}
+
+#[test]
+fn raw_command_text_is_not_in_the_database() {
+    let (_d, paths, store) = setup();
+    feed(&paths, &["pre_tool_start_task"]);
+    let cmd = "curl -H 'Authorization: Bearer s3cr3t-token' https://example.com";
+    run_hook(Cursor::new(post_payload(serde_json::json!(cmd))), &paths);
+    assert_eq!(check(&store, cmd), Some(true));
+    let conn = rusqlite::Connection::open(&paths.db).unwrap();
+    let cols: Vec<String> = conn
+        .prepare("SELECT name FROM pragma_table_info('events')")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for col in cols {
+        let hits: i64 = conn
+            .query_row(
+                &format!("SELECT COUNT(*) FROM events WHERE CAST({col} AS TEXT) LIKE '%s3cr3t%'"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hits, 0, "column {col} holds the command text");
+    }
+}
+
+#[test]
+fn odd_payloads_never_fail() {
+    let (_d, paths, store) = setup();
+    feed(&paths, &["pre_tool_start_task"]);
+    let before = store.max_event_id().unwrap();
+    let t = Instant::now();
+    let no_input = br#"{"session_id":"sess-1","hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{}}"#.to_vec();
+    run_hook(Cursor::new(no_input), &paths);
+    run_hook(Cursor::new(post_payload(serde_json::json!(42))), &paths);
+    let odd_response = br#"{"session_id":"sess-1","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"x"},"is_interrupt":"yes"}"#.to_vec();
+    run_hook(Cursor::new(odd_response), &paths);
+    assert_eq!(store.max_event_id().unwrap(), before + 1);
+    let big = "a".repeat(1024 * 1024);
+    run_hook(Cursor::new(post_payload(serde_json::json!(big))), &paths);
+    let medium = "b ".repeat(200 * 1024);
+    run_hook(Cursor::new(post_payload(serde_json::json!(medium))), &paths);
+    assert!(t.elapsed() < Duration::from_millis(1500));
+    assert_eq!(check(&store, &medium), Some(true));
+}
+
+#[test]
+fn complete_task_pre_tool_keeps_the_session_link() {
+    let (_d, paths, store) = setup();
+    feed(
+        &paths,
+        &[
+            "pre_tool_start_task",
+            "pre_tool_complete_task",
+            "post_tool_bash_ok",
+        ],
+    );
+    assert_eq!(check(&store, "cargo test"), Some(true));
+}
+
+#[test]
+fn session_end_still_clears_the_link() {
+    let (_d, paths, store) = setup();
+    feed(
+        &paths,
+        &["pre_tool_start_task", "session_end", "post_tool_bash_ok"],
+    );
+    assert_eq!(check(&store, "cargo test"), None);
+}
+
+#[test]
+fn hook_returns_within_deadline_for_post_events() {
+    let (_d, paths, _store) = setup();
+    feed(&paths, &["pre_tool_start_task"]);
+    let locker = rusqlite::Connection::open(&paths.db).unwrap();
+    locker
+        .execute_batch("BEGIN IMMEDIATE; INSERT INTO sessions VALUES ('x','p','t',0);")
+        .unwrap();
+    for name in ["post_tool_bash_ok", "post_tool_failure_bash"] {
+        let t = Instant::now();
+        run_hook(Cursor::new(fixture(name)), &paths);
+        let took = t.elapsed();
+        assert!(took < Duration::from_millis(300), "{name} took {took:?}");
+    }
+    locker.execute_batch("ROLLBACK").unwrap();
 }
