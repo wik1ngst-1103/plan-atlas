@@ -665,3 +665,16 @@ fn import_never_reuses_an_id_that_has_evidence() {
     let r = import_paths(std::slice::from_ref(&src), Some("Side"), &claude, &paths).unwrap();
     assert_eq!(r.plans[0].id, "PLAN-side-005");
 }
+
+#[test]
+fn import_still_accepts_plans_without_a_spec() {
+    let e = setup();
+    let src = e._tmp.path().join("loose.md");
+    fs::write(&src, "# Loose plan\n\nNo spec, no feature, no fixes.\n").unwrap();
+    let r = import_paths(&[src], Some("shop"), &e.claude, &e.paths).unwrap();
+    assert_eq!(r.imported, 1, "{}", r.summary());
+    let dest = e.paths.plans.join("shop/loose.md");
+    let p = parse_plan(&fs::read(&dest).unwrap(), &dest);
+    assert_eq!(p.feature, None);
+    assert!(p.fixes.is_empty());
+}

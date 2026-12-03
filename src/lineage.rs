@@ -1,12 +1,18 @@
 //! Spec lineage (spec-lineage-resume §5, §6): requirement references of fix
 //! plans and their effect on the feature they point at.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::config::Paths;
+use crate::evidence::{Confirmation, append_confirmation, confirmations_path, read_confirmed};
 use crate::feature::layout::is_feature_dir_name;
-use crate::feature::{Spec, parse_spec};
-use crate::ops::valid_id;
+use crate::feature::ops::{read_spec, with_feature, write_spec};
+use crate::feature::{Feature, FeatureStatus, Spec, local_rfc3339, parse_spec};
+use crate::ops::{OpError, valid_id};
 use crate::plan::{Plan, Warning};
+use crate::store::{Store, now_ms};
+use crate::taxonomy::Taxonomy;
 
 const SPEC_FILE: &str = "spec.md";
 
@@ -99,4 +105,86 @@ pub fn check_fixes(root: &Path, plan: &Plan) -> Vec<Warning> {
             missing.join(", ")
         ))
     }
+}
+
+/// Each ref exists (feature in `project`, requirement in its spec), all of
+/// one feature (spec §5.1). Returns that feature.
+pub fn validate_fixes(store: &Store, project: &str, fixes: &[String]) -> Result<Feature, OpError> {
+    let invalid = |m: String| Err(OpError::Invalid(m));
+    if let Some(bad) = fixes.iter().find(|f| parse_req_ref(f).is_none()) {
+        return invalid(format!(
+            "fixes entry {bad:?} is not a requirement reference like FEAT-shop-003/FR-002"
+        ));
+    }
+    let Some(target) = fixes_target(fixes) else {
+        return invalid(
+            "fixes must point at requirements of a single feature (one fix plan per feature)"
+                .to_string(),
+        );
+    };
+    let Some(feature) = store.get_feature(&target).map_err(OpError::internal)? else {
+        return invalid(format!("fixes: feature not found: {target}"));
+    };
+    if feature.meta.project != project {
+        return invalid(format!(
+            "fixes: {target} belongs to project {}, not {project}; a fix plan stays in its \
+             feature's project",
+            feature.meta.project
+        ));
+    }
+    let missing: Vec<String> = fixes
+        .iter()
+        .filter_map(|f| parse_req_ref(f))
+        .filter(|r| !feature.spec.requirements.iter().any(|q| q.id == r.req))
+        .map(|r| r.req)
+        .collect();
+    if !missing.is_empty() {
+        return invalid(format!(
+            "fixes: {target} has no requirement {}",
+            missing.join(", ")
+        ));
+    }
+    Ok(feature)
+}
+
+/// Under the feature's lock: append `confirmed: false` for each requirement
+/// that is currently confirmed, move a converged spec back to active,
+/// reindex the feature (spec §5.2 steps 1–3).
+pub fn apply_fix_opened(
+    store: &Store,
+    tax: &Taxonomy,
+    paths: &Paths,
+    feature_id: &str,
+    reqs: &[String],
+) -> Result<(), OpError> {
+    with_feature(store, tax, paths, feature_id, |dir| {
+        revoke_confirmations(dir, reqs)?;
+        let (text, spec) = read_spec(dir)?;
+        if spec.meta.status == FeatureStatus::Converged {
+            let mut meta = spec.meta;
+            meta.status = FeatureStatus::Active;
+            write_spec(dir, &text, &meta)?;
+        }
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+/// Append `confirmed: false` for each of `reqs` currently confirmed. Caller
+/// holds the feature dir's lock.
+pub(crate) fn revoke_confirmations(dir: &Path, reqs: &[String]) -> Result<(), OpError> {
+    let path = confirmations_path(dir);
+    let (confirmed, _) = read_confirmed(&path);
+    let mut seen = BTreeSet::new();
+    for req in reqs {
+        if confirmed.contains(req) && seen.insert(req) {
+            let record = Confirmation {
+                requirement: req.clone(),
+                confirmed: false,
+                at: local_rfc3339(now_ms()),
+            };
+            append_confirmation(&path, &record).map_err(OpError::internal)?;
+        }
+    }
+    Ok(())
 }

@@ -88,7 +88,7 @@ fn reindex(store: &Store, tax: &Taxonomy, dir: &Path) -> Result<Feature, OpError
 }
 
 /// Under the feature dir's lock: run `f` on the dir, then reindex.
-fn with_feature(
+pub(crate) fn with_feature(
     store: &Store,
     tax: &Taxonomy,
     paths: &Paths,
@@ -107,7 +107,7 @@ fn read_text(path: &Path) -> Result<String, OpError> {
 }
 
 /// The spec's text and parsed form.
-fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
+pub(crate) fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
     let text = read_text(&dir.join(SPEC_FILE))?;
     let spec = parse_spec(text.as_bytes(), dir);
     // Writing back a spec whose frontmatter failed to parse would replace
@@ -126,7 +126,7 @@ fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
 }
 
 /// Write `md` as spec.md with `meta` as its server-managed frontmatter.
-fn write_spec(dir: &Path, md: &str, meta: &FeatureMeta) -> Result<(), OpError> {
+pub(crate) fn write_spec(dir: &Path, md: &str, meta: &FeatureMeta) -> Result<(), OpError> {
     let text = with_spec_frontmatter(md, meta).map_err(OpError::Invalid)?;
     write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)
 }
