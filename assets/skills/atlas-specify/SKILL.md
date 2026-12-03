@@ -5,7 +5,7 @@ description: Use when starting a new feature, writing a spec or feature specific
 
 # atlas-specify — write the spec
 
-First step of the feature workflow (spec-kit `/specify`). Use it for work that changes user-visible behavior or has two or more steps; small work uses a plain plan (see the `plan-atlas` skill). If superpowers brainstorming is active, keep its one-question-at-a-time dialogue, but the resulting spec goes to Plan Atlas, never to `docs/superpowers/specs/` or any repo path.
+First step of the feature workflow (spec-kit `/specify`). Use it for work that changes user-visible behavior or has two or more steps, and for small work as a **small spec** (below). A bug against a requirement that already exists is a fix plan instead (see the `plan-atlas` skill). If superpowers brainstorming is active, keep its one-question-at-a-time dialogue, but the resulting spec goes to Plan Atlas, never to `docs/superpowers/specs/` or any repo path.
 
 Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__create_feature,mcp__plan-atlas__set_track,mcp__plan-atlas__get_constitution,mcp__plan-atlas__search_plans`).
 
@@ -72,6 +72,26 @@ Also write a spec-quality checklist (always, not an optional step) and pass it a
 3. `mcp__plan-atlas__set_track` with `feature_id`, `proposed` (e.g. `["clarify", "checklist"]`), `reasons` with one entry for EACH of `clarify`, `checklist` and `analyze` — why it is enabled or why it is skipped (e.g. `{"clarify": "2 NEEDS CLARIFICATION markers", "checklist": "touches the public API", "analyze": "small feature, no constitution"}`) — and `confirmed: false`.
 4. Show the user the spec summary and the proposed track with reasons; ask them to confirm or change it (in chat, or with one click in the Plan Atlas web app).
 5. When they answer in chat, call `set_track` again with the final `proposed`, `reasons` and `confirmed: true`. If they confirmed on the web, `get_feature` shows `track.confirmed: true`.
+
+## Small spec
+
+For small work with no matching requirement — a bug where no requirement exists yet, a config change, a dependency bump, cleanup — write a small spec instead of the full template. It fixes the input of the work in a few lines so the agent neither drifts nor invents:
+
+```markdown
+# Spec: <title>
+## Problem
+Why it is needed, the current state, how to reproduce it if it is a bug.
+## Requirements
+- **FR-001**: <one testable outcome>
+- **FR-002**: <at most a few more>
+## Out of scope
+- What this work will not touch.
+```
+
+- At least one `FR-` requirement is required (`create_feature` refuses otherwise). Keep it to 1–3 requirements; more than 3 requirements or 5 tasks raises `small_spec_grew` — consider a full feature.
+- Without `## Out of scope` you get a warning (`small_spec_no_scope`).
+- **Show the small spec to the user in chat and get their agreement** before creating it. That is the moment the input is fixed.
+- Then `mcp__plan-atlas__create_feature` with `title`, `spec_markdown` and `kind: "small"` (no checklist, no `set_track`). The server writes the spec active and confirmed, skips clarify / checklist / analyze, and creates `plan.md` with one task (`TASK-001`, covering every requirement). The result's `plan_id` is ready: go straight to `start_task`, do the work, `complete_task` with evidence, then `record_converge`. If the work grows, add tasks with `update_plan`.
 
 ## Exit and next
 

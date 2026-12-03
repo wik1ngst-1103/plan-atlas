@@ -7,11 +7,23 @@ description: Use whenever you plan, specify, or execute work — writing a spec 
 
 Plan Atlas is the single store for specs, implementation plans and the documents produced while doing the work. Use this skill any time a spec or plan is created or updated, and any time you execute a task from a plan.
 
-## Feature or plain plan?
+## Continuing work
 
-- **Feature (spec-driven workflow)** — the work changes behavior a user can see, or has two or more steps. Start with `atlas-specify` (`mcp__plan-atlas__create_feature`); the feature's single plan is created later with `create_plan` + `feature_id`.
-- **Plain plan** — small work: a small bug fix, a config change, a dependency bump, cleanup. Use `mcp__plan-atlas__create_plan` without `feature_id`, as described below.
-- Not sure which? Ask the user.
+When the user says continue / resume / "làm tiếp", or a session starts in a project with open work and the request does not name a specific piece of work, call `mcp__plan-atlas__resume` **before anything else** (no arguments: the current project; or `id` = a feature id or plan id). It derives where the work stands from the files and evidence, not from memory. Follow its `instructions` in order. With several open items and no choice from the user, ask which one to continue. Without the MCP server, `plan-atlas resume [ID]` prints the same brief.
+
+## Which path?
+
+Every piece of work goes through one of three paths. Decide at the start, in this order:
+
+| Work | Path | Created with |
+|---|---|---|
+| New behavior a user can see, or work with several steps | **Feature** | `atlas-specify` (`mcp__plan-atlas__create_feature`), later `create_plan` + `feature_id` |
+| Fixing behavior that departs from a requirement already in a spec | **Fix plan** | `mcp__plan-atlas__create_plan` + `fixes: ["FEAT-…/FR-…"]` |
+| Everything else: a bug where no requirement exists yet, config, a dependency bump, cleanup | **Small spec** | `mcp__plan-atlas__create_feature` + `kind: "small"` (see `atlas-specify`) |
+
+- **Search first.** Before choosing, look for a matching requirement with `mcp__plan-atlas__list_features` and `mcp__plan-atlas__search_plans` (read candidates with `get_feature`). Then state your proposal to the user — "this matches `FEAT-shop-003/FR-002`, I'll open a fix plan" or "no requirement matches, I'll write a small spec" — and create nothing until they agree.
+- A fix plan's `fixes` all point at requirements of **one** feature. Opening it revokes the manual confirmation of those requirements and reopens a converged feature; when the fix plan is done, run `atlas-converge` for that feature.
+- `create_plan` with neither `feature_id` nor `fixes` is **refused**: there is no unlinked path for new plans. Plans imported from files (`plan-atlas import`) stay as they are, as plans with no spec.
 
 ## Feature workflow
 
@@ -40,14 +52,14 @@ When superpowers skills fire, they map onto the steps: brainstorming → `atlas-
 
 ## Rules
 
-- **Plan Atlas is the single store.** Store specs, plans, checklists and docs only through the Plan Atlas tools. Never write them into the repository (for example `docs/superpowers/specs/`, `docs/superpowers/plans/`, `specs/`) — even if another skill or a project convention says so. This applies to plain plans too.
-- Tools (all from the `plan-atlas` MCP server):
-  - plans: `mcp__plan-atlas__list_plans`, `mcp__plan-atlas__search_plans`, `mcp__plan-atlas__get_plan`, `mcp__plan-atlas__get_taxonomy`, `mcp__plan-atlas__create_plan` (optional `feature_id`), `mcp__plan-atlas__update_plan`, `mcp__plan-atlas__start_task`, `mcp__plan-atlas__complete_task`;
-  - features: `mcp__plan-atlas__create_feature`, `mcp__plan-atlas__update_spec`, `mcp__plan-atlas__set_track`, `mcp__plan-atlas__get_feature`, `mcp__plan-atlas__list_features`, `mcp__plan-atlas__write_doc`, `mcp__plan-atlas__write_checklist`, `mcp__plan-atlas__record_converge`;
-  - project: `mcp__plan-atlas__get_constitution`, `mcp__plan-atlas__update_constitution`.
+- **Plan Atlas is the single store.** Store specs, plans, checklists and docs only through the Plan Atlas tools. Never write them into the repository (for example `docs/superpowers/specs/`, `docs/superpowers/plans/`, `specs/`) — even if another skill or a project convention says so. This applies to fix plans and small specs too.
+- Tools (19, all from the `plan-atlas` MCP server):
+  - plans: `mcp__plan-atlas__list_plans`, `mcp__plan-atlas__search_plans`, `mcp__plan-atlas__get_plan`, `mcp__plan-atlas__get_taxonomy`, `mcp__plan-atlas__create_plan` (`feature_id` or `fixes`, one of them required), `mcp__plan-atlas__update_plan`, `mcp__plan-atlas__start_task`, `mcp__plan-atlas__complete_task`;
+  - features: `mcp__plan-atlas__create_feature` (`kind: "small"` for a small spec), `mcp__plan-atlas__update_spec` (`reason` once the feature has a plan), `mcp__plan-atlas__set_track`, `mcp__plan-atlas__get_feature`, `mcp__plan-atlas__list_features`, `mcp__plan-atlas__write_doc`, `mcp__plan-atlas__write_checklist`, `mcp__plan-atlas__record_converge`;
+  - project: `mcp__plan-atlas__get_constitution`, `mcp__plan-atlas__update_constitution`, `mcp__plan-atlas__resume`.
 - These tools may be deferred — load them with ToolSearch first (for example `select:mcp__plan-atlas__create_plan`); deferred is not unavailable.
-- Every plan MUST be registered with `mcp__plan-atlas__create_plan`. Plan Atlas stores its own copy under `~/.plan-atlas`; do not write files there yourself.
-- Plan mode: while in plan mode, follow plan mode (write the plan file it asks for and call ExitPlanMode). After the plan is approved, call `mcp__plan-atlas__create_plan` with the approved plan before starting work.
+- Every plan MUST be registered with `mcp__plan-atlas__create_plan`, linked to a spec (`feature_id`) or to the requirements it fixes (`fixes`); a small spec's plan is created by `create_feature` itself. Plan Atlas stores its own copy under `~/.plan-atlas`; do not write files there yourself.
+- Plan mode: while in plan mode, follow plan mode (write the plan file it asks for and call ExitPlanMode). After the plan is approved, pick its path (see "Which path?") and register it: `create_plan` with `feature_id` or `fixes`, or a small spec first. Do this before starting work.
 - Before `create_plan`: call `get_taxonomy` (tags must come from it) and `search_plans` with the plan's topic and likely tags. List every relevant plan you find under `related`.
 - Revise an existing plan with `update_plan` (send the full Markdown). Use `list_plans` / `get_plan` to read plans.
 - If a tool returns `warnings`, fix them with `update_plan`.
@@ -107,7 +119,7 @@ Score every task 1–5. `model`/`effort` may be omitted; they default from compl
 ## Executing tasks
 
 1. Right before working on a task, call `mcp__plan-atlas__start_task` (plan_id, task_id).
-2. When it is finished and verified, call `mcp__plan-atlas__complete_task`. Passing `evidence` is optional but encouraged, plain plans included: `commits` you made for the task and `checks`, each check command exactly as you ran it with the Bash tool, not piped. Plan Atlas verifies them and records the task's level (`claimed`, `implemented` or `verified`); if a declared check last failed, the call is refused — fix it and run the check again rather than dropping it.
+2. When it is finished and verified, call `mcp__plan-atlas__complete_task`. Passing `evidence` is optional but encouraged, fix plans included: `commits` you made for the task and `checks`, each check command exactly as you ran it with the Bash tool, not piped. Plan Atlas verifies them and records the task's level (`claimed`, `implemented` or `verified`); if a declared check last failed, the call is refused — fix it and run the check again rather than dropping it.
 3. Only if the `plan-atlas` MCP server is genuinely not configured (not merely deferred), run `plan-atlas task start <PLAN-ID> <TASK-ID>` and `plan-atlas task done <PLAN-ID> <TASK-ID>` (with `--commit <sha>` and `--check "<command>"`, both repeatable) instead.
 4. When dispatching a subagent for a task with the Agent tool, pass the task's model (from `get_plan`: the task's explicit `model`/`effort`, otherwise the complexity default above; a task without complexity counts as 3). Mention the effort in the prompt if the tool has no effort parameter.
 

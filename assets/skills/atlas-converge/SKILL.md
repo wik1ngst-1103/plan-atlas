@@ -21,7 +21,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
    - `missing` — specified but not implemented;
    - `partial` — implemented incompletely;
    - `contradicts` — implemented differently from the spec;
-   - `unrequested` — implemented but not in the spec (remove it, or with the user's agreement add it to the spec with `update_spec`).
+   - `unrequested` — implemented but not in the spec (remove it, or with the user's agreement add it to the spec with `update_spec`; the spec is locked once the feature has a plan, so pass a `reason` — the change is logged, and changed or removed requirements lose their confirmation and older evidence).
 4. If there are gaps, append one task per gap at the end of `## 04. Task Breakdown`, numbering on from the last task, and save the full plan with `mcp__plan-atlas__update_plan`:
 
 ```markdown
@@ -36,6 +36,10 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 ```
 
 5. Record the round: `mcp__plan-atlas__record_converge` (`feature_id`, `gaps` = number of gaps found). Optionally save the round's evidence with `mcp__plan-atlas__write_doc` (`path: "docs/converge-round-<N>.md"`, `step: "converge"`).
+
+## After a fix plan
+
+When every task of a fix plan is `done`, run this skill for the feature it fixes (the feature id in its `fixes`): the fixed requirements count the fix plan's tasks and evidence, and the feature converges again only when they are `verified`.
 
 ## Loop and exit
 
