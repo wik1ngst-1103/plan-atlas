@@ -54,6 +54,8 @@ struct Mcp {
     next_id: u64,
     /// Responses read while waiting for a different id.
     pending: HashMap<u64, Value>,
+    /// The `initialize` result (server info and instructions).
+    init: Value,
 }
 
 impl Mcp {
@@ -89,6 +91,7 @@ impl Mcp {
             lines: rx,
             next_id: 1,
             pending: HashMap::new(),
+            init: Value::Null,
         };
         let init = mcp.request(
             "initialize",
@@ -99,6 +102,7 @@ impl Mcp {
             }),
         );
         assert!(init.get("result").is_some(), "initialize failed: {init}");
+        mcp.init = init["result"].clone();
         mcp.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
         mcp
     }
@@ -1432,4 +1436,16 @@ fn resume_tool_returns_the_brief_for_the_default_project() {
     );
     let (err, out) = mcp.call("resume", json!({ "id": "PLAN-my-repo-404" }));
     assert!(err, "{out}");
+}
+
+#[test]
+fn server_instructions_say_to_resume_first() {
+    let env = Env::new();
+    let mcp = Mcp::start(&env);
+    let text = mcp.init["instructions"].as_str().unwrap();
+    assert!(text.contains("call resume first"), "{text}");
+    assert!(
+        text.contains("fixes") && text.contains("kind \"small\""),
+        "{text}"
+    );
 }

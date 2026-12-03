@@ -52,7 +52,9 @@ that departs from a requirement already in a spec: a fix plan (create_plan with 
 dependency bumps, cleanup): a small spec (create_feature with kind \"small\"). Search \
 list_features / search_plans for a matching requirement first, propose the path to the user and \
 get their yes before creating anything. The spec, checklists and design docs live in Plan Atlas, \
-never in the repository.";
+never in the repository.\n\n\
+When the user asks to continue or resume, or a session starts in a project with open work, call \
+resume first and follow its instructions.";
 
 const CREATE_PLAN_DESC: &str = "Create a new plan file and index it. Returns {plan_id, path, \
 warnings}. Before calling: call get_taxonomy (every tag must be one of its tags) and \
