@@ -639,6 +639,28 @@ fn change_is_logged_with_reason_and_ids() {
     assert_eq!(fresh.meta.changes, out.meta.changes);
 }
 
+/// `HH:MM:SS.mmm` then the offset: a change and a completion in the same
+/// second still order correctly.
+fn has_millis(at: &str) -> bool {
+    let time = at.split('T').nth(1).unwrap_or_default();
+    let b = time.as_bytes();
+    b.len() > 12
+        && b[8] == b'.'
+        && b[9..12].iter().all(u8::is_ascii_digit)
+        && !b[12].is_ascii_digit()
+}
+
+#[test]
+fn change_time_has_milliseconds() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, Some("Limit cut to 1000")).unwrap();
+    let at = &out.meta.changes[0].at;
+    assert!(has_millis(at), "{at}");
+    assert!(plan_atlas::lineage::rfc3339_nanos(at).is_some(), "{at}");
+}
+
 #[test]
 fn edit_touching_no_requirement_is_logged_empty() {
     let env = Env::new();

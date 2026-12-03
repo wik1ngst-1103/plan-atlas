@@ -319,7 +319,7 @@ pub fn update_spec_op(
             let revoked: Vec<String> = changed.iter().chain(&removed).cloned().collect();
             revoke_confirmations(dir, &revoked)?;
             meta.changes.push(SpecChange {
-                at: crate::feature::local_rfc3339(crate::store::now_ms()),
+                at: crate::feature::local_rfc3339_millis(crate::store::now_ms()),
                 reason: reason.to_string(),
                 added,
                 removed,

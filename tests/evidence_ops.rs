@@ -201,6 +201,19 @@ fn completing_without_evidence_writes_empty_completion() {
 }
 
 #[test]
+fn completion_time_has_milliseconds() {
+    let env = Env::new();
+    env.complete(None, None).unwrap();
+    let at = env.current().at;
+    let time = at.split('T').nth(1).unwrap_or_default().as_bytes().to_vec();
+    assert!(
+        time.len() > 12 && time[8] == b'.' && time[9..12].iter().all(u8::is_ascii_digit),
+        "{at}"
+    );
+    assert!(plan_atlas::lineage::rfc3339_nanos(&at).is_some(), "{at}");
+}
+
+#[test]
 fn verified_commit_makes_task_implemented() {
     let env = Env::new();
     let repo = tempfile::tempdir().unwrap();

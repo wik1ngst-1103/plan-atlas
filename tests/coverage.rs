@@ -527,3 +527,15 @@ fn evidence_newer_than_the_change_counts() {
     let cov = derive(&spec(&["FR-001"]), Some(&main), &ev, &none());
     assert_eq!(cov.requirements[0].changed_at, None);
 }
+
+#[test]
+fn change_later_in_the_same_second_drops_the_evidence() {
+    let (main, ev) = verified_main(); // completion at 2026-12-03T10:00:00+07:00
+    let changed: BTreeMap<String, String> = [(
+        "FR-001".to_string(),
+        "2026-12-03T10:00:00.500+07:00".to_string(),
+    )]
+    .into();
+    let cov = derive_coverage(&spec(&["FR-001"]), Some(&main), &ev, &none(), &[], &changed);
+    assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
+}

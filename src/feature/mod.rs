@@ -35,6 +35,16 @@ pub fn local_today() -> String {
     format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
 }
 
+/// Like [`local_rfc3339`] with milliseconds, e.g.
+/// `2026-12-03T10:21:44.123+07:00`. Completions and spec changes use it so a
+/// change made in the same second as a completion still orders after it
+/// (spec-lineage §6).
+pub fn local_rfc3339_millis(ms: i64) -> String {
+    let s = local_rfc3339(ms);
+    let (time, offset) = s.split_at(19);
+    format!("{time}.{:03}{offset}", ms.rem_euclid(1000))
+}
+
 /// Unix milliseconds as RFC 3339 in the local offset (UTC if not
 /// initialised), e.g. `2026-12-03T10:21:44+07:00`.
 pub fn local_rfc3339(ms: i64) -> String {

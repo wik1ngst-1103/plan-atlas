@@ -7,7 +7,7 @@ use super::model::{CheckEvidence, CheckResult, CommitEvidence, Completion, TaskL
 use super::store::{append_completion, completions_path, read_completions};
 use super::verify::{cmd_hash, verify_commit};
 use crate::config::Paths;
-use crate::feature::local_rfc3339;
+use crate::feature::{local_rfc3339, local_rfc3339_millis};
 use crate::index::index_file;
 use crate::ops::{OpError, lock_dir, safe_plan_path, valid_id};
 use crate::plan::{Plan, TaskStatus, WriteError, parse_plan, set_task_status, write_atomic};
@@ -115,7 +115,7 @@ pub fn complete_task_op(
 
     let mut completion = Completion {
         task: task_id.to_string(),
-        at: local_rfc3339(now_ms()),
+        at: local_rfc3339_millis(now_ms()),
         via,
         covers: task.covers.clone(),
         commits: vec![],
@@ -247,7 +247,7 @@ pub fn note_status_changes(
         if task.status == TaskStatus::Done && before != Some(TaskStatus::Done) {
             let completion = Completion {
                 task: task.id.clone(),
-                at: local_rfc3339(now_ms()),
+                at: local_rfc3339_millis(now_ms()),
                 via: Via::Plan,
                 covers: task.covers.clone(),
                 commits: vec![],
