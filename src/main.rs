@@ -87,6 +87,9 @@ fn main() -> ExitCode {
         plan_atlas::events::run_hook(std::io::stdin(), &plan_atlas::config::Paths::resolve());
         return ExitCode::SUCCESS;
     }
+    // Still single-threaded: read the local offset now, so evidence written
+    // by every command (CLI, MCP, server) is timestamped in local time.
+    plan_atlas::feature::init_local_offset();
     let cli = Cli::parse();
     let command = cli.command.unwrap_or(Command::Serve(cli.serve));
     match run(command) {
@@ -114,7 +117,6 @@ fn run(command: Command) -> Result<(), String> {
 }
 
 fn run_serve(args: ServeArgs) -> Result<(), String> {
-    plan_atlas::feature::init_local_offset();
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()

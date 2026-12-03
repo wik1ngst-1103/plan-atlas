@@ -212,3 +212,38 @@ fn task_done_exits_nonzero_when_refused() {
         "{text}"
     );
 }
+
+/// Completion times are written in the machine's local offset (spec §4.2:
+/// `"at":"2026-12-03T10:21:44+07:00"`), not in UTC, for every command.
+#[test]
+fn task_done_records_time_in_local_offset() {
+    let (dir, paths) = indexed_home();
+    let mut cmd = bin();
+    // Unix: pin the zone for the child. Windows ignores TZ; read the machine's.
+    #[cfg(unix)]
+    let expected = {
+        cmd.env("TZ", "Etc/GMT-7");
+        "+07:00".to_string()
+    };
+    #[cfg(not(unix))]
+    let expected = {
+        let o = time::UtcOffset::current_local_offset().unwrap();
+        let (h, m, _) = o.as_hms();
+        let sign = if o.is_negative() { '-' } else { '+' };
+        format!("{sign}{:02}:{:02}", h.unsigned_abs(), m.unsigned_abs())
+    };
+    cmd.args(["task", "done", "PLAN-auth-gateway-001", "TASK-003"])
+        .env("PLAN_ATLAS_HOME", &paths.home)
+        .current_dir(dir.path())
+        .assert()
+        .success();
+    let file = paths
+        .plans
+        .join("auth-gateway/evidence/PLAN-auth-gateway-001.jsonl");
+    let c = plan_atlas::evidence::read_completions(&file).0["TASK-003"].clone();
+    assert!(
+        c.at.ends_with(&expected),
+        "{} should end with {expected}",
+        c.at
+    );
+}
