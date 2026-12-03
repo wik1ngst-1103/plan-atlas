@@ -75,6 +75,21 @@ impl Env {
     }
 }
 
+/// Confirm requirements by hand, as the Coverage tab does (spec §4.1).
+fn confirm(f: &Feature, ids: &[&str], confirmed: bool) {
+    for id in ids {
+        plan_atlas::evidence::append_confirmation(
+            &plan_atlas::evidence::confirmations_path(&f.dir),
+            &plan_atlas::evidence::Confirmation {
+                requirement: id.to_string(),
+                confirmed,
+                at: "2026-12-03T11:00:00+07:00".into(),
+            },
+        )
+        .unwrap();
+    }
+}
+
 fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
@@ -106,7 +121,9 @@ fn update_spec_keeps_track() {
     let (s, t, p) = (&env.store, &env.tax, &env.paths);
     let reasons = BTreeMap::from([("clarify".to_string(), "2 open".to_string())]);
     set_track_op(s, t, p, id, vec![OptStep::Clarify], reasons, true, TODAY).unwrap();
-    record_converge_op(s, t, p, id, 0, "2026-12-03").unwrap();
+    confirm(&f, &["FR-001"], true);
+    let c = record_converge_op(s, t, p, id, 0, "2026-12-03").unwrap();
+    assert_eq!(c.meta.status, FeatureStatus::Converged);
 
     // Claude sends a body with its own (stale) frontmatter.
     let md = "---\ntitle: Reviews v2\ntrack: {proposed: []}\nstatus: draft\n---\n# Reviews\n\nNew body.\n";
@@ -131,6 +148,7 @@ fn update_spec_same_body_keeps_converged() {
     let env = Env::new();
     let f = env.create("Reviews");
     let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    confirm(&f, &["FR-001"], true);
     record_converge_op(s, t, p, &f.meta.id, 0, TODAY).unwrap();
     let out = update_spec_op(s, t, p, &f.meta.id, SPEC).unwrap();
     assert_eq!(out.meta.status, FeatureStatus::Converged);
@@ -323,6 +341,7 @@ fn record_converge_status_transitions() {
     let f = env.create("Reviews");
     let id = &f.meta.id;
     let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    confirm(&f, &["FR-001"], true);
     let r1 = record_converge_op(s, t, p, id, 4, "2026-12-03").unwrap();
     assert_eq!(r1.meta.status, FeatureStatus::Active);
     let r2 = record_converge_op(s, t, p, id, 0, "2026-12-04").unwrap();
@@ -433,4 +452,71 @@ fn write_doc_rejects_evidence_paths() {
         assert!(matches!(r, Err(OpError::Invalid(_))), "{bad}: {r:?}");
     }
     assert!(!f.dir.join("evidence").exists());
+}
+
+// --- converge gate (spec §6) ---
+
+const SPEC2: &str = "# Feature Specification: Product reviews
+
+## Requirements
+- **FR-001**: Shoppers can post a review.
+- **SC-001**: 90% finish in under 2 minutes.
+";
+
+fn create2(env: &Env) -> Feature {
+    create_feature_op(
+        &env.store, &env.tax, &env.paths, "shop", "Reviews", None, SPEC2, None, TODAY,
+    )
+    .unwrap()
+}
+
+#[test]
+fn zero_gaps_with_unverified_requirements_stays_active() {
+    let env = Env::new();
+    let f = create2(&env);
+    let out = record_converge_op(&env.store, &env.tax, &env.paths, &f.meta.id, 0, TODAY).unwrap();
+    let round = out.meta.converge.last().unwrap();
+    assert_eq!((round.gaps, round.unverified), (0, 2));
+    assert_eq!(out.meta.status, FeatureStatus::Active);
+}
+
+#[test]
+fn zero_gaps_and_all_verified_converges() {
+    let env = Env::new();
+    let f = create2(&env);
+    confirm(&f, &["FR-001", "SC-001"], true);
+    let out = record_converge_op(&env.store, &env.tax, &env.paths, &f.meta.id, 0, TODAY).unwrap();
+    assert_eq!(out.meta.converge.last().unwrap().unverified, 0);
+    assert_eq!(out.meta.status, FeatureStatus::Converged);
+}
+
+#[test]
+fn gaps_with_all_verified_stays_active() {
+    let env = Env::new();
+    let f = create2(&env);
+    confirm(&f, &["FR-001", "SC-001"], true);
+    let out = record_converge_op(&env.store, &env.tax, &env.paths, &f.meta.id, 1, TODAY).unwrap();
+    let round = out.meta.converge.last().unwrap();
+    assert_eq!((round.gaps, round.unverified), (1, 0));
+    assert_eq!(out.meta.status, FeatureStatus::Active);
+}
+
+#[test]
+fn confirming_the_last_requirement_does_not_change_status() {
+    let env = Env::new();
+    let f = create2(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    confirm(&f, &["FR-001"], true);
+    let out = record_converge_op(s, t, p, &f.meta.id, 0, TODAY).unwrap();
+    assert_eq!(out.meta.converge.last().unwrap().unverified, 1);
+    assert_eq!(out.meta.status, FeatureStatus::Active);
+
+    confirm(&f, &["SC-001"], true);
+    plan_atlas::index::index_feature_dir(s, t, &f.dir).unwrap();
+    let now = s.get_feature(&f.meta.id).unwrap().unwrap();
+    assert_eq!(now.derived.coverage.unverified(), 0);
+    assert_eq!(now.meta.status, FeatureStatus::Active);
+
+    let out = record_converge_op(s, t, p, &f.meta.id, 0, TODAY).unwrap();
+    assert_eq!(out.meta.status, FeatureStatus::Converged);
 }

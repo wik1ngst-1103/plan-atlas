@@ -965,3 +965,35 @@ fn tool_list_still_has_18_tools() {
         "{complete}"
     );
 }
+
+#[test]
+fn record_converge_lists_open_requirements() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let (err, f) = mcp.call(
+        "create_feature",
+        json!({ "title": "Product reviews", "spec_markdown":
+            "# Feature Specification: Reviews\n\n## Requirements\n- **FR-001**: Post a review.\n- **FR-002**: Reply to a review.\n" }),
+    );
+    assert!(!err, "{f}");
+    let id = f["meta"]["id"].as_str().unwrap().to_string();
+    let plan = FULL_PLAN.replace("- status: todo\n", "- status: todo\n- covers: FR-001\n");
+    let (err, p) = mcp.call("create_plan", json!({ "markdown": plan, "feature_id": id }));
+    assert!(!err, "{p}");
+
+    let (err, out) = mcp.call("record_converge", json!({ "feature_id": id, "gaps": 0 }));
+    assert!(!err, "{out}");
+    assert_eq!(out["meta"]["status"], "active");
+    assert_eq!(out["unverified"], 2);
+    let open = out["open_requirements"].as_array().unwrap();
+    assert_eq!(open.len(), 2);
+    assert_eq!(open[0]["id"], "FR-001");
+    assert_eq!(open[0]["state"], "planned");
+    assert_eq!(open[0]["tasks"], json!(["TASK-001"]));
+    assert_eq!(open[1]["id"], "FR-002");
+    assert_eq!(open[1]["state"], "uncovered");
+    for r in open {
+        assert!(r["next"].as_str().is_some_and(|n| n.len() > 10), "{r}");
+    }
+    assert_eq!(out["meta"]["converge"][0]["unverified"], 2);
+}

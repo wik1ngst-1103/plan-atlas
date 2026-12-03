@@ -88,6 +88,10 @@ pub struct Track {
 pub struct ConvergeRound {
     pub round: u32,
     pub gaps: u32,
+    /// Requirements not `verified` when the round was recorded (spec §6).
+    /// Rounds written before 0.4 have none and read as 0.
+    #[serde(default)]
+    pub unverified: u32,
     pub at: String,
 }
 

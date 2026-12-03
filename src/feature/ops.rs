@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::{Mapping, Value};
 
-use super::load::Feature;
+use super::load::{Feature, load_feature};
 use super::model::{ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, Step, Track};
 use super::parse::{parse_checklist, parse_spec};
 use super::state::tasks_hash;
@@ -435,14 +435,18 @@ pub fn record_converge_op(
 ) -> Result<Feature, OpError> {
     with_feature(store, tax, paths, feature_id, |dir| {
         let (text, spec) = read_spec(dir)?;
+        // Requirements not verified right now, from the files (spec §6).
+        let (fresh, _) = load_feature(tax, dir).map_err(OpError::internal)?;
+        let unverified = fresh.derived.coverage.unverified();
         let mut meta = spec.meta;
         let round = meta.converge.last().map_or(0, |r| r.round) + 1;
         meta.converge.push(ConvergeRound {
             round,
             gaps,
+            unverified,
             at: today.to_string(),
         });
-        meta.status = if gaps == 0 {
+        meta.status = if gaps == 0 && unverified == 0 {
             FeatureStatus::Converged
         } else {
             FeatureStatus::Active

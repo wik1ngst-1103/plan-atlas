@@ -40,7 +40,7 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
       confirmed: true,
       confirmed_at: '2026-12-01',
     },
-    converge: [{ round: 1, gaps: 2, at: '2026-12-02' }],
+    converge: [{ round: 1, gaps: 2, unverified: 0, at: '2026-12-02' }],
   };
   return {
     meta,

@@ -18,6 +18,8 @@ use time::{OffsetDateTime, UtcOffset};
 use crate::config::Paths;
 use crate::evidence::ops::{EvidenceInput, complete_task_op, note_status_changes};
 use crate::evidence::{TaskLevel, Via};
+use crate::feature::Feature;
+use crate::feature::coverage::ReqState;
 use crate::feature::layout::is_feature_dir_name;
 use crate::feature::model::{OptStep, Step};
 use crate::feature::ops::{
@@ -620,6 +622,56 @@ fn taxonomy(tax: &Taxonomy) -> TaxonomyOut<'_> {
     }
 }
 
+#[derive(Debug, Serialize)]
+struct OpenRequirement {
+    id: String,
+    state: ReqState,
+    tasks: Vec<String>,
+    /// What to do about it, in one sentence.
+    next: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+struct ConvergeOut {
+    #[serde(flatten)]
+    feature: Feature,
+    unverified: u32,
+    open_requirements: Vec<OpenRequirement>,
+}
+
+fn next_step(state: ReqState) -> &'static str {
+    match state {
+        ReqState::Uncovered => "No task covers it: add a task that covers it with update_plan.",
+        ReqState::Planned => "Finish the tasks that cover it, then complete them with evidence.",
+        ReqState::Claimed | ReqState::Implemented => {
+            "Run a check that exercises it and complete the covering task again with that check \
+             as evidence, or ask the user to confirm it on the Coverage tab."
+        }
+        ReqState::Verified => "",
+    }
+}
+
+/// `record_converge` result: the feature plus every requirement not verified.
+fn converge_out(feature: Feature) -> ConvergeOut {
+    let cov = &feature.derived.coverage;
+    let open_requirements = cov
+        .requirements
+        .iter()
+        .filter(|r| r.state != ReqState::Verified)
+        .map(|r| OpenRequirement {
+            id: r.id.clone(),
+            state: r.state,
+            tasks: r.tasks.clone(),
+            next: next_step(r.state),
+        })
+        .collect();
+    ConvergeOut {
+        unverified: cov.unverified(),
+        open_requirements,
+        feature,
+    }
+}
+
 fn to_result<T: Serialize>(r: Result<T, OpError>) -> CallToolResult {
     let text = r.and_then(|v| serde_json::to_string(&v).map_err(OpError::internal));
     match text {
@@ -888,8 +940,12 @@ items are never removed or ticked; the user ticks them in the web app."
 
     #[tool(
         description = "Record a converge round (comparing the finished work against the spec): \
-`gaps` is the number of gaps found. gaps=0 marks the feature converged; gaps>0 keeps it active \
-(create tasks for the gaps with update_plan). Only run a gaps=0 round once every task is done."
+`gaps` is the number of gaps found. Plan Atlas also counts the requirements that are not \
+`verified` by evidence (`unverified`). The feature becomes converged only when gaps=0 and \
+unverified=0; otherwise it stays active (create tasks for the gaps with update_plan). Returns the \
+feature plus `unverified` and `open_requirements` ({id, state, tasks, next}): each requirement \
+not verified, with what to do next. Only run a gaps=0 round once every task is done; after the \
+user confirms requirements on the Coverage tab, call record_converge again."
     )]
     async fn record_converge(
         &self,
@@ -904,6 +960,7 @@ items are never removed or ticked; the user ticks them in the web app."
                 args.gaps,
                 &ctx.today(),
             )
+            .map(converge_out)
         })
         .await
     }

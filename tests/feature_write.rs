@@ -55,6 +55,7 @@ fn frontmatter_keeps_track() {
         converge: vec![ConvergeRound {
             round: 1,
             gaps: 2,
+            unverified: 0,
             at: "t".into(),
         }],
     };
