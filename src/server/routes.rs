@@ -343,7 +343,16 @@ async fn patch_task(
     let live = s.live.clone();
     let (pid, tid) = (plan_id.clone(), task_id.clone());
     let plan = blocking(move || {
-        set_task_status_op(&s.store, &s.tax, &s.paths, &pid, &tid, status).map_err(|e| match e {
+        set_task_status_op(
+            &s.store,
+            &s.tax,
+            &s.paths,
+            &pid,
+            &tid,
+            status,
+            crate::evidence::Via::Web,
+        )
+        .map_err(|e| match e {
             OpError::NotFound(_) => ApiError::NotFound,
             OpError::Invalid(m) => ApiError::BadRequest(m),
             OpError::Internal(m) => ApiError::internal(m),

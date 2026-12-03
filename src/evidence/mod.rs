@@ -2,6 +2,7 @@
 //! (`evidence/<plan_id>.jsonl`) and per feature (`evidence/confirmations.jsonl`).
 
 pub mod model;
+pub mod ops;
 pub mod store;
 pub mod verify;
 

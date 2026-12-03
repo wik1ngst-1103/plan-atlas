@@ -421,3 +421,16 @@ fn write_checklist_requires_items() {
     let r = write_checklist_op(s, t, p, &f.meta.id, "security", fenced);
     assert!(matches!(r, Err(OpError::Invalid(_))), "{r:?}");
 }
+
+#[test]
+fn write_doc_rejects_evidence_paths() {
+    let env = Env::new();
+    let f = env.create("Reviews");
+    for bad in ["evidence/x.md", "evidence/PLAN-shop-001.jsonl"] {
+        let r = write_doc_op(
+            &env.store, &env.tax, &env.paths, &f.meta.id, bad, "# X\n", None, None,
+        );
+        assert!(matches!(r, Err(OpError::Invalid(_))), "{bad}: {r:?}");
+    }
+    assert!(!f.dir.join("evidence").exists());
+}

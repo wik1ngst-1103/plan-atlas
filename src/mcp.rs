@@ -901,6 +901,7 @@ the task; returns the updated plan."
                 &args.plan_id,
                 &args.task_id,
                 TaskStatus::InProgress,
+                crate::evidence::Via::Mcp,
             )
         })
         .await
@@ -922,6 +923,7 @@ returns the updated plan."
                 &args.plan_id,
                 &args.task_id,
                 TaskStatus::Done,
+                crate::evidence::Via::Mcp,
             )
         })
         .await

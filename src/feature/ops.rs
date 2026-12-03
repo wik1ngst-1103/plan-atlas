@@ -244,6 +244,12 @@ pub fn set_track_op(
 
 /// `rel_path` if it is one of the docs `write_doc` may write.
 fn check_doc_path(rel_path: &str) -> Result<(), OpError> {
+    // Evidence is written by the server only (spec §4.1).
+    if rel_path.split(['/', '\\']).next() == Some(crate::evidence::EVIDENCE_DIR) {
+        return Err(OpError::Invalid(format!(
+            "invalid doc path {rel_path:?}: evidence/ is managed by Plan Atlas"
+        )));
+    }
     let ok = TOP_DOCS.contains(&rel_path)
         || rel_path.split_once('/').is_some_and(|(d, f)| {
             DOC_DIRS.contains(&d) && f.strip_suffix(".md").is_some_and(valid_name)

@@ -4,6 +4,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::config::Paths;
+use crate::evidence::Via;
+use crate::evidence::ops::complete_task_op;
 use crate::index::index_file;
 use crate::plan::{Plan, TaskStatus, WriteError, set_task_status, write_atomic};
 use crate::store::Store;
@@ -102,6 +104,10 @@ fn open_lock_file(dir: &Path) -> Result<std::fs::File, OpError> {
 
 /// Under the plan directory's lock: read → set the task's status line →
 /// atomic write → reindex; returns the freshly indexed plan.
+///
+/// `Done` goes through [`complete_task_op`] without evidence, so every path
+/// into `done` writes a completion record (spec §4.2). `InProgress` records a
+/// start marker after the write (spec §7.2).
 pub fn set_task_status_op(
     store: &Store,
     tax: &Taxonomy,
@@ -109,7 +115,12 @@ pub fn set_task_status_op(
     plan_id: &str,
     task_id: &str,
     status: TaskStatus,
+    via: Via,
 ) -> Result<Plan, OpError> {
+    if status == TaskStatus::Done {
+        return complete_task_op(store, tax, paths, plan_id, task_id, None, via, None)
+            .map(|o| o.plan);
+    }
     if !valid_id(task_id) {
         return Err(OpError::NotFound(format!("task not found: {task_id}")));
     }
@@ -129,6 +140,11 @@ pub fn set_task_status_op(
     let id = index_file(store, tax, &paths.plans, &path)
         .map_err(OpError::internal)?
         .unwrap_or_else(|| plan_id.to_string());
+    if status == TaskStatus::InProgress {
+        store
+            .insert_task_start(plan_id, task_id, crate::store::now_ms())
+            .map_err(OpError::internal)?;
+    }
     store
         .get_plan(&id)
         .map_err(OpError::internal)?

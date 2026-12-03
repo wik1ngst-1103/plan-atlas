@@ -154,8 +154,16 @@ fn run_task(action: TaskAction) -> Result<(), String> {
     let tax = plan_atlas::taxonomy::Taxonomy::load(&paths);
     let store = plan_atlas::store::Store::open(&paths.db, std::sync::Arc::new(tax.clone()))
         .map_err(|e| format!("{e:#}"))?;
-    plan_atlas::ops::set_task_status_op(&store, &tax, &paths, &plan_id, &task_id, status)
-        .map_err(|e| e.to_string())?;
+    plan_atlas::ops::set_task_status_op(
+        &store,
+        &tax,
+        &paths,
+        &plan_id,
+        &task_id,
+        status,
+        plan_atlas::evidence::Via::Cli,
+    )
+    .map_err(|e| e.to_string())?;
     println!("{task_id} \u{2192} {label}");
     Ok(())
 }
