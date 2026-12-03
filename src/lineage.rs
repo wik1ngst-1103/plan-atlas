@@ -217,12 +217,14 @@ pub fn diff_requirements(
     (added, removed, changed)
 }
 
-/// Latest change time per requirement id that appears in some `changed`
-/// list, compared as instants (texts that do not parse lose to ones that do).
+/// Latest change time per requirement id that appears in some `changed` or
+/// `added` list, compared as instants (texts that do not parse lose to ones
+/// that do). `added` counts too: a requirement removed and added back must not
+/// inherit evidence recorded before it existed (spec-lineage §2).
 pub fn requirement_changed_at(changes: &[SpecChange]) -> BTreeMap<String, String> {
     let mut out: BTreeMap<String, String> = BTreeMap::new();
     for c in changes {
-        for id in &c.changed {
+        for id in c.changed.iter().chain(&c.added) {
             let later = match out.get(id) {
                 None => true,
                 Some(prev) => rfc3339_nanos(&c.at) > rfc3339_nanos(prev),

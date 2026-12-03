@@ -99,3 +99,15 @@ fn changed_at_keeps_the_latest_time_per_requirement() {
     assert_eq!(at["FR-002"], "2026-12-05T09:00:00+07:00");
     assert_eq!(at.len(), 2);
 }
+
+#[test]
+fn re_added_requirement_gets_a_change_time() {
+    // FR-002 removed, then added back with new text: evidence recorded before
+    // it was added cannot prove the new text.
+    let mut removed = change("2026-12-05T09:00:00+07:00", &[]);
+    removed.removed = vec!["FR-002".into()];
+    let mut added = change("2026-12-06T09:00:00+07:00", &[]);
+    added.added = vec!["FR-002".into()];
+    let at = requirement_changed_at(&[removed, added]);
+    assert_eq!(at["FR-002"], "2026-12-06T09:00:00+07:00");
+}
