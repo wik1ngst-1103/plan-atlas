@@ -1154,3 +1154,33 @@ async fn plain_plan_detail_warns_about_a_damaged_evidence_file() {
         .collect();
     assert_eq!(codes.len(), 1, "{v}");
 }
+
+#[tokio::test]
+async fn confirm_with_open_fix_is_400() {
+    let e = env();
+    let (id, _) = make_cov_feature(&e, true);
+    let fix = e.paths.plans.join("shop/fix.md");
+    std::fs::write(
+        &fix,
+        format!(
+            "---\nid: PLAN-shop-021\nproject: shop\ntitle: Fix\nfixes: [{id}/FR-001]\n---\n## 04. Task Breakdown\n\n### TASK-001: Fix\n- status: todo\n"
+        ),
+    )
+    .unwrap();
+    plan_atlas::index::index_file(&e.state.store, &e.state.tax, &e.paths.plans, &fix).unwrap();
+    let (st, v) = call(
+        &e.app,
+        patch_json(
+            &format!("/api/features/{id}/requirements/FR-001"),
+            r#"{"confirmed":true}"#,
+            true,
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v.to_string().contains("PLAN-shop-021"), "{v}");
+    let (_, f) = call(&e.app, get(&format!("/api/features/{id}"))).await;
+    let r = req_state(&f["feature"], "FR-001");
+    assert_eq!(r["fix_plans"], serde_json::json!(["PLAN-shop-021"]));
+    assert_eq!(f["feature"]["fix_plans"][0]["plan_id"], "PLAN-shop-021");
+}

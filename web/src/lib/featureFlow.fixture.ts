@@ -134,9 +134,9 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
       // Matches makePlan(): TASK-001 (done) covers FR-001, TASK-002/003 cover FR-003.
       coverage: {
         requirements: [
-          { id: 'FR-001', state: 'claimed', tasks: ['TASK-001', 'TASK-003'], confirmed: false },
-          { id: 'FR-003', state: 'planned', tasks: ['TASK-002', 'TASK-003'], confirmed: false },
-          { id: 'FR-004', state: 'uncovered', tasks: [], confirmed: false },
+          { id: 'FR-001', state: 'claimed', tasks: ['TASK-001', 'TASK-003'], confirmed: false, fix_plans: [] },
+          { id: 'FR-003', state: 'planned', tasks: ['TASK-002', 'TASK-003'], confirmed: false, fix_plans: [] },
+          { id: 'FR-004', state: 'uncovered', tasks: [], confirmed: false, fix_plans: [] },
         ],
         counts: { uncovered: 1, planned: 1, claimed: 1, implemented: 0, verified: 0 },
       },
@@ -144,6 +144,7 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
     dir: '/x',
     has_constitution: false,
     evidence: [],
+    fix_plans: [],
     ...over,
   };
 }

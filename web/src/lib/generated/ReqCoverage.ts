@@ -3,10 +3,16 @@ import type { ReqState } from "./ReqState";
 
 export type ReqCoverage = { id: string, state: ReqState, 
 /**
- * Covering task ids, in plan order.
+ * Covering task ids, in plan order; tasks of fix plans follow as
+ * `<plan id>/<task id>`.
  */
 tasks: Array<string>, 
 /**
  * The user's latest confirmation is `confirmed: true`.
  */
-confirmed: boolean, };
+confirmed: boolean, 
+/**
+ * Ids of the fix plans pointing at this requirement, in plan-id order
+ * (spec-lineage §5.2).
+ */
+fix_plans: Array<string>, };

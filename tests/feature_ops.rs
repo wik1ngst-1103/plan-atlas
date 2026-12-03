@@ -520,3 +520,30 @@ fn confirming_the_last_requirement_does_not_change_status() {
     let out = record_converge_op(s, t, p, &f.meta.id, 0, TODAY).unwrap();
     assert_eq!(out.meta.status, FeatureStatus::Converged);
 }
+
+// --- fix plans (spec-lineage §5.2) ---
+
+#[test]
+fn confirming_a_requirement_with_an_open_fix_is_refused() {
+    let env = Env::new();
+    let f = env.create("Reviews");
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let fix = p.plans.join("shop/fix.md");
+    std::fs::write(
+        &fix,
+        format!(
+            "---\nid: PLAN-shop-021\nproject: shop\ntitle: Fix\nfixes: [{}/FR-001]\n---\n## 04. Task Breakdown\n\n### TASK-001: Fix\n- status: todo\n",
+            f.meta.id
+        ),
+    )
+    .unwrap();
+    plan_atlas::index::index_file(s, t, &p.plans, &fix).unwrap();
+    let confirmations = plan_atlas::evidence::confirmations_path(&f.dir);
+    match plan_atlas::feature::ops::confirm_requirement_op(s, t, p, &f.meta.id, "FR-001", true) {
+        Err(OpError::Invalid(m)) => assert!(m.contains("PLAN-shop-021"), "{m}"),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    assert!(!confirmations.exists());
+    // Revoking stays allowed.
+    plan_atlas::feature::ops::confirm_requirement_op(s, t, p, &f.meta.id, "FR-001", false).unwrap();
+}

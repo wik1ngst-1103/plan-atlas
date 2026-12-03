@@ -20,7 +20,7 @@ use tokio::sync::broadcast;
 use crate::config::Paths;
 use crate::events::LiveEvent;
 use crate::feature::layout::{FileKind, classify, feature_dir_of, is_feature_dir_name};
-use crate::feature::load_feature;
+use crate::feature::load_feature_with;
 use crate::lineage::{check_fixes, fixes_target};
 use crate::plan::{Plan, parse_plan, validate};
 use crate::store::Store;
@@ -330,7 +330,7 @@ fn index_feature(
         store.delete_feature_by_dir(dir)?;
         return Ok(None);
     }
-    let (feature, mut plan) = load_feature(tax, dir)?;
+    let (feature, mut plan) = load_feature_with(tax, dir, |id| store.fix_plans_for(id))?;
     match plan.as_mut() {
         Some(p) => {
             if p.feature.is_none() {

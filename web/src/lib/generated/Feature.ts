@@ -3,6 +3,7 @@ import type { Checklist } from "./Checklist";
 import type { Derived } from "./Derived";
 import type { Doc } from "./Doc";
 import type { FeatureMeta } from "./FeatureMeta";
+import type { FixPlanSummary } from "./FixPlanSummary";
 import type { Spec } from "./Spec";
 import type { TaskEvidence } from "./TaskEvidence";
 
@@ -10,4 +11,8 @@ export type Feature = { meta: FeatureMeta, spec: Spec, plan_id: string | null, c
 /**
  * Current completion and level of each done task with one.
  */
-evidence: Array<TaskEvidence>, };
+evidence: Array<TaskEvidence>, 
+/**
+ * Fix plans pointing at this feature, in plan-id order (spec-lineage §5.2).
+ */
+fix_plans: Array<FixPlanSummary>, };

@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::{Mapping, Value};
 
-use super::load::{Feature, load_feature};
+use super::coverage::fix_plan_is_open;
+use super::load::{Feature, load_feature_with};
 use super::model::{ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, Step, Track};
 use super::parse::{parse_checklist, parse_spec};
 use super::state::tasks_hash;
@@ -437,7 +438,8 @@ pub fn record_converge_op(
     with_feature(store, tax, paths, feature_id, |dir| {
         let (text, spec) = read_spec(dir)?;
         // Requirements not verified right now, from the files (spec §6).
-        let (fresh, _) = load_feature(tax, dir).map_err(OpError::internal)?;
+        let (fresh, _) =
+            load_feature_with(tax, dir, |id| store.fix_plans_for(id)).map_err(OpError::internal)?;
         let unverified = fresh.derived.coverage.unverified();
         let mut meta = spec.meta;
         let round = meta.converge.last().map_or(0, |r| r.round) + 1;
@@ -511,6 +513,29 @@ pub fn confirm_requirement_op(
         let spec = parse_spec(read_text(&dir.join(SPEC_FILE))?.as_bytes(), dir);
         if !spec.requirements.iter().any(|r| r.id == req_id) {
             return Err(not_found());
+        }
+        // An open fix plan keeps the requirement `planned`; confirming it by
+        // hand is refused, revoking stays allowed (spec-lineage §5.2).
+        if confirmed {
+            let open: Vec<String> = store
+                .fix_plans_for(feature_id)
+                .map_err(OpError::internal)?
+                .into_iter()
+                .filter(fix_plan_is_open)
+                .filter(|p| {
+                    p.fixes
+                        .iter()
+                        .filter_map(|f| crate::lineage::parse_req_ref(f))
+                        .any(|r| r.req == req_id)
+                })
+                .map(|p| p.id)
+                .collect();
+            if !open.is_empty() {
+                return Err(OpError::Invalid(format!(
+                    "{req_id} has an open fix plan ({}); it can be confirmed once the fix is done",
+                    open.join(", ")
+                )));
+            }
         }
         let record = Confirmation {
             requirement: req_id.to_string(),

@@ -9,7 +9,7 @@ pub mod parse;
 pub mod state;
 pub mod write;
 
-pub use load::{Feature, FeatureSummary, load_feature};
+pub use load::{Feature, FeatureSummary, FixPlanSummary, load_feature, load_feature_with};
 pub use model::*;
 pub use parse::{parse_checklist, parse_doc, parse_spec};
 pub use state::{Derived, StepFlag, StepState, StepView, derive, tasks_hash};

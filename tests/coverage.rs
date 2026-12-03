@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use plan_atlas::evidence::{CheckEvidence, CheckResult, CommitEvidence, Completion, Via};
-use plan_atlas::feature::coverage::{Coverage, ReqState, derive_coverage};
+use plan_atlas::feature::coverage::{Coverage, FixPlan, ReqState, derive_coverage};
 use plan_atlas::feature::parse_spec;
 use plan_atlas::plan::{Plan, parse_plan};
 
@@ -79,10 +79,20 @@ fn state(cov: &Coverage, id: &str) -> ReqState {
     cov.requirements.iter().find(|r| r.id == id).unwrap().state
 }
 
+/// The Evidence derivation without fix plans or spec changes.
+fn derive(
+    spec: &plan_atlas::feature::Spec,
+    plan: Option<&Plan>,
+    ev: &BTreeMap<String, Completion>,
+    confirmed: &BTreeSet<String>,
+) -> Coverage {
+    derive_coverage(spec, plan, ev, confirmed, &[], &BTreeMap::new())
+}
+
 #[test]
 fn no_covering_task_is_uncovered() {
     let p = plan(&[("TASK-001", "done", &["FR-002"])]);
-    let cov = derive_coverage(
+    let cov = derive(
         &spec(&["FR-001", "FR-002"]),
         Some(&p),
         &evidence(vec![]),
@@ -99,7 +109,7 @@ fn open_covering_task_is_planned() {
         ("TASK-002", "in_progress", &["FR-001"]),
     ]);
     let ev = evidence(vec![passing("TASK-001", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &ev, &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Planned);
     assert_eq!(cov.requirements[0].tasks, ["TASK-001", "TASK-002"]);
 }
@@ -107,10 +117,10 @@ fn open_covering_task_is_planned() {
 #[test]
 fn done_without_evidence_is_claimed() {
     let p = plan(&[("TASK-001", "done", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &evidence(vec![]), &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &evidence(vec![]), &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
     let ev = evidence(vec![completion("TASK-001", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &ev, &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
 }
 
@@ -118,7 +128,7 @@ fn done_without_evidence_is_claimed() {
 fn done_with_verified_commit_is_implemented() {
     let p = plan(&[("TASK-001", "done", &["FR-001"])]);
     let ev = evidence(vec![committed("TASK-001", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &ev, &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Implemented);
 }
 
@@ -126,7 +136,7 @@ fn done_with_verified_commit_is_implemented() {
 fn done_with_passing_check_is_verified() {
     let p = plan(&[("TASK-001", "done", &["FR-001"])]);
     let ev = evidence(vec![passing("TASK-001", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &ev, &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Verified);
     assert!(!cov.requirements[0].confirmed);
 }
@@ -144,10 +154,10 @@ fn lowest_task_level_decides() {
         committed("TASK-002", &["FR-001"]),
         passing("TASK-003", &["FR-001"]),
     ];
-    let cov = derive_coverage(&s, Some(&p), &evidence(list.clone()), &none());
+    let cov = derive(&s, Some(&p), &evidence(list.clone()), &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Implemented);
     list[2] = completion("TASK-003", &["FR-001"]);
-    let cov = derive_coverage(&s, Some(&p), &evidence(list), &none());
+    let cov = derive(&s, Some(&p), &evidence(list), &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
 }
 
@@ -156,13 +166,13 @@ fn confirmation_beats_every_state() {
     let s = spec(&["FR-001", "FR-002"]);
     let p = plan(&[("TASK-001", "todo", &["FR-002"])]);
     let confirmed: BTreeSet<String> = ["FR-001".to_string(), "FR-002".to_string()].into();
-    let cov = derive_coverage(&s, Some(&p), &evidence(vec![]), &confirmed);
+    let cov = derive(&s, Some(&p), &evidence(vec![]), &confirmed);
     for id in ["FR-001", "FR-002"] {
         let r = cov.requirements.iter().find(|r| r.id == id).unwrap();
         assert_eq!(r.state, ReqState::Verified, "{id}");
         assert!(r.confirmed, "{id}");
     }
-    let cov = derive_coverage(&s, None, &evidence(vec![]), &confirmed);
+    let cov = derive(&s, None, &evidence(vec![]), &confirmed);
     assert_eq!(state(&cov, "FR-001"), ReqState::Verified);
 }
 
@@ -171,7 +181,7 @@ fn revoked_confirmation_falls_back_to_evidence() {
     // `read_confirmed` already applied the revocation: the id is not in the set.
     let p = plan(&[("TASK-001", "done", &["FR-001"])]);
     let ev = evidence(vec![committed("TASK-001", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &ev, &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Implemented);
     assert!(!cov.requirements[0].confirmed);
 }
@@ -180,7 +190,7 @@ fn revoked_confirmation_falls_back_to_evidence() {
 fn covers_added_after_completion_is_claimed() {
     let p = plan(&[("TASK-001", "done", &["FR-001", "FR-002"])]);
     let ev = evidence(vec![passing("TASK-001", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001", "FR-002"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001", "FR-002"]), Some(&p), &ev, &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Verified);
     assert_eq!(state(&cov, "FR-002"), ReqState::Claimed);
 }
@@ -189,7 +199,7 @@ fn covers_added_after_completion_is_claimed() {
 fn completion_of_a_reopened_task_is_ignored() {
     let p = plan(&[("TASK-001", "todo", &["FR-001"])]);
     let ev = evidence(vec![passing("TASK-001", &["FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &ev, &none());
     assert_eq!(state(&cov, "FR-001"), ReqState::Planned);
 }
 
@@ -197,7 +207,7 @@ fn completion_of_a_reopened_task_is_ignored() {
 fn unknown_requirement_ids_are_ignored() {
     let p = plan(&[("TASK-001", "done", &["FR-999", "FR-001"])]);
     let ev = evidence(vec![passing("TASK-001", &["FR-999", "FR-001"])]);
-    let cov = derive_coverage(&spec(&["FR-001"]), Some(&p), &ev, &none());
+    let cov = derive(&spec(&["FR-001"]), Some(&p), &ev, &none());
     assert_eq!(cov.requirements.len(), 1);
     assert!(cov.requirements.iter().all(|r| r.id != "FR-999"));
     assert_eq!(state(&cov, "FR-001"), ReqState::Verified);
@@ -205,7 +215,7 @@ fn unknown_requirement_ids_are_ignored() {
 
 #[test]
 fn feature_without_plan_is_all_uncovered() {
-    let cov = derive_coverage(
+    let cov = derive(
         &spec(&["FR-001", "SC-001"]),
         None,
         &evidence(vec![]),
@@ -234,7 +244,7 @@ fn counts_and_unverified_add_up() {
         committed("TASK-003", &["FR-004"]),
         passing("TASK-004", &["SC-001"]),
     ]);
-    let cov = derive_coverage(&s, Some(&p), &ev, &none());
+    let cov = derive(&s, Some(&p), &ev, &none());
     let order: Vec<&str> = cov.requirements.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(order, ["FR-001", "FR-002", "FR-003", "FR-004", "SC-001"]);
     let c = &cov.counts;
@@ -243,4 +253,236 @@ fn counts_and_unverified_add_up() {
         (1, 1, 1, 1, 1)
     );
     assert_eq!(cov.unverified(), 4);
+}
+
+// --- fix plans (spec-lineage §5.2) ---
+
+/// A fix plan `id` fixing `fixes`, tasks as (id, status, covers).
+fn fix_plan(id: &str, fixes: &[&str], tasks: &[(&str, &str, &[&str])]) -> Plan {
+    let mut md = format!(
+        "---
+id: {id}
+project: shop
+title: Fix
+fixes: [{}]
+---
+## 04. Task Breakdown
+
+",
+        fixes.join(", ")
+    );
+    for (tid, status, covers) in tasks {
+        md.push_str(&format!(
+            "### {tid}: Fix {tid}
+- status: {status}
+"
+        ));
+        if !covers.is_empty() {
+            md.push_str(&format!(
+                "- covers: [{}]
+",
+                covers.join(", ")
+            ));
+        }
+        md.push_str(
+            "
+Body.
+
+",
+        );
+    }
+    let p = parse_plan(md.as_bytes(), Path::new("/k/shop/fix.md"));
+    assert_eq!(p.tasks.len(), tasks.len(), "{:?}", p.warnings);
+    p
+}
+
+const FIX: &str = "PLAN-shop-021";
+
+/// Main plan: TASK-001 done covering FR-001 with a passing check (Verified).
+fn verified_main() -> (Plan, BTreeMap<String, Completion>) {
+    (
+        plan(&[("TASK-001", "done", &["FR-001"])]),
+        evidence(vec![passing("TASK-001", &["FR-001"])]),
+    )
+}
+
+fn with_fixes(
+    main: &Plan,
+    main_ev: &BTreeMap<String, Completion>,
+    confirmed: &BTreeSet<String>,
+    fixes: &[(&Plan, &BTreeMap<String, Completion>)],
+    ids: &[&str],
+) -> Coverage {
+    let fp: Vec<FixPlan<'_>> = fixes
+        .iter()
+        .map(|(plan, completions)| FixPlan { plan, completions })
+        .collect();
+    derive_coverage(
+        &spec(ids),
+        Some(main),
+        main_ev,
+        confirmed,
+        &fp,
+        &BTreeMap::new(),
+    )
+}
+
+#[test]
+fn open_fix_task_makes_a_verified_requirement_planned() {
+    let (main, ev) = verified_main();
+    assert_eq!(
+        state(
+            &derive(&spec(&["FR-001"]), Some(&main), &ev, &none()),
+            "FR-001"
+        ),
+        ReqState::Verified
+    );
+    let fix = fix_plan(FIX, &["FEAT-shop-001/FR-001"], &[("TASK-001", "todo", &[])]);
+    let cov = with_fixes(
+        &main,
+        &ev,
+        &none(),
+        &[(&fix, &evidence(vec![]))],
+        &["FR-001"],
+    );
+    assert_eq!(state(&cov, "FR-001"), ReqState::Planned);
+}
+
+#[test]
+fn fix_done_without_evidence_is_claimed() {
+    let (main, ev) = verified_main();
+    let fix = fix_plan(FIX, &["FEAT-shop-001/FR-001"], &[("TASK-001", "done", &[])]);
+    let cov = with_fixes(
+        &main,
+        &ev,
+        &none(),
+        &[(&fix, &evidence(vec![]))],
+        &["FR-001"],
+    );
+    assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
+}
+
+#[test]
+fn fix_done_with_passing_check_restores_verified() {
+    let (main, ev) = verified_main();
+    let fix = fix_plan(FIX, &["FEAT-shop-001/FR-001"], &[("TASK-001", "done", &[])]);
+    let fix_ev = evidence(vec![passing("TASK-001", &[])]);
+    let cov = with_fixes(&main, &ev, &none(), &[(&fix, &fix_ev)], &["FR-001"]);
+    assert_eq!(state(&cov, "FR-001"), ReqState::Verified);
+}
+
+#[test]
+fn every_fix_task_covers_every_fixed_requirement() {
+    let (main, ev) = verified_main();
+    let fix = fix_plan(
+        FIX,
+        &["FEAT-shop-001/FR-001"],
+        &[("TASK-001", "done", &["FR-009"])],
+    );
+    let fix_ev = evidence(vec![passing("TASK-001", &["FR-009"])]);
+    let cov = with_fixes(
+        &main,
+        &ev,
+        &none(),
+        &[(&fix, &fix_ev)],
+        &["FR-001", "FR-009"],
+    );
+    let fr1 = cov.requirements.iter().find(|r| r.id == "FR-001").unwrap();
+    assert_eq!(fr1.state, ReqState::Verified);
+    assert!(fr1.tasks.contains(&format!("{FIX}/TASK-001")));
+    let fr9 = cov.requirements.iter().find(|r| r.id == "FR-009").unwrap();
+    assert_eq!(fr9.state, ReqState::Uncovered);
+    assert!(fr9.tasks.is_empty() && fr9.fix_plans.is_empty());
+}
+
+#[test]
+fn open_fix_plan_beats_human_confirmation() {
+    let (main, ev) = verified_main();
+    let confirmed: BTreeSet<String> = ["FR-001".to_string()].into();
+    let fix = fix_plan(
+        FIX,
+        &["FEAT-shop-001/FR-001"],
+        &[("TASK-001", "in_progress", &[])],
+    );
+    let cov = with_fixes(
+        &main,
+        &ev,
+        &confirmed,
+        &[(&fix, &evidence(vec![]))],
+        &["FR-001"],
+    );
+    assert_eq!(state(&cov, "FR-001"), ReqState::Planned);
+    assert!(cov.requirements[0].confirmed);
+}
+
+#[test]
+fn fix_plan_without_tasks_is_open() {
+    let (main, ev) = verified_main();
+    let fix = fix_plan(FIX, &["FEAT-shop-001/FR-001"], &[]);
+    let cov = with_fixes(
+        &main,
+        &ev,
+        &none(),
+        &[(&fix, &evidence(vec![]))],
+        &["FR-001"],
+    );
+    assert_eq!(state(&cov, "FR-001"), ReqState::Planned);
+}
+
+#[test]
+fn all_fix_tasks_must_be_verified_to_restore_verified() {
+    let (main, ev) = verified_main();
+    let fix = fix_plan(
+        FIX,
+        &["FEAT-shop-001/FR-001"],
+        &[("TASK-001", "done", &[]), ("TASK-002", "done", &[])],
+    );
+    let fix_ev = evidence(vec![passing("TASK-001", &[])]);
+    let cov = with_fixes(&main, &ev, &none(), &[(&fix, &fix_ev)], &["FR-001"]);
+    assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
+}
+
+#[test]
+fn fix_plan_ids_are_listed_on_the_requirement() {
+    let (main, ev) = verified_main();
+    let fix = fix_plan(FIX, &["FEAT-shop-001/FR-001"], &[("TASK-001", "done", &[])]);
+    let cov = with_fixes(
+        &main,
+        &ev,
+        &none(),
+        &[(&fix, &evidence(vec![]))],
+        &["FR-001", "FR-002"],
+    );
+    let r = &cov.requirements[0];
+    assert_eq!(r.fix_plans, ["PLAN-shop-021"]);
+    assert!(
+        r.tasks.contains(&"PLAN-shop-021/TASK-001".to_string()),
+        "{:?}",
+        r.tasks
+    );
+    assert!(r.tasks.contains(&"TASK-001".to_string()));
+    assert!(cov.requirements[1].fix_plans.is_empty());
+}
+
+#[test]
+fn requirement_without_fix_plans_is_unchanged() {
+    let main = plan(&[
+        ("TASK-001", "done", &["FR-001"]),
+        ("TASK-002", "done", &["FR-002"]),
+    ]);
+    let ev = evidence(vec![
+        passing("TASK-001", &["FR-001"]),
+        committed("TASK-002", &["FR-002"]),
+    ]);
+    let fix = fix_plan(FIX, &["FEAT-shop-001/FR-001"], &[("TASK-001", "todo", &[])]);
+    let with = with_fixes(
+        &main,
+        &ev,
+        &none(),
+        &[(&fix, &evidence(vec![]))],
+        &["FR-001", "FR-002"],
+    );
+    let without = derive(&spec(&["FR-001", "FR-002"]), Some(&main), &ev, &none());
+    assert_eq!(with.requirements[1], without.requirements[1]);
+    assert_eq!(state(&with, "FR-002"), ReqState::Implemented);
 }
