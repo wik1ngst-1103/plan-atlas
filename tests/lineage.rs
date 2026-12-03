@@ -1,4 +1,7 @@
-use plan_atlas::lineage::{ReqRef, fixes_target, parse_req_ref};
+use plan_atlas::feature::{Requirement, SpecChange};
+use plan_atlas::lineage::{
+    ReqRef, diff_requirements, fixes_target, parse_req_ref, requirement_changed_at,
+};
 
 fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
@@ -33,4 +36,66 @@ fn fixes_target_requires_one_feature() {
         None
     );
     assert_eq!(fixes_target(&[]), None);
+}
+
+fn reqs(list: &[(&str, &str)]) -> Vec<Requirement> {
+    list.iter()
+        .map(|(id, text)| Requirement {
+            id: id.to_string(),
+            text: text.to_string(),
+        })
+        .collect()
+}
+
+#[test]
+fn diff_classifies_added_removed_changed() {
+    let old = reqs(&[("FR-001", "a"), ("FR-002", "b"), ("FR-003", "c")]);
+    let new = reqs(&[
+        ("FR-001", "a"),
+        ("FR-003", "c, but less"),
+        ("FR-007", "new"),
+        ("SC-001", "s"),
+    ]);
+    let (added, removed, changed) = diff_requirements(&old, &new);
+    assert_eq!(added, ["FR-007", "SC-001"]);
+    assert_eq!(removed, ["FR-002"]);
+    assert_eq!(changed, ["FR-003"]);
+}
+
+#[test]
+fn diff_ignores_order_and_whitespace() {
+    let old = reqs(&[
+        ("FR-001", "Shoppers post a review."),
+        ("FR-002", "At most 2000 chars."),
+    ]);
+    let new = reqs(&[
+        ("FR-002", "  At most 2000 chars.	"),
+        ("FR-001", " Shoppers post a review. "),
+    ]);
+    let (added, removed, changed) = diff_requirements(&old, &new);
+    assert!(added.is_empty() && removed.is_empty() && changed.is_empty());
+}
+
+fn change(at: &str, changed: &[&str]) -> SpecChange {
+    SpecChange {
+        at: at.into(),
+        reason: "r".into(),
+        added: vec![],
+        removed: vec![],
+        changed: changed.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+#[test]
+fn changed_at_keeps_the_latest_time_per_requirement() {
+    let changes = [
+        change("2026-12-05T09:00:00+07:00", &["FR-001", "FR-002"]),
+        // Later instant, earlier wall-clock text: compared as times.
+        change("2026-12-05T03:00:00+00:00", &["FR-001"]),
+        change("2026-12-04T09:00:00+07:00", &["FR-002"]),
+    ];
+    let at = requirement_changed_at(&changes);
+    assert_eq!(at["FR-001"], "2026-12-05T03:00:00+00:00");
+    assert_eq!(at["FR-002"], "2026-12-05T09:00:00+07:00");
+    assert_eq!(at.len(), 2);
 }

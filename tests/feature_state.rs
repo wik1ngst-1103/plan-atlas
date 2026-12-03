@@ -25,6 +25,7 @@ fn spec(track: Track, converge: Vec<(u32, u32)>) -> Spec {
                     at: "2026-12-02".into(),
                 })
                 .collect(),
+            changes: vec![],
         },
         stories: vec![],
         requirements: vec![],

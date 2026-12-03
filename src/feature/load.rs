@@ -6,8 +6,6 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use std::collections::BTreeMap;
-
 use super::coverage::{CoverageCounts, FixPlan, derive_coverage};
 use super::model::{Checklist, Doc, FeatureMeta, FeatureStatus, Spec, Step};
 use super::parse::{parse_checklist, parse_doc, parse_spec};
@@ -16,6 +14,7 @@ use crate::evidence::{
     TaskEvidence, completions_path, confirmations_path, read_completions, read_confirmed,
     task_level,
 };
+use crate::lineage::requirement_changed_at;
 use crate::plan::{Plan, TaskStatus, parse_plan, validate};
 use crate::taxonomy::Taxonomy;
 
@@ -203,7 +202,7 @@ pub fn load_feature_with(
         &completions,
         &confirmed,
         &fix_views,
-        &BTreeMap::new(),
+        &requirement_changed_at(&spec.meta.changes),
     );
     let fix_plans = fixes
         .iter()

@@ -58,6 +58,7 @@ const row = (id: string, state: ReqState, tasks: string[], confirmed = false) =>
   tasks,
   confirmed,
   fix_plans: [] as string[],
+  changed_at: null,
 });
 
 /** FR-001 verified by TASK-001, FR-003 claimed by TASK-002, FR-004 uncovered, SC-001 confirmed. */

@@ -205,6 +205,9 @@ pub struct UpdateSpecArgs {
     pub feature_id: String,
     /// The full new spec Markdown.
     pub spec_markdown: String,
+    /// Why the spec changes. Required once the feature has a plan (the spec is
+    /// then locked and every change is logged with its reason).
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -870,7 +873,7 @@ Next: call set_track to propose the optional steps."
 
     #[tool(
         description = "Replace the spec Markdown of a feature. The server-managed frontmatter \
-(id, track, converge) is kept. A converged feature whose spec body changed becomes active again."
+(id, track, converge, changes) is kept. A converged feature whose spec body changed becomes active again. Once the feature has a plan, the spec is locked: `reason` is required, and the change is logged in the spec's `changes` (time, reason, requirement ids added / removed / changed). A changed or removed requirement loses the user's confirmation, and evidence recorded before the change no longer counts for it."
     )]
     async fn update_spec(
         &self,
@@ -883,6 +886,7 @@ Next: call set_track to propose the optional steps."
                 &ctx.paths,
                 &args.feature_id,
                 &args.spec_markdown,
+                args.reason.as_deref(),
             )
         })
         .await

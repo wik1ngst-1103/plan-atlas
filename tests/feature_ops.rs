@@ -127,7 +127,7 @@ fn update_spec_keeps_track() {
 
     // Claude sends a body with its own (stale) frontmatter.
     let md = "---\ntitle: Reviews v2\ntrack: {proposed: []}\nstatus: draft\n---\n# Reviews\n\nNew body.\n";
-    let out = update_spec_op(s, t, p, id, md).unwrap();
+    let out = update_spec_op(s, t, p, id, md, None).unwrap();
     assert_eq!(out.meta.title, "Reviews v2");
     assert_eq!(out.meta.track.proposed, vec![OptStep::Clarify]);
     assert!(out.meta.track.confirmed);
@@ -139,7 +139,7 @@ fn update_spec_keeps_track() {
     assert!(read(&out.dir.join("spec.md")).contains("New body."));
 
     // Same body again on an active spec: status stays.
-    let same = update_spec_op(s, t, p, id, md).unwrap();
+    let same = update_spec_op(s, t, p, id, md, None).unwrap();
     assert_eq!(same.meta.status, FeatureStatus::Active);
 }
 
@@ -150,7 +150,7 @@ fn update_spec_same_body_keeps_converged() {
     let (s, t, p) = (&env.store, &env.tax, &env.paths);
     confirm(&f, &["FR-001"], true);
     record_converge_op(s, t, p, &f.meta.id, 0, TODAY).unwrap();
-    let out = update_spec_op(s, t, p, &f.meta.id, SPEC).unwrap();
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC, None).unwrap();
     assert_eq!(out.meta.status, FeatureStatus::Converged);
 }
 
@@ -411,7 +411,7 @@ fn spec_writes_refuse_invalid_frontmatter() {
     ];
     for text in broken {
         std::fs::write(&path, text).unwrap();
-        let r = update_spec_op(s, t, p, id, SPEC);
+        let r = update_spec_op(s, t, p, id, SPEC, None);
         assert!(
             matches!(&r, Err(OpError::Invalid(m)) if m.contains("spec.md frontmatter is invalid")),
             "{r:?}"
@@ -546,4 +546,177 @@ fn confirming_a_requirement_with_an_open_fix_is_refused() {
     assert!(!confirmations.exists());
     // Revoking stays allowed.
     plan_atlas::feature::ops::confirm_requirement_op(s, t, p, &f.meta.id, "FR-001", false).unwrap();
+}
+
+// --- spec change log (spec-lineage §6) ---
+
+const SPEC_V2: &str = "# Feature Specification: Product reviews
+
+## Requirements
+- **FR-001**: Shoppers can post a review of at most 1000 characters.
+- **FR-002**: Shop owners can reply.
+";
+
+/// A feature with FR-001 and a plan.md (the spec is locked).
+fn locked(env: &Env) -> Feature {
+    let f = env.create("Product reviews");
+    let path = f.dir.join("plan.md");
+    std::fs::write(&path, PLAN).unwrap();
+    plan_atlas::index::index_file(&env.store, &env.tax, &env.paths.plans, &path).unwrap();
+    f
+}
+
+fn confirmed_ids(f: &Feature) -> Vec<String> {
+    plan_atlas::evidence::read_confirmed(&plan_atlas::evidence::confirmations_path(&f.dir))
+        .0
+        .into_iter()
+        .collect()
+}
+
+#[test]
+fn spec_with_a_plan_requires_a_reason() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let before = read(&f.dir.join("spec.md"));
+    for reason in [None, Some("  ")] {
+        match update_spec_op(s, t, p, &f.meta.id, SPEC_V2, reason) {
+            Err(OpError::Invalid(m)) => assert!(m.contains("reason"), "{m}"),
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        assert_eq!(read(&f.dir.join("spec.md")), before);
+    }
+}
+
+#[test]
+fn lock_does_not_depend_on_track_confirmation() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    set_track_op(
+        s,
+        t,
+        p,
+        &f.meta.id,
+        vec![OptStep::Analyze],
+        BTreeMap::new(),
+        false,
+        TODAY,
+    )
+    .unwrap();
+    assert!(matches!(
+        update_spec_op(s, t, p, &f.meta.id, SPEC_V2, None),
+        Err(OpError::Invalid(_))
+    ));
+}
+
+#[test]
+fn change_is_logged_with_reason_and_ids() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, Some("Limit cut to 1000")).unwrap();
+    let c = &out.meta.changes;
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].reason, "Limit cut to 1000");
+    assert_eq!(c[0].added, ["FR-002"]);
+    assert!(c[0].removed.is_empty());
+    assert_eq!(c[0].changed, ["FR-001"]);
+    assert!(c[0].at.contains('T'), "{}", c[0].at);
+    // Stored in the spec's frontmatter, not in the agent's body.
+    assert!(read(&f.dir.join("spec.md")).contains("changes:"));
+    let fresh = plan_atlas::feature::parse_spec(read(&f.dir.join("spec.md")).as_bytes(), &f.dir);
+    assert_eq!(fresh.meta.changes, out.meta.changes);
+}
+
+#[test]
+fn edit_touching_no_requirement_is_logged_empty() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let md = format!("{SPEC}\n## Notes\nA typo fixed.\n");
+    let out = update_spec_op(s, t, p, &f.meta.id, &md, Some("typo")).unwrap();
+    let c = &out.meta.changes;
+    assert_eq!(c.len(), 1);
+    assert!(c[0].added.is_empty() && c[0].removed.is_empty() && c[0].changed.is_empty());
+}
+
+#[test]
+fn spec_without_a_plan_is_not_logged() {
+    let env = Env::new();
+    let f = env.create("Product reviews");
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    set_track_op(s, t, p, &f.meta.id, vec![], BTreeMap::new(), true, TODAY).unwrap();
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, None).unwrap();
+    assert!(out.meta.changes.is_empty());
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC, Some("clarified")).unwrap();
+    assert!(out.meta.changes.is_empty());
+    assert!(!read(&f.dir.join("spec.md")).contains("changes:"));
+}
+
+#[test]
+fn changing_a_requirement_revokes_its_confirmation() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    confirm(&f, &["FR-001"], true);
+    assert_eq!(confirmed_ids(&f), ["FR-001"]);
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, Some("limit")).unwrap();
+    assert!(confirmed_ids(&f).is_empty());
+    let r = &out.derived.coverage.requirements[0];
+    assert!(!r.confirmed);
+    assert_eq!(
+        r.changed_at.as_deref(),
+        Some(out.meta.changes[0].at.as_str())
+    );
+}
+
+#[test]
+fn removing_a_requirement_revokes_its_confirmation() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    confirm(&f, &["FR-001"], true);
+    let md =
+        "# Feature Specification: Product reviews\n\n## Requirements\n- **FR-002**: Replies.\n";
+    let out = update_spec_op(s, t, p, &f.meta.id, md, Some("dropped")).unwrap();
+    assert_eq!(out.meta.changes[0].removed, ["FR-001"]);
+    assert!(confirmed_ids(&f).is_empty());
+    assert!(
+        out.derived
+            .coverage
+            .requirements
+            .iter()
+            .all(|r| r.id != "FR-001")
+    );
+}
+
+#[test]
+fn changes_survive_later_updates_and_set_track() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let id = &f.meta.id;
+    let first = update_spec_op(s, t, p, id, SPEC_V2, Some("one"))
+        .unwrap()
+        .meta
+        .changes;
+    set_track_op(
+        s,
+        t,
+        p,
+        id,
+        vec![OptStep::Analyze],
+        BTreeMap::new(),
+        true,
+        TODAY,
+    )
+    .unwrap();
+    record_converge_op(s, t, p, id, 1, TODAY).unwrap();
+    // The agent sends stale frontmatter with its own `changes`.
+    let md = format!("---\nchanges: []\ntitle: X\n---\n{SPEC_V2}\n## Notes\nMore.\n");
+    let out = update_spec_op(s, t, p, id, &md, Some("two")).unwrap();
+    assert_eq!(out.meta.changes.len(), 2);
+    assert_eq!(out.meta.changes[0], first[0]);
+    assert_eq!(out.meta.changes[1].reason, "two");
 }

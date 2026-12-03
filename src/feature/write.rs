@@ -12,7 +12,7 @@ use crate::plan::write::{content, is_fence};
 
 const SHORT_NAME_WORDS: usize = 4;
 
-/// Replace server-managed keys (id, project, feature, created, status, track, converge)
+/// Replace server-managed keys (id, project, feature, created, status, track, converge, changes)
 /// in `md`'s frontmatter with `meta`; keep `title` from md if present; keep other keys.
 pub fn with_spec_frontmatter(md: &str, meta: &FeatureMeta) -> Result<String, String> {
     let (yaml, body) = split_frontmatter(md);
@@ -50,6 +50,14 @@ pub fn with_spec_frontmatter(md: &str, meta: &FeatureMeta) -> Result<String, Str
         key("converge"),
         to_val(serde_yaml_ng::to_value(&meta.converge))?,
     );
+    if meta.changes.is_empty() {
+        map.remove("changes");
+    } else {
+        map.insert(
+            key("changes"),
+            to_val(serde_yaml_ng::to_value(&meta.changes))?,
+        );
+    }
     let yaml = serde_yaml_ng::to_string(&Value::Mapping(map)).map_err(|e| e.to_string())?;
     Ok(format!("---\n{yaml}---\n{body}"))
 }

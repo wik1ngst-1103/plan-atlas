@@ -58,6 +58,7 @@ fn frontmatter_keeps_track() {
             unverified: 0,
             at: "t".into(),
         }],
+        changes: vec![],
     };
     let md = "---\ntitle: Mine\nextra: keep\nid: old\n---\n# Body\n";
     let out = with_spec_frontmatter(md, &meta).unwrap();

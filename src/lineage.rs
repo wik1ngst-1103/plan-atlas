@@ -1,14 +1,16 @@
 //! Spec lineage (spec-lineage-resume §5, §6): requirement references of fix
 //! plans and their effect on the feature they point at.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::config::Paths;
 use crate::evidence::{Confirmation, append_confirmation, confirmations_path, read_confirmed};
 use crate::feature::layout::is_feature_dir_name;
 use crate::feature::ops::{read_spec, with_feature, write_spec};
-use crate::feature::{Feature, FeatureStatus, Spec, local_rfc3339, parse_spec};
+use crate::feature::{
+    Feature, FeatureStatus, Requirement, Spec, SpecChange, local_rfc3339, parse_spec,
+};
 use crate::ops::{OpError, valid_id};
 use crate::plan::{Plan, Warning};
 use crate::store::{Store, now_ms};
@@ -187,4 +189,92 @@ pub(crate) fn revoke_confirmations(dir: &Path, reqs: &[String]) -> Result<(), Op
         }
     }
     Ok(())
+}
+
+/// By requirement id: (added, removed, changed). `changed` = same id,
+/// different text after trimming whitespace (spec §6). Ids sorted.
+pub fn diff_requirements(
+    old: &[Requirement],
+    new: &[Requirement],
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let old: BTreeMap<&str, &str> = old.iter().map(|r| (r.id.as_str(), r.text.trim())).collect();
+    let new: BTreeMap<&str, &str> = new.iter().map(|r| (r.id.as_str(), r.text.trim())).collect();
+    let added = new
+        .keys()
+        .filter(|id| !old.contains_key(*id))
+        .map(|id| id.to_string())
+        .collect();
+    let removed = old
+        .keys()
+        .filter(|id| !new.contains_key(*id))
+        .map(|id| id.to_string())
+        .collect();
+    let changed = new
+        .iter()
+        .filter(|(id, text)| old.get(*id).is_some_and(|o| o != *text))
+        .map(|(id, _)| id.to_string())
+        .collect();
+    (added, removed, changed)
+}
+
+/// Latest change time per requirement id that appears in some `changed`
+/// list, compared as instants (texts that do not parse lose to ones that do).
+pub fn requirement_changed_at(changes: &[SpecChange]) -> BTreeMap<String, String> {
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    for c in changes {
+        for id in &c.changed {
+            let later = match out.get(id) {
+                None => true,
+                Some(prev) => rfc3339_nanos(&c.at) > rfc3339_nanos(prev),
+            };
+            if later {
+                out.insert(id.clone(), c.at.clone());
+            }
+        }
+    }
+    out
+}
+
+/// `YYYY-MM-DDTHH:MM:SS[.fff][Z|±HH:MM]` as Unix nanoseconds; None when it
+/// does not parse.
+pub fn rfc3339_nanos(s: &str) -> Option<i128> {
+    let s = s.trim();
+    let num = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+    if s.len() < 20 || s.as_bytes()[4] != b'-' || s.as_bytes()[10] != b'T' {
+        return None;
+    }
+    let date = time::Date::from_calendar_date(
+        num(0, 4)? as i32,
+        time::Month::try_from(num(5, 7)? as u8).ok()?,
+        num(8, 10)? as u8,
+    )
+    .ok()?;
+    let (h, m, sec) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
+    let mut rest = &s[19..];
+    let mut frac: i128 = 0;
+    if let Some(r) = rest.strip_prefix('.') {
+        let digits: String = r.chars().take_while(char::is_ascii_digit).collect();
+        rest = &r[digits.len()..];
+        let padded = format!("{:0<9}", &digits[..digits.len().min(9)]);
+        frac = padded.parse().ok()?;
+    }
+    let offset_secs: i64 = match rest {
+        "Z" | "z" => 0,
+        _ => {
+            let sign = match rest.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            let oh: i64 = rest.get(1..3)?.parse().ok()?;
+            let om: i64 = rest.get(4..6)?.parse().ok()?;
+            if rest.len() != 6 || rest.as_bytes()[3] != b':' {
+                return None;
+            }
+            sign * (oh * 3600 + om * 60)
+        }
+    };
+    let time = time::Time::from_hms(h as u8, m as u8, sec as u8).ok()?;
+    let local = time::PrimitiveDateTime::new(date, time).assume_utc();
+    Some((i128::from(local.unix_timestamp() - offset_secs)) * 1_000_000_000 + frac)
 }

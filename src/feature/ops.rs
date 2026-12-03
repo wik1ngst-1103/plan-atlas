@@ -9,7 +9,9 @@ use serde_yaml_ng::{Mapping, Value};
 
 use super::coverage::fix_plan_is_open;
 use super::load::{Feature, load_feature_with};
-use super::model::{ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, Step, Track};
+use super::model::{
+    ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, SpecChange, Step, Track,
+};
 use super::parse::{parse_checklist, parse_spec};
 use super::state::tasks_hash;
 use super::write::{
@@ -19,6 +21,7 @@ use super::write::{
 use crate::config::Paths;
 use crate::evidence::{Confirmation, append_confirmation, confirmations_path};
 use crate::index::index_feature_dir;
+use crate::lineage::{diff_requirements, revoke_confirmations};
 use crate::mcp::split_frontmatter;
 use crate::ops::{OpError, lock_dir, valid_id};
 use crate::plan::{parse_plan, write_atomic};
@@ -182,6 +185,7 @@ pub fn create_feature_op(
         created: Some(today.to_string()),
         track: Track::default(),
         converge: Vec::new(),
+        changes: Vec::new(),
     };
     let text = with_spec_frontmatter(spec_md, &meta).map_err(OpError::Invalid)?;
     let _lock = lock_dir(&dir)?;
@@ -194,21 +198,49 @@ pub fn create_feature_op(
     reindex(store, tax, &dir)
 }
 
-/// Replace the spec body; keeps id/project/feature/created/track/converge.
+/// Replace the spec body; keeps id/project/feature/created/track/converge/changes.
 /// A converged spec whose body changed becomes active again.
+///
+/// Spec-lineage §6: once the feature has a plan.md the spec is locked. Then a
+/// non-blank `reason` is required (nothing is written without one), the edit
+/// is appended to `changes` with the requirement ids added / removed /
+/// changed, and the confirmations of changed and removed requirements are
+/// revoked. An unlocked spec logs nothing and needs no reason.
 pub fn update_spec_op(
     store: &Store,
     tax: &Taxonomy,
     paths: &Paths,
     feature_id: &str,
     spec_md: &str,
+    reason: Option<&str>,
 ) -> Result<Feature, OpError> {
     with_feature(store, tax, paths, feature_id, |dir| {
         let (old_text, old) = read_spec(dir)?;
+        let locked = dir.join(PLAN_FILE).is_file();
+        let reason = reason.map(str::trim).filter(|r| !r.is_empty());
+        if locked && reason.is_none() {
+            return Err(OpError::Invalid(
+                "this feature already has a plan, so its spec is locked: pass a `reason`                  saying why the spec changes (it is logged with the change)"
+                    .to_string(),
+            ));
+        }
         let mut meta = old.meta;
         let changed = split_frontmatter(&old_text).1 != split_frontmatter(spec_md).1;
         if changed && meta.status == FeatureStatus::Converged {
             meta.status = FeatureStatus::Active;
+        }
+        if let (true, Some(reason)) = (locked, reason) {
+            let new = parse_spec(spec_md.as_bytes(), dir);
+            let (added, removed, changed) = diff_requirements(&old.requirements, &new.requirements);
+            let revoked: Vec<String> = changed.iter().chain(&removed).cloned().collect();
+            revoke_confirmations(dir, &revoked)?;
+            meta.changes.push(SpecChange {
+                at: crate::feature::local_rfc3339(crate::store::now_ms()),
+                reason: reason.to_string(),
+                added,
+                removed,
+                changed,
+            });
         }
         write_spec(dir, spec_md, &meta)
     })

@@ -106,6 +106,25 @@ pub struct FeatureMeta {
     pub created: Option<String>,
     pub track: Track,
     pub converge: Vec<ConvergeRound>,
+    /// Changes made after the spec was locked (its feature has a plan.md),
+    /// written by the server (spec-lineage §6). Older specs have none.
+    #[serde(default)]
+    pub changes: Vec<SpecChange>,
+}
+
+/// One logged edit of a locked spec: when, why, and which requirement ids
+/// were added, removed or changed (spec-lineage §6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../web/src/lib/generated/")]
+pub struct SpecChange {
+    pub at: String,
+    pub reason: String,
+    #[serde(default)]
+    pub added: Vec<String>,
+    #[serde(default)]
+    pub removed: Vec<String>,
+    #[serde(default)]
+    pub changed: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

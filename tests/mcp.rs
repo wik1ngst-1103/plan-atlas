@@ -570,7 +570,7 @@ fn feature_flow_over_mcp() {
 
     let (err, f) = mcp.call(
         "update_spec",
-        json!({ "feature_id": id, "spec_markdown": "# New\n" }),
+        json!({ "feature_id": id, "spec_markdown": "# New\n", "reason": "rewrite" }),
     );
     assert!(!err, "{f}");
     let (err, f) = mcp.call("record_converge", json!({ "feature_id": id, "gaps": 0 }));
@@ -1312,4 +1312,31 @@ fn existing_unlinked_plan_can_still_be_updated() {
     let (_, plan) = mcp.call("get_plan", json!({ "plan_id": "PLAN-auth-gateway-001" }));
     assert_eq!(plan["fixes"], json!([]));
     assert_eq!(plan["feature"], Value::Null);
+}
+
+#[test]
+fn update_spec_passes_the_reason_through() {
+    let env = Env::new();
+    let (id, _) = feature_in(&env, "my-repo", "Reviews");
+    let mut mcp = Mcp::start(&env);
+    let (err, _) = mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "feature_id": id }),
+    );
+    assert!(!err);
+    let v2 = SPEC_WITH_REQS.replace("2000", "1000");
+    let (err, out) = mcp.call(
+        "update_spec",
+        json!({ "feature_id": id, "spec_markdown": v2 }),
+    );
+    assert!(err, "{out}");
+    assert!(out.as_str().unwrap().contains("reason"), "{out}");
+    let (err, out) = mcp.call(
+        "update_spec",
+        json!({ "feature_id": id, "spec_markdown": v2, "reason": "Limit cut to 1000" }),
+    );
+    assert!(!err, "{out}");
+    let changes = &out["meta"]["changes"];
+    assert_eq!(changes[0]["reason"], "Limit cut to 1000");
+    assert_eq!(changes[0]["changed"], json!(["FR-002"]));
 }

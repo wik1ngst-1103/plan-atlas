@@ -486,3 +486,44 @@ fn requirement_without_fix_plans_is_unchanged() {
     assert_eq!(with.requirements[1], without.requirements[1]);
     assert_eq!(state(&with, "FR-002"), ReqState::Implemented);
 }
+
+// --- spec changes (spec-lineage §6) ---
+
+#[test]
+fn evidence_older_than_the_change_is_not_counted() {
+    let (main, ev) = verified_main(); // completion at 2026-12-03T10:00:00+07:00
+    let changed: BTreeMap<String, String> = [(
+        "FR-001".to_string(),
+        "2026-12-03T05:00:00+01:00".to_string(),
+    )]
+    .into();
+    let cov = derive_coverage(&spec(&["FR-001"]), Some(&main), &ev, &none(), &[], &changed);
+    assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
+    assert_eq!(
+        cov.requirements[0].changed_at.as_deref(),
+        Some("2026-12-03T05:00:00+01:00")
+    );
+    // A fix plan's evidence is held to the same rule.
+    let fix = fix_plan(FIX, &["FEAT-shop-001/FR-001"], &[("TASK-001", "done", &[])]);
+    let fix_ev = evidence(vec![passing("TASK-001", &[])]);
+    let fp = [FixPlan {
+        plan: &fix,
+        completions: &fix_ev,
+    }];
+    let cov = derive_coverage(&spec(&["FR-001"]), Some(&main), &ev, &none(), &fp, &changed);
+    assert_eq!(state(&cov, "FR-001"), ReqState::Claimed);
+}
+
+#[test]
+fn evidence_newer_than_the_change_counts() {
+    let (main, ev) = verified_main();
+    // Same instant as the completion counts ("không sớm hơn").
+    for at in ["2026-12-03T09:00:00+07:00", "2026-12-03T03:00:00+00:00"] {
+        let changed: BTreeMap<String, String> = [("FR-001".to_string(), at.to_string())].into();
+        let cov = derive_coverage(&spec(&["FR-001"]), Some(&main), &ev, &none(), &[], &changed);
+        assert_eq!(state(&cov, "FR-001"), ReqState::Verified, "{at}");
+        assert_eq!(cov.requirements[0].changed_at.as_deref(), Some(at));
+    }
+    let cov = derive(&spec(&["FR-001"]), Some(&main), &ev, &none());
+    assert_eq!(cov.requirements[0].changed_at, None);
+}

@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use super::model::Spec;
 use crate::evidence::{Completion, TaskLevel, task_level};
-use crate::lineage::parse_req_ref;
+use crate::lineage::{parse_req_ref, rfc3339_nanos};
 use crate::plan::{Plan, TaskStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -41,6 +41,10 @@ pub struct ReqCoverage {
     /// (spec-lineage §5.2).
     #[serde(default)]
     pub fix_plans: Vec<String>,
+    /// When the requirement's text last changed after the spec was locked;
+    /// evidence older than this is not counted (spec-lineage §6).
+    #[serde(default)]
+    pub changed_at: Option<String>,
 }
 
 /// A fix plan of the feature and its evidence (spec-lineage §5.2).
@@ -104,13 +108,17 @@ impl Coverage {
 /// `Planned`, above every row (human confirmation included). Once all its fix
 /// plans are finished, every task of them counts as covering it (their
 /// `covers` is not consulted), next to the main plan's covering tasks.
+///
+/// Spec-lineage §6: a completion counts for requirement R only if its `at`
+/// is not earlier than `changed_at[R]`; an older one makes the task `Claimed`
+/// for R.
 pub fn derive_coverage(
     spec: &Spec,
     plan: Option<&Plan>,
     completions: &BTreeMap<String, Completion>,
     confirmed: &BTreeSet<String>,
     fix_plans: &[FixPlan<'_>],
-    _changed_at: &BTreeMap<String, String>,
+    changed_at: &BTreeMap<String, String>,
 ) -> Coverage {
     let tasks = plan.map(|p| p.tasks.as_slice()).unwrap_or(&[]);
     let mut cov = Coverage::default();
@@ -127,6 +135,14 @@ pub fn derive_coverage(
             .iter()
             .flat_map(|f| f.plan.tasks.iter().map(move |t| (f, t)))
             .collect();
+        let since = changed_at.get(id);
+        let fresh = |c: &&Completion| match since {
+            None => true,
+            Some(at) => matches!(
+                (rfc3339_nanos(&c.at), rfc3339_nanos(at)),
+                (Some(done), Some(changed)) if done >= changed
+            ),
+        };
         let is_confirmed = confirmed.contains(id);
         let state = if fix_open {
             ReqState::Planned
@@ -140,12 +156,13 @@ pub fn derive_coverage(
             let main = covering.iter().map(|t| {
                 let c = completions
                     .get(&t.id)
-                    .filter(|c| c.covers.iter().any(|x| x == id));
+                    .filter(|c| c.covers.iter().any(|x| x == id))
+                    .filter(fresh);
                 task_level(c)
             });
             let fixed = fix_tasks
                 .iter()
-                .map(|(f, t)| task_level(f.completions.get(&t.id)));
+                .map(|(f, t)| task_level(f.completions.get(&t.id).filter(fresh)));
             let lowest = main.chain(fixed).min().unwrap_or(TaskLevel::Claimed);
             match lowest {
                 TaskLevel::Claimed => ReqState::Claimed,
@@ -175,6 +192,7 @@ pub fn derive_coverage(
                 .collect(),
             confirmed: is_confirmed,
             fix_plans: fixes.iter().map(|f| f.plan.id.clone()).collect(),
+            changed_at: since.cloned(),
         });
     }
     cov
