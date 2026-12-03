@@ -6,6 +6,7 @@
   import DocView from '../components/DocView.svelte';
   import FeatureFlow from '../components/FeatureFlow.svelte';
   import FlowView from '../components/FlowView.svelte';
+  import ResumeBanner from '../components/ResumeBanner.svelte';
   import SpecView from '../components/SpecView.svelte';
   import TrackBanner from '../components/TrackBanner.svelte';
   import { ApiError, api } from '../lib/api';
@@ -13,8 +14,10 @@
   import { featureNumber } from '../lib/featureText';
   import type { Feature } from '../lib/generated/Feature';
   import type { Plan } from '../lib/generated/Plan';
+  import type { ResumeBrief } from '../lib/generated/ResumeBrief';
   import type { TaskRow as TaskItem } from '../lib/generated/TaskRow';
   import type { TaskStatus } from '../lib/generated/TaskStatus';
+  import type { WorkDetail } from '../lib/generated/WorkDetail';
   import { t } from '../lib/i18n';
   import { activity } from '../lib/live';
   import { rememberPlan } from '../lib/planProject';
@@ -30,6 +33,7 @@
 
   let feature = $state<Feature | null>(null);
   let plan = $state<Plan | null>(null);
+  let resume = $state<WorkDetail | null>(null);
   let error = $state<string | null>(null);
   let notFound = $state(false);
 
@@ -42,6 +46,7 @@
       feature = r.feature;
       plan = r.plan;
       rememberPlan(r.feature.meta.id, r.feature.meta.project, r.feature.meta.title);
+      void loadResume(r.feature);
       error = null;
       notFound = false;
     } catch (e) {
@@ -51,10 +56,26 @@
     }
   }
 
+  /** The "Continue" strip: only while the feature is not converged (spec-lineage §8). */
+  async function loadResume(f: Feature) {
+    if (f.meta.status === 'converged') {
+      resume = null;
+      return;
+    }
+    const q = `project=${enc(f.meta.project)}&id=${enc(f.meta.id)}`;
+    try {
+      const r = await api.get<ResumeBrief>(`/api/resume?${q}`);
+      if (f.meta.id === id) resume = r.selected;
+    } catch {
+      resume = null;
+    }
+  }
+
   $effect(() => {
     const featureId = id;
     feature = null;
     plan = null;
+    resume = null;
     notFound = false;
     error = null;
     void load(featureId);
@@ -158,6 +179,8 @@
         <span>{trackLabel}</span>
       </div>
     </header>
+
+    {#if resume && meta.status !== 'converged'}<ResumeBanner detail={resume} />{/if}
 
     <nav class="subtabs" aria-label={$t('feature.kind', { n: featureNumber(meta.feature) })}>
       {#each TABS as x (x)}
