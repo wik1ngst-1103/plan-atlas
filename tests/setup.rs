@@ -885,3 +885,24 @@ fn skills_that_edit_a_locked_spec_mention_reason() {
     }
     assert!(step_skill("atlas-converge").contains("fix plan"));
 }
+
+/// atlas-implement fetches the summary view, which has no document contents:
+/// the analyze check must read analysis.md with get_doc, a tool it loads.
+#[test]
+fn implement_skill_reads_analysis_with_get_doc() {
+    let implement = STEP_SKILLS
+        .iter()
+        .find(|(n, _)| *n == "atlas-implement")
+        .unwrap()
+        .1;
+    let select = implement
+        .lines()
+        .find(|l| l.contains("select:"))
+        .expect("ToolSearch select line");
+    assert!(select.contains("mcp__plan-atlas__get_doc"), "{select}");
+    let gate = implement
+        .lines()
+        .find(|l| l.contains("analysis.md"))
+        .expect("analyze check");
+    assert!(gate.contains("get_doc"), "{gate}");
+}

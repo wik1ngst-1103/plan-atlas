@@ -7,13 +7,13 @@ description: Use when executing the tasks of a Plan Atlas feature plan — imple
 
 Spec-driven step (spec-kit `/implement`; superpowers executing-plans / subagent-driven-development). Keep those skills' discipline (TDD, verification, reviews); Plan Atlas only changes where things are tracked and stored.
 
-Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_requirements,mcp__plan-atlas__get_plan,mcp__plan-atlas__start_task,mcp__plan-atlas__complete_task,mcp__plan-atlas__write_doc,mcp__plan-atlas__update_plan`).
+Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_requirements,mcp__plan-atlas__get_doc,mcp__plan-atlas__get_plan,mcp__plan-atlas__start_task,mcp__plan-atlas__complete_task,mcp__plan-atlas__write_doc,mcp__plan-atlas__update_plan`).
 
 ## Checklist gate
 
 1. Call `mcp__plan-atlas__get_feature` (`feature_id`, `view: "summary"`: outlines and counts, no bodies).
 2. If `feature.derived.gate_open` is `false`, some checklist (including `requirements.md`) has unticked items. Show a table `Checklist | Total | Ticked | Open` from `feature.checklists` (`total`, `ticked`), then **stop and ask** whether to proceed anyway. Continue only on an explicit yes.
-3. If analyze is enabled and `analysis.md` is missing or flagged stale, or it has unresolved CRITICAL findings, say so and ask before continuing.
+3. If analyze is enabled and `analysis.md` is missing or flagged stale, or it has unresolved CRITICAL findings (read it with `mcp__plan-atlas__get_doc`, `path: "analysis.md"`: the summary lists documents without their contents), say so and ask before continuing.
 
 ## Executing tasks
 
