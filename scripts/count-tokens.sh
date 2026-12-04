@@ -29,16 +29,28 @@ count() { # count <file>
         -H "content-type: application/json" -d @- | jq -er '.input_tokens'
   fi
 }
-export -f count
+# count with 3 attempts; prints an integer or fails (a failed count must never
+# read as 0 tokens).
+count_retry() { # count_retry <file>
+  local n i
+  for i in 1 2 3; do
+    n="$(count "$1" 2>/dev/null || true)"
+    if [[ "$n" =~ ^[0-9]+$ ]]; then echo "$n"; return 0; fi
+    sleep "$i"
+  done
+  echo "count-tokens: could not count $1" >&2
+  return 1
+}
+export -f count count_retry
 export MODE MODEL
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 printf 'x' > "$TMP/x.txt"
-BASE="$(count "$TMP/x.txt")"
+BASE="$(count_retry "$TMP/x.txt")"
 
 : > "$TMP/out.tsv"
 for f in "$RUN"/payloads/*.txt; do echo "$f"; done |
-  xargs -P4 -I{} bash -c 'n=$(count "{}"); b=$(basename "{}" .txt); printf "%s\t%s\t%s\n" "${b%%-*}" "${b#*-}" "$n"' >> "$TMP/out.tsv"
+  xargs -P4 -I{} bash -c 'n=$(count_retry "{}") || exit 255; b=$(basename "{}" .txt); printf "%s\t%s\t%s\n" "${b%%-*}" "${b#*-}" "$n"' >> "$TMP/out.tsv"
 
 {
   printf 'seq\ttool\ttokens\n'
