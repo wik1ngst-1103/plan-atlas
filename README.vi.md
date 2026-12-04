@@ -151,13 +151,13 @@ Cài file thực thi rồi chạy `plan-atlas setup` (được đề nghị ngay
 |---|---|---|
 | **10 Skill** | `~/.claude/skills/plan-atlas/` và `~/.claude/skills/atlas-*/` | `plan-atlas` là skill điều phối; chín skill `atlas-*` hướng dẫn từng bước của quy trình |
 | **Hook, 6 sự kiện** | `~/.claude/settings.json` (sao lưu có dấu thời gian trước, hook sẵn có được giữ) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: hiện trực tiếp Claude và từng trợ lý đang làm gì; `PostToolUse` và `PostToolUseFailure` (chỉ Bash): ghi lệnh chạy thành công hay thất bại, làm bằng chứng cho việc đang làm |
-| **MCP server, 19 công cụ** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | Cách duy nhất để Claude ghi plan, spec và ghi chú; Claude không tự ghi file vào `~/.plan-atlas` |
+| **MCP server, 21 công cụ** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | Cách duy nhất để Claude ghi plan, spec và ghi chú; Claude không tự ghi file vào `~/.plan-atlas` |
 
-19 công cụ MCP:
+21 công cụ MCP:
 
 - **Plan:** `list_plans`, `search_plans`, `get_plan`, `get_taxonomy`, `create_plan`, `update_plan`
 - **Việc:** `start_task`, `complete_task`
-- **Tính năng:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
+- **Tính năng:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `get_requirements`, `get_doc`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
 - **Constitution:** `get_constitution`, `update_constitution`
 - **Làm tiếp:** `resume`
 

@@ -7,11 +7,11 @@ description: Use when a Plan Atlas feature has its technical plan and needs the 
 
 Spec-driven step (spec-kit `/tasks`; superpowers writing-plans, second half). Tasks live inside the feature's `plan.md`, section `## 04. Task Breakdown` — there is no separate tasks file and nothing is written to the repository.
 
-Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_plan,mcp__plan-atlas__update_plan,mcp__plan-atlas__set_track`).
+Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_doc,mcp__plan-atlas__get_plan,mcp__plan-atlas__update_plan,mcp__plan-atlas__set_track`).
 
 ## Inputs
 
-`mcp__plan-atlas__get_feature` (`feature_id`) → `feature.spec` (stories with priority, FR/SC ids), `feature.docs` (research, data model, contracts), and `plan` (its id and current content; `get_plan` for details).
+`mcp__plan-atlas__get_feature` (`feature_id`, `view: "summary"`) → `feature.spec` (stories with priority, FR/SC ids and text), `feature.docs` (paths only), and `plan` (its id and task list). Read the design docs you need (`data-model.md`, `contracts/*.md`, `research.md`) with `mcp__plan-atlas__get_doc` (`feature_id`, `path`) and the full plan with `get_plan`.
 
 ## Write the tasks
 

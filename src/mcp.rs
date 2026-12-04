@@ -138,6 +138,9 @@ pub struct TaskArgs {
     pub plan_id: String,
     /// Task id within the plan, e.g. TASK-001.
     pub task_id: String,
+    /// "full" (default): the updated plan. "summary": only this task (with
+    /// its description) and the plan's progress.
+    pub view: Option<View>,
 }
 
 /// What the agent declares when completing a task (spec §7.3).
@@ -163,6 +166,9 @@ pub struct CompleteTaskArgs {
     pub task_id: String,
     /// Optional evidence that the task was done.
     pub evidence: Option<EvidenceArgs>,
+    /// "full" (default): the updated plan with level and hints. "summary":
+    /// the task's status, level and hints and the plan's progress.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +176,76 @@ struct CompleteTaskOut {
     plan: Plan,
     level: TaskLevel,
     hints: Vec<String>,
+}
+
+/// Done and total tasks of a plan.
+#[derive(Debug, Serialize)]
+struct Progress {
+    done: usize,
+    total: usize,
+}
+
+fn progress(plan: &Plan) -> Progress {
+    Progress {
+        done: plan
+            .tasks
+            .iter()
+            .filter(|t| t.status == TaskStatus::Done)
+            .count(),
+        total: plan.tasks.len(),
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct StartTaskSummary {
+    plan_id: String,
+    task: crate::plan::Task,
+    progress: Progress,
+}
+
+#[derive(Debug, Serialize)]
+struct CompleteTaskSummary {
+    plan_id: String,
+    task_id: String,
+    status: TaskStatus,
+    level: TaskLevel,
+    hints: Vec<String>,
+    progress: Progress,
+}
+
+/// `start_task` result in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum StartTaskOut {
+    Full(Box<Plan>),
+    Summary(Box<StartTaskSummary>),
+}
+
+/// `complete_task` result in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum CompleteTaskViewOut {
+    Full(Box<CompleteTaskOut>),
+    Summary(Box<CompleteTaskSummary>),
+}
+
+fn start_task_out(plan: Plan, task_id: &str, view: View) -> Result<StartTaskOut, OpError> {
+    Ok(match view {
+        View::Full => StartTaskOut::Full(Box::new(plan)),
+        View::Summary => {
+            let progress = progress(&plan);
+            let task = plan
+                .tasks
+                .into_iter()
+                .find(|t| t.id == task_id)
+                .ok_or_else(|| OpError::NotFound(format!("task not found: {task_id}")))?;
+            StartTaskOut::Summary(Box::new(StartTaskSummary {
+                plan_id: plan.id,
+                task,
+                progress,
+            }))
+        }
+    })
 }
 
 const COMPLETE_TASK_DESC: &str = "Mark a task as done. Call this when the task is finished; \
@@ -181,7 +257,8 @@ since the task was started: `level` is `verified` (a declared check was seen pas
 `implemented` (a verified commit or observed file edits) or `claimed` (nothing it could check). \
 If the latest observed run of a declared check failed, the call is refused and nothing changes: \
 fix the problem, run the check again, then call complete_task again (do not drop the check). \
-Evidence is optional and never required to close a task.";
+Evidence is optional and never required to close a task. With `view: \"summary\"` it returns \
+{ plan_id, task_id, status, level, hints, progress } instead of the whole plan. Prefer it.";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CreateFeatureArgs {
@@ -243,6 +320,27 @@ pub struct FeatureIdArgs {
     pub feature_id: String,
 }
 
+/// How much a reading or task tool returns (`get_feature`, `start_task`,
+/// `complete_task`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum View {
+    /// Everything, as before the view existed (the default).
+    #[default]
+    Full,
+    /// Only what the agent needs next: see each tool's description.
+    Summary,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetFeatureArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// "full" (default) or "summary": without section bodies, checklist
+    /// items, document contents or task bodies.
+    pub view: Option<View>,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ProjectArgs {
     /// Project name; defaults to the current git repository's directory name.
@@ -261,6 +359,23 @@ pub struct WriteDocArgs {
     pub task_id: Option<String>,
     /// Workflow step it belongs to, e.g. "implement" (recorded in its frontmatter).
     pub step: Option<Step>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetRequirementsArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// Requirement ids (FR-001, SC-002, ...), e.g. a task's `covers`. Omit for
+    /// all; an empty list returns none.
+    pub ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetDocArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// One of research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md.
+    pub path: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -293,6 +408,31 @@ pub struct UpdateConstitutionArgs {
 struct FeatureOut {
     feature: crate::feature::load::Feature,
     plan: Option<Plan>,
+}
+
+#[derive(Debug, Serialize)]
+struct FeatureBriefOut {
+    feature: crate::feature::brief::FeatureBrief,
+    plan: Option<crate::feature::brief::PlanBrief>,
+}
+
+/// `get_feature` result: `{feature, plan}` in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum ViewOut {
+    Full(Box<FeatureOut>),
+    Summary(Box<FeatureBriefOut>),
+}
+
+fn get_feature_view(ctx: &Ctx, feature_id: &str, view: View) -> Result<ViewOut, OpError> {
+    let out = get_feature(ctx, feature_id)?;
+    Ok(match view {
+        View::Full => ViewOut::Full(Box::new(out)),
+        View::Summary => ViewOut::Summary(Box::new(FeatureBriefOut {
+            feature: crate::feature::brief::feature_brief(&out.feature),
+            plan: out.plan.as_ref().map(crate::feature::brief::plan_brief),
+        })),
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -646,6 +786,66 @@ fn get_feature(ctx: &Ctx, feature_id: &str) -> Result<FeatureOut, OpError> {
     Ok(FeatureOut { feature, plan })
 }
 
+/// One requirement as `get_requirements` returns it: its current text and
+/// the coverage state derived from evidence.
+#[derive(Debug, Serialize)]
+struct RequirementView {
+    id: String,
+    text: String,
+    state: ReqState,
+    tasks: Vec<String>,
+    confirmed: bool,
+    changed_at: Option<String>,
+    fix_plans: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct RequirementsOut {
+    feature_id: String,
+    requirements: Vec<RequirementView>,
+    /// Asked-for ids the spec does not have, in the order given.
+    unknown: Vec<String>,
+}
+
+fn get_requirements(ctx: &Ctx, args: GetRequirementsArgs) -> Result<RequirementsOut, OpError> {
+    let feature = ctx
+        .store
+        .get_feature(&args.feature_id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| OpError::NotFound(format!("feature not found: {}", args.feature_id)))?;
+    // None = every requirement; Some([]) = none (a task that covers nothing).
+    let wanted = args.ids;
+    let coverage = &feature.derived.coverage.requirements;
+    let requirements = feature
+        .spec
+        .requirements
+        .iter()
+        .filter(|r| wanted.as_ref().is_none_or(|ids| ids.contains(&r.id)))
+        .map(|r| {
+            let cov = coverage.iter().find(|c| c.id == r.id);
+            RequirementView {
+                id: r.id.clone(),
+                text: r.text.clone(),
+                state: cov.map_or(ReqState::Uncovered, |c| c.state),
+                tasks: cov.map(|c| c.tasks.clone()).unwrap_or_default(),
+                confirmed: cov.is_some_and(|c| c.confirmed),
+                changed_at: cov.and_then(|c| c.changed_at.clone()),
+                fix_plans: cov.map(|c| c.fix_plans.clone()).unwrap_or_default(),
+            }
+        })
+        .collect();
+    let unknown = wanted
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|id| !feature.spec.requirements.iter().any(|r| &r.id == id))
+        .collect();
+    Ok(RequirementsOut {
+        feature_id: args.feature_id,
+        requirements,
+        unknown,
+    })
+}
+
 fn project_or_default(ctx: &Ctx, project: Option<String>) -> String {
     match project {
         Some(p) => sanitize_project(&p),
@@ -918,15 +1118,20 @@ Re-proposing (e.g. enabling analyze after the tasks step) resets confirmed to fa
         description = "Get one feature in full: parsed spec, track, per-step state and the \
 current step (derived), checklists (items and ticked state), docs, and the linked plan. \
 Returns {feature, plan} (plan is null until create_plan with feature_id). Before implementing, \
-check that every checklist is fully ticked; if not, stop and ask the user whether to continue.",
+check that every checklist is fully ticked; if not, stop and ask the user whether to continue. \
+`view: \"summary\"` returns the same shape without section bodies, checklist items, document \
+contents or task bodies (outlines and counts only): prefer it, and read the text you need with \
+get_requirements, get_doc or get_plan.",
         annotations(read_only_hint = true)
     )]
     async fn get_feature(
         &self,
-        Parameters(args): Parameters<FeatureIdArgs>,
+        Parameters(args): Parameters<GetFeatureArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.blocking(move |ctx| get_feature(ctx, &args.feature_id))
-            .await
+        self.blocking(move |ctx| {
+            get_feature_view(ctx, &args.feature_id, args.view.unwrap_or_default())
+        })
+        .await
     }
 
     #[tool(
@@ -997,6 +1202,41 @@ change. Overwrites an existing file."
                 args.task_id.as_deref(),
                 args.step,
             )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "The exact current text and coverage state of some requirements of a \
+feature: pass `ids` (FR-/SC- ids, e.g. a task's covers; an empty list returns none) or omit \
+it for all. Returns \
+{feature_id, requirements: [{id, text, state, tasks, confirmed, changed_at, fix_plans}], \
+unknown}; ids the spec does not have are listed in `unknown`. Call it before each task \
+instead of get_feature.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_requirements(
+        &self,
+        Parameters(args): Parameters<GetRequirementsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| get_requirements(ctx, args)).await
+    }
+
+    #[tool(
+        description = "Read one design or task document of a feature (the paths write_doc \
+accepts: research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md). \
+Returns {path, title, task, step, markdown}; markdown is the body without frontmatter. Use it \
+with get_feature view \"summary\", which lists the documents without their contents. A \
+listed document at any other path (one written by hand) is readable only through the full \
+get_feature.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_doc(
+        &self,
+        Parameters(args): Parameters<GetDocArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            crate::feature::ops::get_doc_op(&ctx.store, &ctx.paths, &args.feature_id, &args.path)
         })
         .await
     }
@@ -1086,14 +1326,29 @@ once per project; a project with a constitution should enable the analyze step."
 
     #[tool(
         description = "Mark a task as in_progress. Call this right before you start working on \
-the task; returns the updated plan."
+the task; returns the updated plan. With `view: \"summary\"` it returns only {plan_id, task, \
+progress}: the task with its description, and done/total for the plan. Prefer it."
     )]
     async fn start_task(
         &self,
         Parameters(args): Parameters<TaskArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         self.blocking(move |ctx| {
-            set_task_status_op(
+            let view = args.view.unwrap_or_default();
+            // The summary returns the parsed task: refuse a heading the parser
+            // does not count as a task before anything is written.
+            if view == View::Summary
+                && !get_plan(ctx, &args.plan_id)?
+                    .tasks
+                    .iter()
+                    .any(|t| t.id == args.task_id)
+            {
+                return Err(OpError::NotFound(format!(
+                    "task not found: {} in {}",
+                    args.task_id, args.plan_id
+                )));
+            }
+            let plan = set_task_status_op(
                 &ctx.store,
                 &ctx.tax,
                 &ctx.paths,
@@ -1101,7 +1356,8 @@ the task; returns the updated plan."
                 &args.task_id,
                 TaskStatus::InProgress,
                 crate::evidence::Via::Mcp,
-            )
+            )?;
+            start_task_out(plan, &args.task_id, view)
         })
         .await
     }
@@ -1127,10 +1383,25 @@ the task; returns the updated plan."
                 Via::Mcp,
                 Some(&ctx.cwd),
             )
-            .map(|o| CompleteTaskOut {
-                plan: o.plan,
-                level: o.level,
-                hints: o.hints,
+            .map(|o| match args.view.unwrap_or_default() {
+                View::Full => CompleteTaskViewOut::Full(Box::new(CompleteTaskOut {
+                    plan: o.plan,
+                    level: o.level,
+                    hints: o.hints,
+                })),
+                View::Summary => CompleteTaskViewOut::Summary(Box::new(CompleteTaskSummary {
+                    progress: progress(&o.plan),
+                    status: o
+                        .plan
+                        .tasks
+                        .iter()
+                        .find(|t| t.id == args.task_id)
+                        .map_or(TaskStatus::Done, |t| t.status),
+                    plan_id: o.plan.id,
+                    task_id: args.task_id.clone(),
+                    level: o.level,
+                    hints: o.hints,
+                })),
             })
         })
         .await

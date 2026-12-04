@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Smaller reads for agents.** `get_feature` takes `view: "summary"`: the same `{feature, plan}` shape without section bodies, checklist items (counts only), document contents (paths only) or task bodies. The default stays `full`, unchanged. New read-only MCP tools `get_requirements` (the current text and coverage state of chosen `FR-`/`SC-` ids, with `unknown` ids listed) and `get_doc` (one design or task document, paths as in `write_doc`); 21 tools. `atlas-implement` reads each task's requirements with `get_requirements` instead of the whole feature, and `atlas-tasks` / `atlas-converge` use the summary view. `start_task` and `complete_task` also take `view: "summary"`: the started task with its description and the plan's progress, or the completed task's status, level, hints and progress, instead of the whole plan (default `full`, unchanged); `atlas-implement` and the `plan-atlas` skill ask for it. `get_requirements` with `ids: []` returns none (omit `ids` for all); `get_doc` refuses symlinked paths. Measured in `docs/benchmarks/2026-12-token-diet.md`.
+- **Token benchmark.** `scripts/token-bench.sh` replays the tool calls the workflow skills make on a fixed feature, against a base revision and the working tree, and reports the size of every tool result per step (`examples/token_bench.rs`); `scripts/count-tokens.sh` counts them exactly with `count_tokens`; `scripts/e2e-bench.sh` runs the implement step with real Claude Code for both revisions and `scripts/session-tokens.sh` sums a session's usage per tool.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

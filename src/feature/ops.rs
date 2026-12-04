@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
 use serde_yaml_ng::{Mapping, Value};
 
 use super::coverage::fix_plan_is_open;
@@ -428,6 +429,56 @@ fn set_frontmatter_keys(md: &str, keys: &[(&str, Option<Value>)]) -> Result<Stri
     }
     let yaml = serde_yaml_ng::to_string(&Value::Mapping(map)).map_err(OpError::internal)?;
     Ok(format!("---\n{yaml}---\n{body}"))
+}
+
+/// A design or task document of a feature, read back (`get_doc`).
+#[derive(Debug, Serialize)]
+pub struct DocOut {
+    pub path: String,
+    pub title: String,
+    pub task: Option<String>,
+    pub step: Option<Step>,
+    /// The document body, without its frontmatter.
+    pub markdown: String,
+}
+
+/// Read one document of a feature. `rel_path` follows the `write_doc` rules,
+/// so the spec, checklists and evidence cannot be read through it.
+pub fn get_doc_op(
+    store: &Store,
+    paths: &Paths,
+    feature_id: &str,
+    rel_path: &str,
+) -> Result<DocOut, OpError> {
+    check_doc_path(rel_path)?;
+    let dir = safe_feature_dir(store, paths, feature_id)?;
+    let not_found = || OpError::NotFound(format!("document not found: {rel_path}"));
+    // `check_doc_path` allows no `.` or `..`, so the resolved path equals the
+    // joined one unless a symlink is on the way: refuse those, as write_doc
+    // does, so a link cannot lead outside the feature folder.
+    let root = std::fs::canonicalize(&dir).map_err(OpError::internal)?;
+    let target = match std::fs::canonicalize(dir.join(rel_path)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(not_found()),
+        Err(e) => return Err(OpError::internal(e)),
+    };
+    if target != root.join(rel_path) {
+        return Err(OpError::Invalid(format!(
+            "invalid doc path {rel_path:?}: symbolic links are not followed"
+        )));
+    }
+    let text = std::fs::read_to_string(&target).map_err(OpError::internal)?;
+    // Title, task and step from the file itself, as the loader reads them, so
+    // a document the index has not seen yet is described correctly.
+    let doc = super::parse::parse_doc(text.as_bytes(), rel_path);
+    let (_, body) = crate::mcp::split_frontmatter(&text);
+    Ok(DocOut {
+        path: rel_path.to_string(),
+        title: doc.title,
+        task: doc.task,
+        step: doc.step,
+        markdown: body.trim_start_matches('\n').to_string(),
+    })
 }
 
 /// Write a design doc or task doc. `task`/`step` go into its frontmatter;
