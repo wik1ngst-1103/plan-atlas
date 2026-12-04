@@ -1477,3 +1477,165 @@ fn feature_number_with_fix_plans_is_not_reused() {
         "{f}"
     );
 }
+
+// ------------------------------------------------- token diet (get_feature view, get_doc, get_requirements)
+
+const DIET_SPEC: &str = "# Feature Specification: Reviews
+
+## User Scenarios & Testing
+### User Story 1 - Write a review (Priority: P1)
+A shopper writes a review of a product they bought.
+
+## Requirements
+- **FR-001**: Shoppers can post a review.
+- **FR-002**: Reviews are at most 2000 characters.
+";
+
+const DIET_PLAN: &str = "---
+title: Reviews
+tags: [type/feature]
+---
+## 01. Overview
+
+Reviews.
+
+## 02. Requirements & Scope
+
+FR-001, FR-002.
+
+## 03. Technical Analysis
+
+Analysis.
+
+## 04. Task Breakdown
+
+### TASK-001: Post a review
+- complexity: 2
+- status: todo
+- story: US1
+- covers: [FR-001]
+
+Build the endpoint that stores a review.
+
+## 05. Risks & Rollback
+
+Rollback.
+";
+
+/// A feature with DIET_SPEC over MCP: track confirmed, and unless
+/// `with_plan` is false a plan, a research doc and a ui checklist.
+fn diet_feature(mcp: &mut Mcp, with_plan: bool) -> String {
+    let (err, f) = mcp.call(
+        "create_feature",
+        json!({ "title": "Reviews", "spec_markdown": DIET_SPEC }),
+    );
+    assert!(!err, "{f}");
+    let id = f["meta"]["id"].as_str().unwrap().to_string();
+    let (err, f) = mcp.call(
+        "set_track",
+        json!({ "feature_id": id, "proposed": ["checklist"],
+                "reasons": { "checklist": "touches the UI" }, "confirmed": true }),
+    );
+    assert!(!err, "{f}");
+    if with_plan {
+        let (err, p) = mcp.call(
+            "create_plan",
+            json!({ "markdown": DIET_PLAN, "feature_id": id }),
+        );
+        assert!(!err, "{p}");
+        let (err, d) = mcp.call(
+            "write_doc",
+            json!({ "feature_id": id, "path": "research.md", "step": "plan",
+                    "markdown": "# Research\n\nWe compared three storage options.\n" }),
+        );
+        assert!(!err, "{d}");
+        let (err, c) = mcp.call(
+            "write_checklist",
+            json!({ "feature_id": id, "domain": "ui",
+                    "markdown": "# UI checklist\n\n- [ ] CHK001 Is the empty state specified?\n" }),
+        );
+        assert!(!err, "{c}");
+    }
+    id
+}
+
+#[test]
+fn get_feature_summary_drops_bodies() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (err, full) = mcp.call("get_feature", json!({ "feature_id": id }));
+    assert!(!err, "{full}");
+    let (err, out) = mcp.call(
+        "get_feature",
+        json!({ "feature_id": id, "view": "summary" }),
+    );
+    assert!(!err, "{out}");
+
+    let f = &out["feature"];
+    assert!(f["spec"]["sections"][0].get("body_md").is_none(), "{out}");
+    assert!(f["spec"]["sections"][0]["title"].is_string(), "{out}");
+    assert_eq!(f["spec"]["requirements"][0]["id"], "FR-001");
+    assert_eq!(f["docs"][0]["path"], "research.md");
+    assert!(f["docs"][0].get("sections").is_none(), "{out}");
+    let ui = f["checklists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["domain"] == "ui")
+        .unwrap();
+    assert_eq!(ui["total"], 1);
+    assert_eq!(ui["ticked"], 0);
+    assert!(ui.get("items").is_none(), "{out}");
+    assert_eq!(f["derived"]["gate_open"], false);
+    assert_eq!(out["plan"]["tasks"][0]["id"], "TASK-001");
+    assert_eq!(out["plan"]["tasks"][0]["covers"], json!(["FR-001"]));
+    assert!(out["plan"]["tasks"][0].get("body_md").is_none(), "{out}");
+    // The ratio on a realistic feature is measured by scripts/token-bench.sh;
+    // this fixture is too small for metadata not to dominate.
+    assert!(
+        out.to_string().len() < full.to_string().len(),
+        "summary {} vs full {}",
+        out.to_string().len(),
+        full.to_string().len()
+    );
+}
+
+#[test]
+fn get_feature_default_view_is_full() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (_, default) = mcp.call("get_feature", json!({ "feature_id": id }));
+    let (err, full) = mcp.call("get_feature", json!({ "feature_id": id, "view": "full" }));
+    assert!(!err, "{full}");
+    assert_eq!(default, full);
+    assert!(default["feature"]["spec"]["sections"][0]["body_md"].is_string());
+}
+
+#[test]
+fn get_feature_rejects_unknown_view() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, false);
+    let resp = mcp.request(
+        "tools/call",
+        json!({ "name": "get_feature", "arguments": { "feature_id": id, "view": "compact" } }),
+    );
+    let refused = resp.get("error").is_some() || resp["result"]["isError"] == true;
+    assert!(refused, "{resp}");
+}
+
+#[test]
+fn get_feature_summary_without_plan() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, false);
+    let (err, out) = mcp.call(
+        "get_feature",
+        json!({ "feature_id": id, "view": "summary" }),
+    );
+    assert!(!err, "{out}");
+    assert!(out["plan"].is_null(), "{out}");
+    assert_eq!(out["feature"]["meta"]["id"], id);
+}

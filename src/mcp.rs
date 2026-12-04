@@ -243,6 +243,27 @@ pub struct FeatureIdArgs {
     pub feature_id: String,
 }
 
+/// How much of a feature `get_feature` returns.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FeatureView {
+    /// Everything, including section bodies, checklist items, document
+    /// contents and task bodies (the default, unchanged since 0.2).
+    #[default]
+    Full,
+    /// The same shape with outlines and counts only.
+    Summary,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetFeatureArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// "full" (default) or "summary": without section bodies, checklist
+    /// items, document contents or task bodies.
+    pub view: Option<FeatureView>,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ProjectArgs {
     /// Project name; defaults to the current git repository's directory name.
@@ -293,6 +314,32 @@ pub struct UpdateConstitutionArgs {
 struct FeatureOut {
     feature: crate::feature::load::Feature,
     plan: Option<Plan>,
+}
+
+/// `get_feature` result: `{feature, plan}` in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum FeatureViewOut {
+    Full(Box<FeatureOut>),
+    Summary {
+        feature: crate::feature::brief::FeatureBrief,
+        plan: Option<crate::feature::brief::PlanBrief>,
+    },
+}
+
+fn get_feature_view(
+    ctx: &Ctx,
+    feature_id: &str,
+    view: FeatureView,
+) -> Result<FeatureViewOut, OpError> {
+    let out = get_feature(ctx, feature_id)?;
+    Ok(match view {
+        FeatureView::Full => FeatureViewOut::Full(Box::new(out)),
+        FeatureView::Summary => FeatureViewOut::Summary {
+            feature: crate::feature::brief::feature_brief(&out.feature),
+            plan: out.plan.as_ref().map(crate::feature::brief::plan_brief),
+        },
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -918,15 +965,20 @@ Re-proposing (e.g. enabling analyze after the tasks step) resets confirmed to fa
         description = "Get one feature in full: parsed spec, track, per-step state and the \
 current step (derived), checklists (items and ticked state), docs, and the linked plan. \
 Returns {feature, plan} (plan is null until create_plan with feature_id). Before implementing, \
-check that every checklist is fully ticked; if not, stop and ask the user whether to continue.",
+check that every checklist is fully ticked; if not, stop and ask the user whether to continue. \
+`view: \"summary\"` returns the same shape without section bodies, checklist items, document \
+contents or task bodies (outlines and counts only): prefer it, and read the text you need with \
+get_requirements, get_doc or get_plan.",
         annotations(read_only_hint = true)
     )]
     async fn get_feature(
         &self,
-        Parameters(args): Parameters<FeatureIdArgs>,
+        Parameters(args): Parameters<GetFeatureArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.blocking(move |ctx| get_feature(ctx, &args.feature_id))
-            .await
+        self.blocking(move |ctx| {
+            get_feature_view(ctx, &args.feature_id, args.view.unwrap_or_default())
+        })
+        .await
     }
 
     #[tool(
