@@ -70,6 +70,9 @@ one_run() { # one_run <variant> <bin> <skills-src> <n>
   # the other runs have been paid for.
   rm -f "$OUT/$v-$n.tsv" "$OUT/$v-$n.jsonl"
   local sid; sid=$(jq -r '.session_id // empty' "$OUT/$v-$n.json" 2>/dev/null || true)
+  # The id becomes part of a path that is deleted below: accept only a plain
+  # session id (letters, digits, hyphens), never "/", "." or glob characters.
+  [[ "$sid" =~ ^[A-Za-z0-9-]+$ ]] || sid=""
   local tr=""
   [ -n "$sid" ] && tr=$(ls "$CLAUDE_HOME"/projects/*/"$sid".jsonl 2>/dev/null | head -1 || true)
   if [ -n "$tr" ]; then
