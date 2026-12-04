@@ -365,7 +365,8 @@ pub struct WriteDocArgs {
 pub struct GetRequirementsArgs {
     /// Feature id, e.g. FEAT-my-project-003.
     pub feature_id: String,
-    /// Requirement ids (FR-001, SC-002, ...), e.g. a task's `covers`. Omit for all.
+    /// Requirement ids (FR-001, SC-002, ...), e.g. a task's `covers`. Omit for
+    /// all; an empty list returns none.
     pub ids: Option<Vec<String>>,
 }
 
@@ -812,7 +813,8 @@ fn get_requirements(ctx: &Ctx, args: GetRequirementsArgs) -> Result<Requirements
         .get_feature(&args.feature_id)
         .map_err(OpError::internal)?
         .ok_or_else(|| OpError::NotFound(format!("feature not found: {}", args.feature_id)))?;
-    let wanted = args.ids.filter(|ids| !ids.is_empty());
+    // None = every requirement; Some([]) = none (a task that covers nothing).
+    let wanted = args.ids;
     let coverage = &feature.derived.coverage.requirements;
     let requirements = feature
         .spec
@@ -1206,7 +1208,8 @@ change. Overwrites an existing file."
 
     #[tool(
         description = "The exact current text and coverage state of some requirements of a \
-feature: pass `ids` (FR-/SC- ids, e.g. a task's covers) or omit it for all. Returns \
+feature: pass `ids` (FR-/SC- ids, e.g. a task's covers; an empty list returns none) or omit \
+it for all. Returns \
 {feature_id, requirements: [{id, text, state, tasks, confirmed, changed_at, fix_plans}], \
 unknown}; ids the spec does not have are listed in `unknown`. Call it before each task \
 instead of get_feature.",
@@ -1223,7 +1226,9 @@ instead of get_feature.",
         description = "Read one design or task document of a feature (the paths write_doc \
 accepts: research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md). \
 Returns {path, title, task, step, markdown}; markdown is the body without frontmatter. Use it \
-with get_feature view \"summary\", which lists the documents without their contents.",
+with get_feature view \"summary\", which lists the documents without their contents. A \
+listed document at any other path (one written by hand) is readable only through the full \
+get_feature.",
         annotations(read_only_hint = true)
     )]
     async fn get_doc(

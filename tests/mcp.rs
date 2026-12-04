@@ -1908,3 +1908,45 @@ fn task_tools_reject_unknown_view() {
         assert!(refused, "{tool}: {resp}");
     }
 }
+
+#[test]
+fn get_requirements_empty_ids_returns_none() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (err, out) = mcp.call("get_requirements", json!({ "feature_id": id, "ids": [] }));
+    assert!(!err, "{out}");
+    assert_eq!(out["requirements"], json!([]), "{out}");
+    assert_eq!(out["unknown"], json!([]));
+}
+
+#[test]
+fn get_doc_reads_metadata_from_the_file() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let dir = std::fs::read_dir(env.plans().join("my-repo"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.join("spec.md").is_file())
+        .unwrap();
+    // Written behind the server's back: the index does not know it yet.
+    std::fs::write(
+        dir.join("quickstart.md"),
+        "---\nstep: plan\ntask: TASK-001\n---\n# Quick start\n\nRun it.\n",
+    )
+    .unwrap();
+    let (err, d) = mcp.call(
+        "get_doc",
+        json!({ "feature_id": id, "path": "quickstart.md" }),
+    );
+    assert!(!err, "{d}");
+    assert_eq!(d["title"], "Quick start");
+    assert_eq!(d["step"], "plan");
+    assert_eq!(d["task"], "TASK-001");
+    assert!(
+        d["markdown"].as_str().unwrap().starts_with("# Quick start"),
+        "{d}"
+    );
+}

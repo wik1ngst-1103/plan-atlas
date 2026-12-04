@@ -468,17 +468,15 @@ pub fn get_doc_op(
         )));
     }
     let text = std::fs::read_to_string(&target).map_err(OpError::internal)?;
+    // Title, task and step from the file itself, as the loader reads them, so
+    // a document the index has not seen yet is described correctly.
+    let doc = super::parse::parse_doc(text.as_bytes(), rel_path);
     let (_, body) = crate::mcp::split_frontmatter(&text);
-    let feature = store
-        .get_feature(feature_id)
-        .map_err(OpError::internal)?
-        .ok_or_else(|| feature_not_found(feature_id))?;
-    let meta = feature.docs.iter().find(|d| d.path == rel_path);
     Ok(DocOut {
         path: rel_path.to_string(),
-        title: meta.map(|d| d.title.clone()).unwrap_or_default(),
-        task: meta.and_then(|d| d.task.clone()),
-        step: meta.and_then(|d| d.step),
+        title: doc.title,
+        task: doc.task,
+        step: doc.step,
         markdown: body.trim_start_matches('\n').to_string(),
     })
 }
