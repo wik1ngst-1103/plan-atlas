@@ -285,6 +285,14 @@ pub struct WriteDocArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetRequirementsArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// Requirement ids (FR-001, SC-002, ...), e.g. a task's `covers`. Omit for all.
+    pub ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct GetDocArgs {
     /// Feature id, e.g. FEAT-my-project-003.
     pub feature_id: String,
@@ -704,6 +712,65 @@ fn get_feature(ctx: &Ctx, feature_id: &str) -> Result<FeatureOut, OpError> {
     Ok(FeatureOut { feature, plan })
 }
 
+/// One requirement as `get_requirements` returns it: its current text and
+/// the coverage state derived from evidence.
+#[derive(Debug, Serialize)]
+struct RequirementView {
+    id: String,
+    text: String,
+    state: ReqState,
+    tasks: Vec<String>,
+    confirmed: bool,
+    changed_at: Option<String>,
+    fix_plans: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct RequirementsOut {
+    feature_id: String,
+    requirements: Vec<RequirementView>,
+    /// Asked-for ids the spec does not have, in the order given.
+    unknown: Vec<String>,
+}
+
+fn get_requirements(ctx: &Ctx, args: GetRequirementsArgs) -> Result<RequirementsOut, OpError> {
+    let feature = ctx
+        .store
+        .get_feature(&args.feature_id)
+        .map_err(OpError::internal)?
+        .ok_or_else(|| OpError::NotFound(format!("feature not found: {}", args.feature_id)))?;
+    let wanted = args.ids.filter(|ids| !ids.is_empty());
+    let coverage = &feature.derived.coverage.requirements;
+    let requirements = feature
+        .spec
+        .requirements
+        .iter()
+        .filter(|r| wanted.as_ref().is_none_or(|ids| ids.contains(&r.id)))
+        .map(|r| {
+            let cov = coverage.iter().find(|c| c.id == r.id);
+            RequirementView {
+                id: r.id.clone(),
+                text: r.text.clone(),
+                state: cov.map_or(ReqState::Uncovered, |c| c.state),
+                tasks: cov.map(|c| c.tasks.clone()).unwrap_or_default(),
+                confirmed: cov.is_some_and(|c| c.confirmed),
+                changed_at: cov.and_then(|c| c.changed_at.clone()),
+                fix_plans: cov.map(|c| c.fix_plans.clone()).unwrap_or_default(),
+            }
+        })
+        .collect();
+    let unknown = wanted
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|id| !feature.spec.requirements.iter().any(|r| &r.id == id))
+        .collect();
+    Ok(RequirementsOut {
+        feature_id: args.feature_id,
+        requirements,
+        unknown,
+    })
+}
+
 fn project_or_default(ctx: &Ctx, project: Option<String>) -> String {
     match project {
         Some(p) => sanitize_project(&p),
@@ -1062,6 +1129,21 @@ change. Overwrites an existing file."
             )
         })
         .await
+    }
+
+    #[tool(
+        description = "The exact current text and coverage state of some requirements of a \
+feature: pass `ids` (FR-/SC- ids, e.g. a task's covers) or omit it for all. Returns \
+{feature_id, requirements: [{id, text, state, tasks, confirmed, changed_at, fix_plans}], \
+unknown}; ids the spec does not have are listed in `unknown`. Call it before each task \
+instead of get_feature.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_requirements(
+        &self,
+        Parameters(args): Parameters<GetRequirementsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| get_requirements(ctx, args)).await
     }
 
     #[tool(

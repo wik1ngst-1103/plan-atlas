@@ -242,6 +242,7 @@ fn tools_list_has_all_tools() {
             "get_doc",
             "get_feature",
             "get_plan",
+            "get_requirements",
             "get_taxonomy",
             "list_features",
             "list_plans",
@@ -270,6 +271,7 @@ fn tools_list_has_all_tools() {
             "get_taxonomy",
             "get_feature",
             "get_doc",
+            "get_requirements",
             "list_features",
             "get_constitution",
             "resume",
@@ -1016,12 +1018,12 @@ fn update_plan_cannot_carry_old_evidence_over() {
 }
 
 #[test]
-fn tool_list_has_20_tools_including_resume() {
+fn tool_list_has_21_tools_including_resume() {
     let env = Env::new();
     let mut mcp = Mcp::start(&env);
     let resp = mcp.request("tools/list", json!({}));
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 20);
+    assert_eq!(tools.len(), 21);
     let resume = tools.iter().find(|t| t["name"] == "resume").unwrap();
     let desc = resume["description"].as_str().unwrap();
     assert!(desc.contains("continue"), "{desc}");
@@ -1695,4 +1697,82 @@ fn get_doc_missing_file_is_not_found() {
     );
     assert!(err, "{out}");
     assert!(out.to_string().contains("not found"), "{out}");
+}
+
+#[test]
+fn get_requirements_returns_text_state_and_tasks() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (err, out) = mcp.call(
+        "get_requirements",
+        json!({ "feature_id": id, "ids": ["FR-001"] }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["feature_id"], id);
+    let reqs = out["requirements"].as_array().unwrap();
+    assert_eq!(reqs.len(), 1, "{out}");
+    assert_eq!(reqs[0]["id"], "FR-001");
+    assert!(
+        reqs[0]["text"].as_str().unwrap().contains("post a review"),
+        "{out}"
+    );
+    assert_eq!(reqs[0]["state"], "planned");
+    assert_eq!(reqs[0]["tasks"], json!(["TASK-001"]));
+    assert!(reqs[0]["changed_at"].is_null(), "{out}");
+    assert_eq!(out["unknown"], json!([]));
+
+    let changed = DIET_SPEC.replace(
+        "Shoppers can post a review.",
+        "Shoppers can post one review per product.",
+    );
+    let (err, u) = mcp.call(
+        "update_spec",
+        json!({ "feature_id": id, "spec_markdown": changed, "reason": "one per product" }),
+    );
+    assert!(!err, "{u}");
+    let (_, out) = mcp.call(
+        "get_requirements",
+        json!({ "feature_id": id, "ids": ["FR-001"] }),
+    );
+    assert!(
+        out["requirements"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("one review per product"),
+        "{out}"
+    );
+    assert!(out["requirements"][0]["changed_at"].is_string(), "{out}");
+}
+
+#[test]
+fn get_requirements_reports_unknown_ids() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (err, out) = mcp.call(
+        "get_requirements",
+        json!({ "feature_id": id, "ids": ["FR-002", "FR-999"] }),
+    );
+    assert!(!err, "{out}");
+    let reqs = out["requirements"].as_array().unwrap();
+    assert_eq!(reqs.len(), 1, "{out}");
+    assert_eq!(reqs[0]["id"], "FR-002");
+    assert_eq!(out["unknown"], json!(["FR-999"]));
+}
+
+#[test]
+fn get_requirements_all_when_ids_omitted() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (err, out) = mcp.call("get_requirements", json!({ "feature_id": id }));
+    assert!(!err, "{out}");
+    let ids: Vec<&str> = out["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["FR-001", "FR-002"]);
 }
