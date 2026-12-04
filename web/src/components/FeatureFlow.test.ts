@@ -113,9 +113,30 @@ describe('FeatureFlow', () => {
     // The plan covers FR-001 and FR-003; coverage says FR-001 is uncovered and FR-004 is not.
     f.derived.coverage = {
       requirements: [
-        { id: 'FR-001', state: 'uncovered', tasks: [], confirmed: false },
-        { id: 'FR-003', state: 'claimed', tasks: ['TASK-002'], confirmed: false },
-        { id: 'FR-004', state: 'verified', tasks: [], confirmed: true },
+        {
+          id: 'FR-001',
+          state: 'uncovered',
+          tasks: [],
+          confirmed: false,
+          fix_plans: [],
+          changed_at: null,
+        },
+        {
+          id: 'FR-003',
+          state: 'claimed',
+          tasks: ['TASK-002'],
+          confirmed: false,
+          fix_plans: [],
+          changed_at: null,
+        },
+        {
+          id: 'FR-004',
+          state: 'verified',
+          tasks: [],
+          confirmed: true,
+          fix_plans: [],
+          changed_at: null,
+        },
       ],
       counts: { uncovered: 1, planned: 0, claimed: 1, implemented: 0, verified: 1 },
     };

@@ -53,6 +53,17 @@ enum Command {
         #[arg(long, short)]
         project: Option<String>,
     },
+    /// Where the open work stands and what to do next (for any agent)
+    Resume {
+        /// Feature id or plan id; without it, lists the open work
+        id: Option<String>,
+        /// Project; defaults to the current repository's name
+        #[arg(long, short)]
+        project: Option<String>,
+        /// Print the brief as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Update task status
     Task {
         #[command(subcommand)]
@@ -110,6 +121,7 @@ fn run(command: Command) -> Result<(), String> {
             plan_atlas::mcp::run(plan_atlas::config::Paths::resolve()).map_err(|e| format!("{e:#}"))
         }
         Command::Task { action } => run_task(action),
+        Command::Resume { id, project, json } => run_resume(id.as_deref(), project, json),
         Command::Setup { yes } => plan_atlas::setup::run_setup(yes),
         Command::UninstallClaude { yes } => plan_atlas::setup::run_uninstall(yes),
         Command::Serve(args) => run_serve(args),
@@ -151,6 +163,40 @@ fn run_import(sources: &[std::path::PathBuf], project: Option<&str>) -> Result<(
     println!("{}", r.summary());
     if r.failed > 0 {
         return Err(format!("{} file(s) could not be imported", r.failed));
+    }
+    Ok(())
+}
+
+fn run_resume(id: Option<&str>, project: Option<String>, json: bool) -> Result<(), String> {
+    use std::sync::Arc;
+    let paths = plan_atlas::config::Paths::resolve();
+    paths.ensure().map_err(|e| e.to_string())?;
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let project = match project {
+        Some(p) => plan_atlas::project::sanitize_project(&p),
+        None => plan_atlas::project::project_root_name(&cwd).unwrap_or_else(|| "unsorted".into()),
+    };
+    let tax = Arc::new(plan_atlas::taxonomy::Taxonomy::load(&paths));
+    let store = Arc::new(
+        plan_atlas::store::Store::open(&paths.db, tax.clone()).map_err(|e| format!("{e:#}"))?,
+    );
+    // The brief is derived from the files: bring the index up to date first.
+    plan_atlas::index::Indexer::new(paths.clone(), store.clone(), tax)
+        .full_scan()
+        .map_err(|e| format!("{e:#}"))?;
+    let brief = plan_atlas::resume::build_resume(
+        &store,
+        &paths,
+        &project,
+        id,
+        plan_atlas::resume::repo_cwd(&cwd),
+    )
+    .map_err(|e| e.to_string())?;
+    if json {
+        let text = serde_json::to_string_pretty(&brief).map_err(|e| e.to_string())?;
+        println!("{text}");
+    } else {
+        print!("{}", plan_atlas::resume::render_text(&brief));
     }
     Ok(())
 }

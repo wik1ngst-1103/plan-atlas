@@ -36,7 +36,10 @@ const MIGRATE_V3: &str = include_str!("schema_v3.sql");
 const MIGRATE_V4: &str = "UPDATE plans SET hash = '';";
 /// v4 → v5: `events.ok` and `events.cmd_hash` (see `add_event_columns`) for
 /// the new `post_tool` rows, plus `task_start` marker rows.
-const SCHEMA_VERSION: i64 = 5;
+/// v5 → v6: `plans.fixes_feature` (see `add_fixes_column`), the feature a fix
+/// plan points at. Every upgrade also runs `MIGRATE_V4`, so each plan is
+/// re-read once and the column gets filled.
+const SCHEMA_VERSION: i64 = 6;
 
 /// `ALTER TABLE ... ADD COLUMN` fails if the column exists, so check first.
 fn add_column(conn: &Connection, table: &str, name: &str, ty: &str) -> rusqlite::Result<()> {
@@ -59,6 +62,12 @@ fn add_feature_column(conn: &Connection) -> rusqlite::Result<()> {
 fn add_event_columns(conn: &Connection) -> rusqlite::Result<()> {
     add_column(conn, "events", "ok", "INTEGER")?;
     add_column(conn, "events", "cmd_hash", "TEXT")
+}
+
+/// v6: the feature a fix plan's `fixes` target (spec-lineage §5.2), indexed.
+fn add_fixes_column(conn: &Connection) -> rusqlite::Result<()> {
+    add_column(conn, "plans", "fixes_feature", "TEXT")?;
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS plans_fixes_feature ON plans(fixes_feature)")
 }
 
 /// A write transaction that takes SQLite's write lock up front, so it waits
@@ -115,6 +124,9 @@ pub struct PlanSummary {
     pub warnings_count: u32,
     /// Feature dir name (`NNN-slug`) when this is a feature's plan.md.
     pub feature: Option<String>,
+    /// Requirements this plan fixes (`<feature id>/<requirement id>`).
+    #[serde(default)]
+    pub fixes: Vec<String>,
     /// The plan's tasks in file order, without bodies (cards, live activity).
     pub tasks: Vec<TaskBrief>,
 }
@@ -251,6 +263,7 @@ impl Store {
                 tx.execute_batch(MIGRATE_V3)?;
                 tx.execute_batch(MIGRATE_V4)?;
                 add_event_columns(&tx)?;
+                add_fixes_column(&tx)?;
                 tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             }
             tx.commit()?;

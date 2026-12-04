@@ -150,3 +150,38 @@ pub fn set_task_status_op(
         .map_err(OpError::internal)?
         .ok_or_else(|| plan_not_found(&id))
 }
+
+/// Plan ids of `project`: the index plus the frontmatter of every visible
+/// `*.md` in `dir` and every feature folder's `plan.md` (files the index may
+/// not have picked up yet), plus every id that has an evidence file.
+pub fn known_plan_ids(store: &Store, project: &str, dir: &Path) -> Result<Vec<String>, OpError> {
+    let mut ids = store
+        .plan_ids_for_project(project)
+        .map_err(OpError::internal)?;
+    let mut push = |path: &Path| {
+        if let Ok(bytes) = std::fs::read(path) {
+            ids.push(crate::plan::parse_plan(&bytes, path).id);
+        }
+    };
+    let rd = match std::fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ids),
+        Err(e) => return Err(OpError::internal(e)),
+    };
+    for entry in rd.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') || name == "constitution.md" {
+            continue;
+        }
+        if path.extension().is_some_and(|e| e == "md") && path.is_file() {
+            push(&path);
+        } else if crate::feature::layout::is_feature_dir_name(&name)
+            && path.join("spec.md").is_file()
+        {
+            push(&path.join("plan.md"));
+        }
+    }
+    ids.extend(crate::evidence::evidence_plan_ids(dir));
+    Ok(ids)
+}

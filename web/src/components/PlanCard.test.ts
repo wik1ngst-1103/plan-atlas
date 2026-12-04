@@ -19,6 +19,7 @@ const plan: PlanSummary = {
   structured: true,
   warnings_count: 0,
   feature: null,
+  fixes: [],
   tasks: [
     { id: 'TASK-001', name: 'Auth service', status: 'done' },
     { id: 'TASK-002', name: 'Token Management', status: 'in_progress' },
@@ -98,5 +99,19 @@ describe('PlanCard', () => {
     const { container } = render(PlanCard, { plan });
     await fireEvent.click(container.querySelector('h3')!);
     expect(location.hash).toBe('#/plan/PLAN-auth-001/docs');
+  });
+
+  it('labels a fix plan and an unlinked plan', () => {
+    setLocale('en');
+    render(PlanCard, { plan: { ...plan, fixes: ['FEAT-auth-001/FR-002'] } });
+    expect(screen.getByText('Fix')).toBeTruthy();
+    expect(screen.queryByText('No spec')).toBeNull();
+    cleanup();
+    render(PlanCard, { plan });
+    expect(screen.getByText('No spec')).toBeTruthy();
+    cleanup();
+    render(PlanCard, { plan: { ...plan, feature: '001-login' } });
+    expect(screen.queryByText('No spec')).toBeNull();
+    expect(screen.queryByText('Fix')).toBeNull();
   });
 });

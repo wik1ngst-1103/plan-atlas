@@ -51,6 +51,7 @@ fn plan(id: &str, project: &str, tags: &[&str], related: &[(&str, RelationKind)]
             .collect(),
         created: Some("2026-11-01".into()),
         feature: None,
+        fixes: vec![],
         sections: vec![Section {
             level: 2,
             title: "Overview".into(),
@@ -389,7 +390,7 @@ fn migrates_v1_database_to_v2() {
     let v: i64 = c
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 5);
+    assert_eq!(v, 6);
     let plans: i64 = c
         .query_row("SELECT COUNT(*) FROM plans", [], |r| r.get(0))
         .unwrap();
@@ -485,7 +486,7 @@ fn concurrent_first_open_creates_schema_once() {
         let v: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 5);
+        assert_eq!(v, 6);
     }
 }
 
@@ -588,7 +589,7 @@ fn migrates_v2_to_current() {
         .unwrap()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 5);
+    assert_eq!(v, 6);
     assert_eq!(s.get_plan("a-001").unwrap().unwrap(), p);
     let plans = s.list_plans(&PlanFilter::default()).unwrap();
     assert_eq!(plans.len(), 1);
@@ -620,6 +621,7 @@ fn feature_roundtrip() {
             project: "shop".into(),
             feature: "003-product-reviews".into(),
             title: "Đánh giá sản phẩm".into(),
+            kind: Default::default(),
             status: FeatureStatus::Active,
             current: Some(Step::Implement),
             task_count: 2,
@@ -835,7 +837,7 @@ fn v4_database_migrates_to_v5() {
         .unwrap()
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap();
-    assert_eq!(v, 5);
+    assert_eq!(v, 6);
     // Reopening an up-to-date database is a no-op.
     Store::open(&db, tax).unwrap();
 }
@@ -938,4 +940,80 @@ fn has_post_tool_events_reports_any_row() {
     s.set_session_task("s1", "P", "T").unwrap();
     s.insert_post_tool(&post_tool("s1", "h", true, 2)).unwrap();
     assert!(s.has_post_tool_events().unwrap());
+}
+
+// --- lineage: fix plans (schema v6) ---
+
+fn plan_columns(db: &Path) -> Vec<String> {
+    let c = Connection::open(db).unwrap();
+    let mut stmt = c
+        .prepare("SELECT name FROM pragma_table_info('plans')")
+        .unwrap();
+    stmt.query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn v5_database_migrates_to_v6() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("i.db");
+    let tax = Arc::new(Taxonomy::embedded_default());
+    {
+        let s = Store::open(&db, tax.clone()).unwrap();
+        s.upsert_plan(&plan("P1", "shop", &[], &[])).unwrap();
+    }
+    {
+        let c = Connection::open(&db).unwrap();
+        c.execute_batch("DROP INDEX IF EXISTS plans_fixes_feature; ALTER TABLE plans DROP COLUMN fixes_feature;")
+            .unwrap();
+        c.pragma_update(None, "user_version", 5).unwrap();
+    }
+    assert!(!plan_columns(&db).contains(&"fixes_feature".to_string()));
+    drop(Store::open(&db, tax.clone()).unwrap());
+    assert!(plan_columns(&db).contains(&"fixes_feature".to_string()));
+    let c = Connection::open(&db).unwrap();
+    let v: i64 = c
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(v, 6);
+    // Every plan is re-read once after the upgrade.
+    let hash: String = c
+        .query_row("SELECT hash FROM plans WHERE id = 'P1'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(hash, "");
+    Store::open(&db, tax).unwrap();
+}
+
+#[test]
+fn fix_plans_for_returns_only_plans_targeting_the_feature() {
+    let (_d, s) = store();
+    let mut a = plan("PLAN-shop-021", "shop", &[], &[]);
+    a.fixes = vec!["FEAT-shop-003/FR-002".into()];
+    let mut b = plan("PLAN-shop-009", "shop", &[], &[]);
+    b.fixes = vec!["FEAT-shop-003/FR-001".into(), "FEAT-shop-003/SC-001".into()];
+    let mut other = plan("PLAN-shop-010", "shop", &[], &[]);
+    other.fixes = vec!["FEAT-shop-004/FR-001".into()];
+    let mut mixed = plan("PLAN-shop-011", "shop", &[], &[]);
+    mixed.fixes = vec!["FEAT-shop-003/FR-001".into(), "FEAT-shop-004/FR-001".into()];
+    let plain = plan("PLAN-shop-001", "shop", &[], &[]);
+    for p in [&a, &b, &other, &mixed, &plain] {
+        s.upsert_plan(p).unwrap();
+    }
+    let ids: Vec<String> = s
+        .fix_plans_for("FEAT-shop-003")
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(ids, ["PLAN-shop-009", "PLAN-shop-021"]);
+    assert_eq!(s.fix_plans_for("FEAT-shop-004").unwrap().len(), 1);
+
+    // Changing the target moves the plan.
+    a.fixes = vec!["FEAT-shop-004/FR-001".into()];
+    a.content_hash = "changed".into();
+    s.upsert_plan(&a).unwrap();
+    assert_eq!(s.fix_plans_for("FEAT-shop-003").unwrap().len(), 1);
+    assert_eq!(s.fix_plans_for("FEAT-shop-004").unwrap().len(), 2);
 }

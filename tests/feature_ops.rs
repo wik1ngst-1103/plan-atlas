@@ -69,6 +69,7 @@ impl Env {
             None,
             SPEC,
             Some("# Requirements\n- [ ] CHK001 No implementation details\n"),
+            plan_atlas::feature::FeatureKind::Feature,
             TODAY,
         )
         .unwrap()
@@ -127,7 +128,7 @@ fn update_spec_keeps_track() {
 
     // Claude sends a body with its own (stale) frontmatter.
     let md = "---\ntitle: Reviews v2\ntrack: {proposed: []}\nstatus: draft\n---\n# Reviews\n\nNew body.\n";
-    let out = update_spec_op(s, t, p, id, md).unwrap();
+    let out = update_spec_op(s, t, p, id, md, None).unwrap();
     assert_eq!(out.meta.title, "Reviews v2");
     assert_eq!(out.meta.track.proposed, vec![OptStep::Clarify]);
     assert!(out.meta.track.confirmed);
@@ -139,7 +140,7 @@ fn update_spec_keeps_track() {
     assert!(read(&out.dir.join("spec.md")).contains("New body."));
 
     // Same body again on an active spec: status stays.
-    let same = update_spec_op(s, t, p, id, md).unwrap();
+    let same = update_spec_op(s, t, p, id, md, None).unwrap();
     assert_eq!(same.meta.status, FeatureStatus::Active);
 }
 
@@ -150,7 +151,7 @@ fn update_spec_same_body_keeps_converged() {
     let (s, t, p) = (&env.store, &env.tax, &env.paths);
     confirm(&f, &["FR-001"], true);
     record_converge_op(s, t, p, &f.meta.id, 0, TODAY).unwrap();
-    let out = update_spec_op(s, t, p, &f.meta.id, SPEC).unwrap();
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC, None).unwrap();
     assert_eq!(out.meta.status, FeatureStatus::Converged);
 }
 
@@ -411,7 +412,7 @@ fn spec_writes_refuse_invalid_frontmatter() {
     ];
     for text in broken {
         std::fs::write(&path, text).unwrap();
-        let r = update_spec_op(s, t, p, id, SPEC);
+        let r = update_spec_op(s, t, p, id, SPEC, None);
         assert!(
             matches!(&r, Err(OpError::Invalid(m)) if m.contains("spec.md frontmatter is invalid")),
             "{r:?}"
@@ -465,7 +466,16 @@ const SPEC2: &str = "# Feature Specification: Product reviews
 
 fn create2(env: &Env) -> Feature {
     create_feature_op(
-        &env.store, &env.tax, &env.paths, "shop", "Reviews", None, SPEC2, None, TODAY,
+        &env.store,
+        &env.tax,
+        &env.paths,
+        "shop",
+        "Reviews",
+        None,
+        SPEC2,
+        None,
+        plan_atlas::feature::FeatureKind::Feature,
+        TODAY,
     )
     .unwrap()
 }
@@ -519,4 +529,376 @@ fn confirming_the_last_requirement_does_not_change_status() {
 
     let out = record_converge_op(s, t, p, &f.meta.id, 0, TODAY).unwrap();
     assert_eq!(out.meta.status, FeatureStatus::Converged);
+}
+
+// --- fix plans (spec-lineage §5.2) ---
+
+#[test]
+fn confirming_a_requirement_with_an_open_fix_is_refused() {
+    let env = Env::new();
+    let f = env.create("Reviews");
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let fix = p.plans.join("shop/fix.md");
+    std::fs::write(
+        &fix,
+        format!(
+            "---\nid: PLAN-shop-021\nproject: shop\ntitle: Fix\nfixes: [{}/FR-001]\n---\n## 04. Task Breakdown\n\n### TASK-001: Fix\n- status: todo\n",
+            f.meta.id
+        ),
+    )
+    .unwrap();
+    plan_atlas::index::index_file(s, t, &p.plans, &fix).unwrap();
+    let confirmations = plan_atlas::evidence::confirmations_path(&f.dir);
+    match plan_atlas::feature::ops::confirm_requirement_op(s, t, p, &f.meta.id, "FR-001", true) {
+        Err(OpError::Invalid(m)) => assert!(m.contains("PLAN-shop-021"), "{m}"),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    assert!(!confirmations.exists());
+    // Revoking stays allowed.
+    plan_atlas::feature::ops::confirm_requirement_op(s, t, p, &f.meta.id, "FR-001", false).unwrap();
+}
+
+// --- spec change log (spec-lineage §6) ---
+
+const SPEC_V2: &str = "# Feature Specification: Product reviews
+
+## Requirements
+- **FR-001**: Shoppers can post a review of at most 1000 characters.
+- **FR-002**: Shop owners can reply.
+";
+
+/// A feature with FR-001 and a plan.md (the spec is locked).
+fn locked(env: &Env) -> Feature {
+    let f = env.create("Product reviews");
+    let path = f.dir.join("plan.md");
+    std::fs::write(&path, PLAN).unwrap();
+    plan_atlas::index::index_file(&env.store, &env.tax, &env.paths.plans, &path).unwrap();
+    f
+}
+
+fn confirmed_ids(f: &Feature) -> Vec<String> {
+    plan_atlas::evidence::read_confirmed(&plan_atlas::evidence::confirmations_path(&f.dir))
+        .0
+        .into_iter()
+        .collect()
+}
+
+#[test]
+fn spec_with_a_plan_requires_a_reason() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let before = read(&f.dir.join("spec.md"));
+    for reason in [None, Some("  ")] {
+        match update_spec_op(s, t, p, &f.meta.id, SPEC_V2, reason) {
+            Err(OpError::Invalid(m)) => assert!(m.contains("reason"), "{m}"),
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        assert_eq!(read(&f.dir.join("spec.md")), before);
+    }
+}
+
+#[test]
+fn lock_does_not_depend_on_track_confirmation() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    set_track_op(
+        s,
+        t,
+        p,
+        &f.meta.id,
+        vec![OptStep::Analyze],
+        BTreeMap::new(),
+        false,
+        TODAY,
+    )
+    .unwrap();
+    assert!(matches!(
+        update_spec_op(s, t, p, &f.meta.id, SPEC_V2, None),
+        Err(OpError::Invalid(_))
+    ));
+}
+
+#[test]
+fn change_is_logged_with_reason_and_ids() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, Some("Limit cut to 1000")).unwrap();
+    let c = &out.meta.changes;
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].reason, "Limit cut to 1000");
+    assert_eq!(c[0].added, ["FR-002"]);
+    assert!(c[0].removed.is_empty());
+    assert_eq!(c[0].changed, ["FR-001"]);
+    assert!(c[0].at.contains('T'), "{}", c[0].at);
+    // Stored in the spec's frontmatter, not in the agent's body.
+    assert!(read(&f.dir.join("spec.md")).contains("changes:"));
+    let fresh = plan_atlas::feature::parse_spec(read(&f.dir.join("spec.md")).as_bytes(), &f.dir);
+    assert_eq!(fresh.meta.changes, out.meta.changes);
+}
+
+/// `HH:MM:SS.mmm` then the offset: a change and a completion in the same
+/// second still order correctly.
+fn has_millis(at: &str) -> bool {
+    let time = at.split('T').nth(1).unwrap_or_default();
+    let b = time.as_bytes();
+    b.len() > 12
+        && b[8] == b'.'
+        && b[9..12].iter().all(u8::is_ascii_digit)
+        && !b[12].is_ascii_digit()
+}
+
+#[test]
+fn change_time_has_milliseconds() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, Some("Limit cut to 1000")).unwrap();
+    let at = &out.meta.changes[0].at;
+    assert!(has_millis(at), "{at}");
+    assert!(plan_atlas::lineage::rfc3339_nanos(at).is_some(), "{at}");
+}
+
+#[test]
+fn edit_touching_no_requirement_is_logged_empty() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let md = format!("{SPEC}\n## Notes\nA typo fixed.\n");
+    let out = update_spec_op(s, t, p, &f.meta.id, &md, Some("typo")).unwrap();
+    let c = &out.meta.changes;
+    assert_eq!(c.len(), 1);
+    assert!(c[0].added.is_empty() && c[0].removed.is_empty() && c[0].changed.is_empty());
+}
+
+#[test]
+fn spec_without_a_plan_is_not_logged() {
+    let env = Env::new();
+    let f = env.create("Product reviews");
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    set_track_op(s, t, p, &f.meta.id, vec![], BTreeMap::new(), true, TODAY).unwrap();
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, None).unwrap();
+    assert!(out.meta.changes.is_empty());
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC, Some("clarified")).unwrap();
+    assert!(out.meta.changes.is_empty());
+    assert!(!read(&f.dir.join("spec.md")).contains("changes:"));
+}
+
+#[test]
+fn changing_a_requirement_revokes_its_confirmation() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    confirm(&f, &["FR-001"], true);
+    assert_eq!(confirmed_ids(&f), ["FR-001"]);
+    let out = update_spec_op(s, t, p, &f.meta.id, SPEC_V2, Some("limit")).unwrap();
+    assert!(confirmed_ids(&f).is_empty());
+    let r = &out.derived.coverage.requirements[0];
+    assert!(!r.confirmed);
+    assert_eq!(
+        r.changed_at.as_deref(),
+        Some(out.meta.changes[0].at.as_str())
+    );
+}
+
+#[test]
+fn removing_a_requirement_revokes_its_confirmation() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    confirm(&f, &["FR-001"], true);
+    let md =
+        "# Feature Specification: Product reviews\n\n## Requirements\n- **FR-002**: Replies.\n";
+    let out = update_spec_op(s, t, p, &f.meta.id, md, Some("dropped")).unwrap();
+    assert_eq!(out.meta.changes[0].removed, ["FR-001"]);
+    assert!(confirmed_ids(&f).is_empty());
+    assert!(
+        out.derived
+            .coverage
+            .requirements
+            .iter()
+            .all(|r| r.id != "FR-001")
+    );
+}
+
+#[test]
+fn changes_survive_later_updates_and_set_track() {
+    let env = Env::new();
+    let f = locked(&env);
+    let (s, t, p) = (&env.store, &env.tax, &env.paths);
+    let id = &f.meta.id;
+    let first = update_spec_op(s, t, p, id, SPEC_V2, Some("one"))
+        .unwrap()
+        .meta
+        .changes;
+    set_track_op(
+        s,
+        t,
+        p,
+        id,
+        vec![OptStep::Analyze],
+        BTreeMap::new(),
+        true,
+        TODAY,
+    )
+    .unwrap();
+    record_converge_op(s, t, p, id, 1, TODAY).unwrap();
+    // The agent sends stale frontmatter with its own `changes`.
+    let md = format!("---\nchanges: []\ntitle: X\n---\n{SPEC_V2}\n## Notes\nMore.\n");
+    let out = update_spec_op(s, t, p, id, &md, Some("two")).unwrap();
+    assert_eq!(out.meta.changes.len(), 2);
+    assert_eq!(out.meta.changes[0], first[0]);
+    assert_eq!(out.meta.changes[1].reason, "two");
+}
+
+// --- small specs (spec-lineage §4) ---
+
+use plan_atlas::feature::FeatureKind;
+
+const SMALL: &str = "# Spec: Bump axum to 0.8
+
+## Problem
+axum 0.7 is out of support.
+
+## Requirements
+- **FR-001**: The project builds and runs with axum 0.8.
+- **FR-002**: Every existing route answers as before.
+
+## Out of scope
+- No API behaviour change.
+";
+
+fn small(env: &Env, title: &str, md: &str) -> Result<Feature, OpError> {
+    create_feature_op(
+        &env.store,
+        &env.tax,
+        &env.paths,
+        "shop",
+        title,
+        None,
+        md,
+        Some("- [ ] CHK001 ignored for small specs\n"),
+        FeatureKind::Small,
+        TODAY,
+    )
+}
+
+fn codes(f: &Feature) -> Vec<String> {
+    f.spec.warnings.iter().map(|w| w.code.clone()).collect()
+}
+
+#[test]
+fn small_spec_is_created_with_a_one_task_plan() {
+    let env = Env::new();
+    let f = small(&env, "Bump axum to 0.8", SMALL).unwrap();
+    assert_eq!(f.meta.kind, FeatureKind::Small);
+    let plan_id = f.plan_id.clone().expect("plan created");
+    let plan = env.store.get_plan(&plan_id).unwrap().unwrap();
+    assert_eq!(plan.title, "Bump axum to 0.8");
+    assert_eq!(plan.feature.as_deref(), Some(f.meta.feature.as_str()));
+    assert_eq!(plan.tasks.len(), 1);
+    let t = &plan.tasks[0];
+    assert_eq!(t.id, "TASK-001");
+    assert_eq!(t.name, "Bump axum to 0.8");
+    assert_eq!(t.status, plan_atlas::plan::TaskStatus::Todo);
+    assert_eq!(t.complexity, Some(2));
+    assert_eq!(t.covers, ["FR-001", "FR-002"]);
+    assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);
+    assert!(f.dir.join("plan.md").is_file());
+    // requirements_checklist is ignored for small specs.
+    assert!(f.checklists.is_empty());
+}
+
+#[test]
+fn small_spec_is_active_and_confirmed() {
+    let env = Env::new();
+    let f = small(&env, "Bump axum to 0.8", SMALL).unwrap();
+    assert_eq!(f.meta.status, FeatureStatus::Active);
+    assert!(f.meta.track.confirmed);
+    assert!(f.meta.track.proposed.is_empty());
+    assert_eq!(f.meta.track.confirmed_at.as_deref(), Some(TODAY));
+    for step in ["clarify", "checklist", "analyze"] {
+        assert_eq!(f.meta.track.reasons[step], "small spec", "{step}");
+    }
+    let text = read(&f.dir.join("spec.md"));
+    assert!(text.contains("kind: small"), "{text}");
+}
+
+#[test]
+fn small_spec_without_requirements_is_refused() {
+    let env = Env::new();
+    let md = "# Spec: Tidy\n\n## Problem\nMess.\n\n## Requirements\n- **SC-001**: Nothing.\n";
+    match small(&env, "Tidy", md) {
+        Err(OpError::Invalid(m)) => assert!(m.contains("FR-"), "{m}"),
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    let shop = env.paths.plans.join("shop");
+    let dirs: Vec<_> = std::fs::read_dir(&shop)
+        .map(|rd| rd.flatten().filter(|e| e.path().is_dir()).collect())
+        .unwrap_or_default();
+    assert!(dirs.is_empty(), "{dirs:?}");
+}
+
+#[test]
+fn small_spec_shares_the_feature_number_sequence() {
+    let env = Env::new();
+    let a = env.create("Reviews");
+    let b = small(&env, "Bump axum to 0.8", SMALL).unwrap();
+    assert_eq!(a.meta.id, "FEAT-shop-001");
+    assert_eq!(b.meta.id, "FEAT-shop-002");
+    assert!(b.meta.feature.starts_with("002-"), "{}", b.meta.feature);
+}
+
+#[test]
+fn small_spec_without_out_of_scope_warns() {
+    let env = Env::new();
+    let md = SMALL.split("## Out of scope").next().unwrap();
+    let f = small(&env, "Bump axum", md).unwrap();
+    assert!(codes(&f).contains(&"small_spec_no_scope".to_string()));
+    let g = small(&env, "Bump tokio", SMALL).unwrap();
+    assert!(!codes(&g).contains(&"small_spec_no_scope".to_string()));
+}
+
+#[test]
+fn small_spec_that_grew_warns() {
+    let env = Env::new();
+    let four = SMALL.replace(
+        "- **FR-002**: Every existing route answers as before.\n",
+        "- **FR-002**: a.\n- **FR-003**: b.\n- **FR-004**: c.\n",
+    );
+    let f = small(&env, "Four", &four).unwrap();
+    assert!(codes(&f).contains(&"small_spec_grew".to_string()));
+
+    let g = small(&env, "Six tasks", SMALL).unwrap();
+    assert!(!codes(&g).contains(&"small_spec_grew".to_string()));
+    let path = g.dir.join("plan.md");
+    let mut more = String::new();
+    for n in 2..=6 {
+        more.push_str(&format!(
+            "### TASK-00{n}: More\n- complexity: 1\n- status: todo\n\n"
+        ));
+    }
+    // Tasks are read only under section 04.
+    let md = read(&path).replace("## 05.", &format!("{more}## 05."));
+    std::fs::write(&path, md).unwrap();
+    plan_atlas::index::index_file(&env.store, &env.tax, &env.paths.plans, &path).unwrap();
+    let g = env.store.get_feature(&g.meta.id).unwrap().unwrap();
+    assert!(codes(&g).contains(&"small_spec_grew".to_string()));
+}
+
+#[test]
+fn spec_without_kind_is_a_feature() {
+    let env = Env::new();
+    let f = env.create("Reviews");
+    assert_eq!(f.meta.kind, FeatureKind::Feature);
+    assert!(!read(&f.dir.join("spec.md")).contains("kind:"));
+    let summary = env.store.list_features(Some("shop")).unwrap();
+    assert_eq!(summary[0].kind, FeatureKind::Feature);
+    // A spec written before 0.4 has no `kind` key.
+    let old = "---\nid: FEAT-shop-009\nproject: shop\ntitle: Old\nstatus: active\n---\n# Old\n";
+    let spec = plan_atlas::feature::parse_spec(old.as_bytes(), Path::new("/x/shop/009-old"));
+    assert_eq!(spec.meta.kind, FeatureKind::Feature);
+    assert!(spec.warnings.is_empty(), "{:?}", spec.warnings);
 }

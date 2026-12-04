@@ -6,15 +6,16 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::coverage::{CoverageCounts, derive_coverage};
-use super::model::{Checklist, Doc, FeatureMeta, FeatureStatus, Spec, Step};
+use super::coverage::{CoverageCounts, FixPlan, derive_coverage};
+use super::model::{Checklist, Doc, FeatureKind, FeatureMeta, FeatureStatus, Spec, Step};
 use super::parse::{parse_checklist, parse_doc, parse_spec};
 use super::state::{Derived, derive};
 use crate::evidence::{
     TaskEvidence, completions_path, confirmations_path, read_completions, read_confirmed,
     task_level,
 };
-use crate::plan::{Plan, TaskStatus, parse_plan, validate};
+use crate::lineage::requirement_changed_at;
+use crate::plan::{Plan, TaskStatus, Warning, parse_plan, validate};
 use crate::taxonomy::Taxonomy;
 
 const SPEC_FILE: &str = "spec.md";
@@ -36,6 +37,20 @@ pub struct Feature {
     /// Current completion and level of each done task with one.
     #[serde(default)]
     pub evidence: Vec<TaskEvidence>,
+    /// Fix plans pointing at this feature, in plan-id order (spec-lineage §5.2).
+    #[serde(default)]
+    pub fix_plans: Vec<FixPlanSummary>,
+}
+
+/// A fix plan of a feature, for the feature page (spec-lineage §8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../web/src/lib/generated/")]
+pub struct FixPlanSummary {
+    pub plan_id: String,
+    pub title: String,
+    pub fixes: Vec<String>,
+    pub done: u32,
+    pub total: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -45,6 +60,8 @@ pub struct FeatureSummary {
     pub project: String,
     pub feature: String,
     pub title: String,
+    #[serde(default)]
+    pub kind: FeatureKind,
     pub status: FeatureStatus,
     pub current: Option<Step>,
     /// Tasks of the linked plan.
@@ -113,8 +130,19 @@ fn collect_docs(dir: &Path, rel: &str, out: &mut Vec<Doc>) -> Result<()> {
     Ok(())
 }
 
-/// Reads spec.md, plan.md (via plan::parse_plan + validate), checklists/*.md, other docs.
+/// Reads spec.md, plan.md (via plan::parse_plan + validate), checklists/*.md,
+/// other docs. Without fix plans: see [`load_feature_with`].
 pub fn load_feature(tax: &Taxonomy, dir: &Path) -> Result<(Feature, Option<Plan>)> {
+    load_feature_with(tax, dir, |_| Ok(Vec::new()))
+}
+
+/// [`load_feature`], with the feature's fix plans from `fix_plans(feature id)`
+/// (the index: `Store::fix_plans_for`); each one's evidence is read from disk.
+pub fn load_feature_with(
+    tax: &Taxonomy,
+    dir: &Path,
+    fix_plans: impl FnOnce(&str) -> Result<Vec<Plan>>,
+) -> Result<(Feature, Option<Plan>)> {
     let mut spec = parse_spec(&read(&dir.join(SPEC_FILE))?, dir);
 
     let plan_path = dir.join(PLAN_FILE);
@@ -144,6 +172,8 @@ pub fn load_feature(tax: &Taxonomy, dir: &Path) -> Result<(Feature, Option<Plan>
     docs.sort_by(|a, b| a.path.cmp(&b.path));
 
     let mut derived = derive(&spec, plan.as_ref(), &checklists, &docs);
+    spec.warnings
+        .extend(small_spec_warnings(&spec, plan.as_ref()));
 
     // Evidence (spec §4): read warnings go to the plan, or the spec without one.
     let mut plan = plan;
@@ -160,7 +190,38 @@ pub fn load_feature(tax: &Taxonomy, dir: &Path) -> Result<(Feature, Option<Plan>
         Some(p) => p.warnings.extend(warnings),
         None => spec.warnings.extend(warnings),
     }
-    derived.coverage = derive_coverage(&spec, plan.as_ref(), &completions, &confirmed);
+    let fixes = fix_plans(&spec.meta.id)?;
+    let fix_completions: Vec<_> = fixes
+        .iter()
+        .map(|f| read_completions(&completions_path(&f.source_path, &f.id)).0)
+        .collect();
+    let fix_views: Vec<FixPlan<'_>> = fixes
+        .iter()
+        .zip(&fix_completions)
+        .map(|(plan, completions)| FixPlan { plan, completions })
+        .collect();
+    derived.coverage = derive_coverage(
+        &spec,
+        plan.as_ref(),
+        &completions,
+        &confirmed,
+        &fix_views,
+        &requirement_changed_at(&spec.meta.changes),
+    );
+    let fix_plans = fixes
+        .iter()
+        .map(|f| FixPlanSummary {
+            plan_id: f.id.clone(),
+            title: f.title.clone(),
+            fixes: f.fixes.clone(),
+            done: f
+                .tasks
+                .iter()
+                .filter(|t| t.status == TaskStatus::Done)
+                .count() as u32,
+            total: f.tasks.len() as u32,
+        })
+        .collect();
     let evidence = task_evidence(plan.as_ref(), &completions);
     let has_constitution = dir
         .parent()
@@ -175,8 +236,44 @@ pub fn load_feature(tax: &Taxonomy, dir: &Path) -> Result<(Feature, Option<Plan>
         dir: dir.to_path_buf(),
         has_constitution,
         evidence,
+        fix_plans,
     };
     Ok((feature, plan))
+}
+
+/// Most requirements and tasks a small spec should have (spec-lineage §4.3).
+const SMALL_MAX_REQUIREMENTS: usize = 3;
+const SMALL_MAX_TASKS: usize = 5;
+
+/// Load-time warnings of a small spec (not stored in the file).
+fn small_spec_warnings(spec: &Spec, plan: Option<&Plan>) -> Vec<Warning> {
+    if spec.meta.kind != FeatureKind::Small {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    fn has_scope(sections: &[crate::plan::Section]) -> bool {
+        sections
+            .iter()
+            .any(|s| s.title.trim().eq_ignore_ascii_case("out of scope") || has_scope(&s.children))
+    }
+    let has_scope = has_scope(&spec.sections);
+    if !has_scope {
+        out.push(Warning::new(
+            "small_spec_no_scope",
+            "small spec has no \"## Out of scope\" section: say what this work will not touch",
+        ));
+    }
+    let tasks = plan.map_or(0, |p| p.tasks.len());
+    if spec.requirements.len() > SMALL_MAX_REQUIREMENTS || tasks > SMALL_MAX_TASKS {
+        out.push(Warning::new(
+            "small_spec_grew",
+            format!(
+                "small spec has {} requirements and {tasks} tasks (more than                  {SMALL_MAX_REQUIREMENTS} / {SMALL_MAX_TASKS}): consider a full feature",
+                spec.requirements.len()
+            ),
+        ));
+    }
+    out
 }
 
 /// Current completion and level of each done task that has one, in plan order.
@@ -207,6 +304,7 @@ impl Feature {
             project: self.meta.project.clone(),
             feature: self.meta.feature.clone(),
             title: self.meta.title.clone(),
+            kind: self.meta.kind,
             status: self.meta.status,
             current: self.derived.current,
             task_count,

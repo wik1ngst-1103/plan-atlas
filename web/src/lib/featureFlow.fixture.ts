@@ -32,6 +32,7 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
     project: 'p',
     feature: '003-product-reviews',
     title: 'Product reviews',
+    kind: 'feature',
     status: 'active',
     created: null,
     track: {
@@ -41,6 +42,7 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
       confirmed_at: '2026-12-01',
     },
     converge: [{ round: 1, gaps: 2, unverified: 0, at: '2026-12-02' }],
+    changes: [],
   };
   return {
     meta,
@@ -134,9 +136,30 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
       // Matches makePlan(): TASK-001 (done) covers FR-001, TASK-002/003 cover FR-003.
       coverage: {
         requirements: [
-          { id: 'FR-001', state: 'claimed', tasks: ['TASK-001', 'TASK-003'], confirmed: false },
-          { id: 'FR-003', state: 'planned', tasks: ['TASK-002', 'TASK-003'], confirmed: false },
-          { id: 'FR-004', state: 'uncovered', tasks: [], confirmed: false },
+          {
+            id: 'FR-001',
+            state: 'claimed',
+            tasks: ['TASK-001', 'TASK-003'],
+            confirmed: false,
+            fix_plans: [],
+            changed_at: null,
+          },
+          {
+            id: 'FR-003',
+            state: 'planned',
+            tasks: ['TASK-002', 'TASK-003'],
+            confirmed: false,
+            fix_plans: [],
+            changed_at: null,
+          },
+          {
+            id: 'FR-004',
+            state: 'uncovered',
+            tasks: [],
+            confirmed: false,
+            fix_plans: [],
+            changed_at: null,
+          },
         ],
         counts: { uncovered: 1, planned: 1, claimed: 1, implemented: 0, verified: 0 },
       },
@@ -144,6 +167,7 @@ export function makeFeature(over: Partial<Feature> = {}): Feature {
     dir: '/x',
     has_constitution: false,
     evidence: [],
+    fix_plans: [],
     ...over,
   };
 }
@@ -173,6 +197,7 @@ export function makePlan(): Plan {
     related: [],
     created: null,
     feature: 'P-003-product-reviews',
+    fixes: [],
     sections: [],
     tasks: [
       task('TASK-001', 'done', ['FR-001']),

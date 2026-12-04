@@ -133,6 +133,10 @@ pub struct Plan {
     pub created: Option<String>,
     #[serde(default)]
     pub feature: Option<String>,
+    /// Requirements this plan fixes, `<feature id>/<requirement id>` (spec
+    /// §5.1). Server-managed in the frontmatter, like `id` and `project`.
+    #[serde(default)]
+    pub fixes: Vec<String>,
     pub sections: Vec<Section>,
     pub tasks: Vec<Task>,
     pub structured: bool,

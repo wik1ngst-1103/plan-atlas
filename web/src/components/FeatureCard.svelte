@@ -28,7 +28,10 @@
   onkeydown={key}
 >
   <div class="kind">{$t('feature.kind', { n: featureNumber(feature.feature) })}</div>
-  <h3>{feature.title}</h3>
+  <h3>
+    {feature.title}
+    {#if feature.kind === 'small'}<span class="badge">{$t('label.small')}</span>{/if}
+  </h3>
   <div class="meta">
     <span class="status st-{feature.status}">{$t(`feature.status.${feature.status}`)}</span>
     <span>

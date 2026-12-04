@@ -20,7 +20,8 @@ use tokio::sync::broadcast;
 use crate::config::Paths;
 use crate::events::LiveEvent;
 use crate::feature::layout::{FileKind, classify, feature_dir_of, is_feature_dir_name};
-use crate::feature::load_feature;
+use crate::feature::load_feature_with;
+use crate::lineage::{check_fixes, fixes_target};
 use crate::plan::{Plan, parse_plan, validate};
 use crate::store::Store;
 use crate::taxonomy::Taxonomy;
@@ -74,6 +75,14 @@ fn watch_roots(plans: &Path) -> Vec<PathBuf> {
 /// Whichever of `roots` contains `path`.
 fn watched_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&'a PathBuf> {
     roots.iter().find(|r| path.starts_with(r))
+}
+
+/// `path` re-rooted onto the configured plans root (`roots[0]`), the form
+/// `full_scan` stores: a removal reported through the canonical root must
+/// still find the plan indexed under the configured one.
+fn configured_path(roots: &[PathBuf], path: &Path) -> Option<PathBuf> {
+    let root = watched_root(roots, path)?;
+    Some(roots[0].join(path.strip_prefix(root).ok()?))
 }
 
 /// `<root>/<project>/<NNN-slug>` for a visible path at or below such a dir,
@@ -142,7 +151,7 @@ impl Indexer {
         let mut report = ScanReport::default();
         let mut batch = Vec::with_capacity(BATCH);
         for file in &files {
-            match load_plan(&self.tax, file) {
+            match load_plan(&self.tax, &self.paths.plans, file) {
                 Ok(plan) => {
                     report.warnings.extend(
                         plan.warnings
@@ -159,10 +168,18 @@ impl Indexer {
         }
         self.flush(&mut batch, &mut report)?;
 
+        // A feature that fails to load keeps its previous index rows, so its
+        // plan.md counts as seen. Stale plans go before features are indexed:
+        // a removed fix plan must not count toward its feature.
         let mut seen_plans: HashSet<PathBuf> = files.into_iter().collect();
+        seen_plans.extend(feature_dirs.iter().map(|d| d.join(PLAN_FILE)));
+        for path in self.store.all_paths()? {
+            if !seen_plans.contains(&path) {
+                self.store.delete_by_path(&path)?;
+                report.removed += 1;
+            }
+        }
         for dir in &feature_dirs {
-            // A feature that fails to load keeps its previous index rows.
-            seen_plans.insert(dir.join(PLAN_FILE));
             match index_feature(&self.store, &self.tax, dir) {
                 Ok(Some((_, plan))) => {
                     report.features += 1;
@@ -178,12 +195,6 @@ impl Indexer {
             }
         }
 
-        for path in self.store.all_paths()? {
-            if !seen_plans.contains(&path) {
-                self.store.delete_by_path(&path)?;
-                report.removed += 1;
-            }
-        }
         let seen_features: HashSet<&PathBuf> = feature_dirs.iter().collect();
         for dir in self.store.all_feature_dirs()? {
             if !seen_features.contains(&dir) && self.store.delete_feature_by_dir(&dir)?.is_some() {
@@ -226,12 +237,14 @@ impl Indexer {
                         continue;
                     }
                     for path in &ev.paths {
+                        let Some(path) = configured_path(&roots, path) else {
+                            continue;
+                        };
                         if !seen.insert(path.clone()) {
                             continue;
                         }
-                        let Some(root) = watched_root(&roots, path) else {
-                            continue;
-                        };
+                        let root = &roots[0];
+                        let path = &path;
                         let dir = feature_dir_candidate(root, path);
                         if let Some(dir) = &dir {
                             let plan = *path == dir.join(PLAN_FILE);
@@ -240,7 +253,7 @@ impl Indexer {
                         // Files of a live feature folder are handled with the folder.
                         let in_feature = dir.is_some_and(|d| d.join(SPEC_FILE).is_file());
                         if !in_feature && is_plan_file(root, path) {
-                            handle_path(&store, &tax, &tx, path);
+                            handle_path(&store, &tax, &tx, root, path);
                         }
                     }
                 }
@@ -258,12 +271,61 @@ impl Indexer {
     }
 }
 
-fn load_plan(tax: &Taxonomy, path: &Path) -> Result<Plan> {
+/// A flat plan file, with structure and `fixes` warnings.
+fn load_plan(tax: &Taxonomy, root: &Path, path: &Path) -> Result<Plan> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let mut plan = parse_plan(&bytes, path);
     let extra = validate(&plan, tax);
     plan.warnings.extend(extra);
+    let fixes = check_fixes(root, &plan);
+    plan.warnings.extend(fixes);
     Ok(plan)
+}
+
+/// Reindex the feature with this id, if it is indexed and still on disk.
+fn reindex_feature_id(store: &Store, tax: &Taxonomy, feature_id: &str) -> Result<bool> {
+    match store.feature_dir(feature_id)? {
+        Some(dir) if dir.join(SPEC_FILE).is_file() => {
+            Ok(index_feature(store, tax, &dir)?.is_some())
+        }
+        _ => Ok(false),
+    }
+}
+
+/// Upsert a flat plan; when it is (or was) a fix plan, reindex the
+/// feature(s) it targets (spec-lineage §5.2). Returns the reindexed ids.
+fn upsert_flat_plan(store: &Store, tax: &Taxonomy, plan: &Plan) -> Result<Vec<String>> {
+    let before = store.fixes_feature_at_path(&plan.source_path)?;
+    store.upsert_plan(plan)?;
+    let after = fixes_target(&plan.fixes);
+    let mut targets: Vec<String> = before.into_iter().chain(after).collect();
+    targets.dedup();
+    let mut done = Vec::new();
+    for t in targets {
+        if reindex_feature_id(store, tax, &t)? {
+            done.push(t);
+        }
+    }
+    Ok(done)
+}
+
+/// Drop the plan indexed at `path`; reindex the feature it fixed, if any.
+/// Returns (removed plan id, reindexed feature id).
+fn remove_flat_plan(
+    store: &Store,
+    tax: &Taxonomy,
+    path: &Path,
+) -> Result<(Option<String>, Option<String>)> {
+    let id = store.plan_id_at_path(path)?;
+    let target = store.fixes_feature_at_path(path)?;
+    store.delete_by_path(path)?;
+    let mut reindexed = None;
+    if let Some(t) = target
+        && reindex_feature_id(store, tax, &t)?
+    {
+        reindexed = Some(t);
+    }
+    Ok((id, reindexed))
 }
 
 /// Load a feature folder and upsert its plan (with `feature` set) and the
@@ -278,7 +340,7 @@ fn index_feature(
         store.delete_feature_by_dir(dir)?;
         return Ok(None);
     }
-    let (feature, mut plan) = load_feature(tax, dir)?;
+    let (feature, mut plan) = load_feature_with(tax, dir, |id| store.fix_plans_for(id))?;
     match plan.as_mut() {
         Some(p) => {
             if p.feature.is_none() {
@@ -316,8 +378,8 @@ pub fn index_file(
         let plan = index_feature(store, tax, &dir)?.and_then(|(_, plan)| plan);
         return Ok(plan.filter(|_| path == dir.join(PLAN_FILE)).map(|p| p.id));
     }
-    let plan = load_plan(tax, path)?;
-    store.upsert_plan(&plan)?;
+    let plan = load_plan(tax, root, path)?;
+    upsert_flat_plan(store, tax, &plan)?;
     Ok(Some(plan.id))
 }
 
@@ -362,27 +424,38 @@ fn handle_feature_dir(
     }
 }
 
-fn handle_path(store: &Store, tax: &Taxonomy, tx: &broadcast::Sender<LiveEvent>, path: &Path) {
+fn handle_path(
+    store: &Store,
+    tax: &Taxonomy,
+    tx: &broadcast::Sender<LiveEvent>,
+    root: &Path,
+    path: &Path,
+) {
     let emit = |plan_id: String| {
         let _ = tx.send(LiveEvent::PlanChanged { plan_id });
     };
+    let emit_feature = |feature_id: String| {
+        let _ = tx.send(LiveEvent::FeatureChanged { feature_id });
+    };
     if path.is_file() {
-        let indexed = load_plan(tax, path).and_then(|plan| {
-            store.upsert_plan(&plan)?;
-            Ok(plan.id)
+        let indexed = load_plan(tax, root, path).and_then(|plan| {
+            let features = upsert_flat_plan(store, tax, &plan)?;
+            Ok((plan.id, features))
         });
         match indexed {
-            Ok(id) => emit(id),
+            Ok((id, features)) => {
+                features.into_iter().for_each(emit_feature);
+                emit(id);
+            }
             Err(e) => eprintln!("plan-atlas: indexing {}: {e:#}", path.display()),
         }
     } else {
-        match store.plan_id_at_path(path) {
-            Ok(Some(id)) => match store.delete_by_path(path) {
-                Ok(()) => emit(id),
-                Err(e) => eprintln!("plan-atlas: removing {}: {e:#}", path.display()),
-            },
-            Ok(None) => {}
-            Err(e) => eprintln!("plan-atlas: lookup {}: {e:#}", path.display()),
+        match remove_flat_plan(store, tax, path) {
+            Ok((id, feature)) => {
+                feature.into_iter().for_each(emit_feature);
+                id.into_iter().for_each(emit);
+            }
+            Err(e) => eprintln!("plan-atlas: removing {}: {e:#}", path.display()),
         }
     }
 }
@@ -417,5 +490,27 @@ mod tests {
         ));
         assert!(!is_watched_plan_file(&roots, &canon.join("proj/a.txt")));
         assert!(!is_watched_plan_file(&roots, Path::new("/elsewhere/a.md")));
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn events_under_the_canonical_root_map_to_the_configured_root() {
+        let configured = PathBuf::from("/var/home/plans");
+        let roots = vec![configured.clone(), PathBuf::from("/private/var/home/plans")];
+        // macOS FSEvents reports `/private/var/...`; the store keeps the
+        // configured form that `full_scan` wrote.
+        assert_eq!(
+            configured_path(&roots, Path::new("/private/var/home/plans/shop/fix.md")),
+            Some(configured.join("shop/fix.md"))
+        );
+        assert_eq!(
+            configured_path(&roots, Path::new("/var/home/plans/shop/fix.md")),
+            Some(configured.join("shop/fix.md"))
+        );
+        assert_eq!(configured_path(&roots, Path::new("/elsewhere/a.md")), None);
     }
 }

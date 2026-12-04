@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { coverageRows } from '../lib/coverage';
+  import { coverageRows, type CoverageRow } from '../lib/coverage';
   import type { Feature } from '../lib/generated/Feature';
   import type { Plan } from '../lib/generated/Plan';
   import type { ReqState } from '../lib/generated/ReqState';
-  import { highlightRequirement } from '../lib/highlight';
+  import { highlightedRequirement, highlightRequirement } from '../lib/highlight';
   import { t } from '../lib/i18n';
 
   /**
@@ -43,6 +43,9 @@
   );
   const pct = $derived(total ? Math.round((counts.verified / total) * 100) : 0);
   const statusOf = (taskId: string) => plan?.tasks.find((x) => x.id === taskId)?.status ?? null;
+
+  /** Confirming is refused while a fix plan is open (revoking stays possible). */
+  const blocked = (r: CoverageRow) => r.fixOpen && !r.cov.confirmed;
 
   function jump(id: string) {
     highlightRequirement(id);
@@ -86,7 +89,7 @@
       </thead>
       <tbody>
         {#each rows as r (r.req.id)}
-          <tr data-req={r.req.id}>
+          <tr data-req={r.req.id} class:hl={$highlightedRequirement === r.req.id}>
             <td>
               <button
                 class="req"
@@ -102,12 +105,29 @@
                 {ICON[r.cov.state]}
                 {$t(`coverage.state.${r.cov.state}`)}
               </span>
+              {#if r.cov.changed_at}
+                <div class="changed mute">
+                  {$t('coverage.changedOn', { date: r.cov.changed_at.slice(0, 10) })}
+                </div>
+              {/if}
             </td>
             <td>
               {#each r.tasks as tk (tk.taskId)}
                 <button class="task" onclick={() => onOpenTask(tk.taskId)}>{tk.taskId}</button>
               {:else}
-                <span class="mute">—</span>
+                {#if !r.fixes.length}<span class="mute">—</span>{/if}
+              {/each}
+              {#each r.fixes as f (f.planId)}
+                <div class="fixline">
+                  <a
+                    class="fix"
+                    href="#/plan/{enc(f.planId)}/flow"
+                    title={$t('coverage.fixLink', { id: f.planId })}
+                  >
+                    {f.planId}
+                  </a>
+                  {#if f.open}<span class="being-fixed">{$t('coverage.beingFixed')}</span>{/if}
+                </div>
               {/each}
             </td>
             <td class="evidence">
@@ -139,7 +159,12 @@
               {/each}
             </td>
             <td>
-              <button class="confirm" onclick={() => onConfirm(r.req.id, !r.cov.confirmed)}>
+              <button
+                class="confirm"
+                disabled={blocked(r)}
+                title={blocked(r) ? $t('coverage.confirmBlocked') : undefined}
+                onclick={() => blocked(r) || onConfirm(r.req.id, !r.cov.confirmed)}
+              >
                 {r.cov.confirmed ? $t('coverage.revoke') : $t('coverage.confirm')}
               </button>
             </td>
@@ -259,6 +284,25 @@
     border-radius: 6px;
     padding: 2px 8px;
     cursor: pointer;
+  }
+  button.confirm:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  tr.hl td {
+    background: var(--hl, var(--ok-soft));
+  }
+  a.fix {
+    font-family: ui-monospace, monospace;
+    color: var(--accent);
+  }
+  .fixline,
+  .changed {
+    font-size: 12px;
+  }
+  .being-fixed {
+    margin-left: 6px;
+    color: var(--warn);
   }
   .footnote {
     margin-top: 14px;

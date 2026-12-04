@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plan Atlas: Claude Code plans in one place</title>
-<meta name="description" content="Plan Atlas collects the plans Claude Code writes across all your projects, shows them as documents with trackable tasks, and tells your whole team what Claude is doing in plain language. Free, open source, local-first.">
+<title>Plan Atlas: every change Claude makes, traced to a spec</title>
+<meta name="description" content="Plan Atlas keeps the specs, plans and evidence behind what Claude Code does in your projects. Work starts from a spec you agreed to, and counts as done only when evidence shows it. Free, open source, local-first.">
 <link rel="canonical" href="https://wik1ngst-1103.github.io/plan-atlas/">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Plan Atlas">
-<meta property="og:title" content="Plan Atlas: Claude Code plans in one place">
-<meta property="og:description" content="Read every plan Claude writes as a document, track its tasks, and watch Claude work in plain language. Free, open source, runs on your machine.">
+<meta property="og:title" content="Plan Atlas: every change Claude makes, traced to a spec">
+<meta property="og:description" content="Every change Claude makes traces back to a requirement in a spec, and carries evidence. Free, open source, runs on your machine.">
 <meta property="og:url" content="https://wik1ngst-1103.github.io/plan-atlas/">
 <meta property="og:image" content="https://wik1ngst-1103.github.io/plan-atlas/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -21,8 +21,8 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="vi_VN">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Plan Atlas: Claude Code plans in one place">
-<meta name="twitter:description" content="Read every plan Claude writes as a document, track its tasks, and watch Claude work in plain language.">
+<meta name="twitter:title" content="Plan Atlas: every change Claude makes, traced to a spec">
+<meta name="twitter:description" content="Every change Claude makes traces back to a requirement in a spec, and carries evidence.">
 <meta name="twitter:image" content="https://wik1ngst-1103.github.io/plan-atlas/assets/og.png">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/chivo-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -53,8 +53,8 @@
   <section class="hero" aria-labelledby="hero-title">
     <div class="container">
       <div class="hero__col">
-        <h1 id="hero-title" data-i18n="heroTitle">Every plan Claude writes, in one place.</h1>
-        <p class="lead hero__lead" data-i18n="heroLead">Read plans as documents, track their tasks, and watch Claude work, live.</p>
+        <h1 id="hero-title" data-i18n="heroTitle">Every change Claude makes, traced to a spec.</h1>
+        <p class="lead hero__lead" data-i18n="heroLead">Work starts from a spec you agreed to. It counts as done when evidence shows it: commits that exist, checks seen passing, your own confirmation. Not when Claude says so.</p>
         <div class="hero__actions">
           <a class="btn btn--primary" href="#install" data-i18n="heroInstall">Install Plan Atlas</a>
           <a class="btn btn--line" href="https://github.com/wik1ngst-1103/plan-atlas" data-i18n="heroGithub">Read the source on GitHub</a>
@@ -153,9 +153,17 @@
   <section class="flow" aria-labelledby="flow-title">
     <div class="container">
       <div class="head">
-        <h2 id="flow-title" data-i18n="flTitle">From idea to checked work, one step at a time</h2>
-        <p class="lead" data-i18n="flLead">For anything a user will see, Claude follows a spec-driven workflow: specify, plan, tasks, implement, converge. Everything it writes is saved in Plan Atlas, and the Flow tab shows where the feature is.</p>
+        <h2 id="flow-title" data-i18n="flTitle">From spec to checked work, one step at a time</h2>
+        <p class="lead" data-i18n="flLead">Every piece of work starts from a spec, by one of three paths. Claude looks for a requirement the work matches, proposes a path, and waits for your yes.</p>
       </div>
+      <table class="pieces flow__steps">
+        <thead><tr><th scope="col" data-i18n="wyThPath">Path</th><th scope="col" data-i18n="wyThWhen">For</th><th scope="col" data-i18n="wyThHow">Created with</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" data-i18n="wy1">Feature</th><td data-i18n="wy1d">New behavior users can see, or work with several steps. It goes through the steps below.</td><td><code>create_feature</code>, <code>create_plan</code> + <code>feature_id</code></td></tr>
+          <tr><th scope="row" data-i18n="wy2">Fix plan</th><td data-i18n="wy2d">A bug in behavior a spec already requires. The plan points at that requirement.</td><td><code>create_plan</code> + <code>fixes</code></td></tr>
+          <tr><th scope="row" data-i18n="wy3">Small spec</th><td data-i18n="wy3d">Everything else: a config change, a dependency bump, a bug no requirement covers yet. A few lines of spec and a one-task plan, in one call.</td><td><code>create_feature</code> + <code>kind: "small"</code></td></tr>
+        </tbody>
+      </table>
       <figure class="shot shot--wide">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="assets/shots/feature-flow-dark.webp" data-i18n-srcset="flDark">
@@ -182,7 +190,15 @@
           <tr><th scope="row" data-i18n="fo3">Analyze</th><td data-i18n="fo3d">2 or more user stories, more than about 15 tasks, or the project has a constitution</td><td><code>analysis.md</code></td></tr>
         </tbody>
       </table>
-      <p class="note" data-i18n="flNote">Small work, such as a bug fix, a config change or a dependency bump, stays a plain plan. Nothing is copied into your repository: specs, plans and notes live only in <code>~/.plan-atlas</code>.</p>
+      <table class="pieces flow__steps">
+        <thead><tr><th scope="col" data-i18n="ltTh">Later</th><th scope="col" data-i18n="ltThDoes">What Plan Atlas does</th><th scope="col" data-i18n="ltThSaved">Saved as</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" data-i18n="lt1">A bug</th><td data-i18n="lt1d">The requirement it breaks drops back to planned, even if you had confirmed it, and becomes verified again only once the fix is done, from evidence or your confirmation. Then converge runs again.</td><td data-i18n="lt1w">A fix plan with <code>fixes</code></td></tr>
+          <tr><th scope="row" data-i18n="lt2">A spec change</th><td data-i18n="lt2d">Once the feature has a plan, a change needs a reason. Evidence older than a requirement's change no longer counts for it.</td><td data-i18n="lt2w"><code>changes</code> in <code>spec.md</code></td></tr>
+          <tr><th scope="row" data-i18n="lt3">A new session</th><td data-i18n="lt3d"><code>resume</code> works out from the files, the evidence and git where the work stopped, what comes next and what to check again.</td><td data-i18n="lt3w">Nothing: worked out each time</td></tr>
+        </tbody>
+      </table>
+      <p class="note" data-i18n="flNote">Nothing is copied into your repository: specs, plans and notes live only in <code>~/.plan-atlas</code>.</p>
     </div>
   </section>
 
@@ -303,7 +319,7 @@
         </details>
         <details>
           <summary data-i18n="q5">Do I have to change how I work with Claude?</summary>
-          <p data-i18n="a5">No. After <code>plan-atlas setup</code>, Claude files its plans through Plan Atlas on its own. Plans written in plan mode are registered once you approve them.</p>
+          <p data-i18n="a5">No. After <code>plan-atlas setup</code>, Claude files its plans through Plan Atlas on its own. Plans written in plan mode are registered once you approve them, through one of the three paths. To pick up where a session stopped, say "continue".</p>
         </details>
         <details>
           <summary data-i18n="q6">How do I uninstall it?</summary>
@@ -311,7 +327,7 @@
         </details>
         <details>
           <summary data-i18n="q7">Do I have to run all 9 steps?</summary>
-          <p data-i18n="a7">No. Five steps are always the base: specify, plan, tasks, implement, converge. Clarify, checklist and analyze are optional; Claude proposes them from signals in the spec and you confirm on the web or in chat. Small work skips the workflow and stays a plain plan.</p>
+          <p data-i18n="a7">No. Five steps are always the base: specify, plan, tasks, implement, converge. Clarify, checklist and analyze are optional; Claude proposes them from signals in the spec and you confirm on the web or in chat. Small work takes a small spec instead: you agree to a few lines, and Claude starts.</p>
         </details>
       </div>
     </div>

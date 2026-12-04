@@ -247,3 +247,85 @@ fn summary_carries_coverage_counts() {
     assert_eq!(s.coverage, f.derived.coverage.counts);
     assert_eq!(s.coverage.claimed, 1);
 }
+
+// --- fix plans (spec-lineage §5.2) ---
+
+/// A store over `root` (a plans root holding the fixture and fix plans), fully scanned.
+fn scanned(root: &Path) -> plan_atlas::store::Store {
+    let home = root.parent().unwrap().to_path_buf();
+    let paths = plan_atlas::config::Paths::from_home(home);
+    paths.ensure().unwrap();
+    let tax = std::sync::Arc::new(Taxonomy::embedded_default());
+    let store = plan_atlas::store::Store::open(&paths.db, tax.clone()).unwrap();
+    let store = std::sync::Arc::new(store);
+    plan_atlas::index::Indexer::new(paths, store.clone(), tax)
+        .full_scan()
+        .unwrap();
+    std::sync::Arc::try_unwrap(store).ok().unwrap()
+}
+
+fn fix_md(id: &str, fixes: &str, statuses: &[&str]) -> String {
+    let mut md = format!(
+        "---\nid: {id}\nproject: shop\ntitle: Fix {id}\nfixes: [{fixes}]\n---\n## 04. Task Breakdown\n\n"
+    );
+    for (i, s) in statuses.iter().enumerate() {
+        md.push_str(&format!(
+            "### TASK-00{}: Fix\n- status: {s}\n\nBody.\n\n",
+            i + 1
+        ));
+    }
+    md
+}
+
+#[test]
+fn feature_lists_its_fix_plans() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("plans");
+    fixture(&root);
+    write(
+        &root.join("shop/fix-a.md"),
+        &fix_md("PLAN-shop-021", "FEAT-shop-003/FR-001", &["done", "todo"]),
+    );
+    write(
+        &root.join("shop/fix-b.md"),
+        &fix_md("PLAN-shop-009", "FEAT-shop-003/FR-001", &["done"]),
+    );
+    let store = scanned(&root);
+    let f = store.get_feature("FEAT-shop-003").unwrap().unwrap();
+    let ids: Vec<&str> = f.fix_plans.iter().map(|p| p.plan_id.as_str()).collect();
+    assert_eq!(ids, ["PLAN-shop-009", "PLAN-shop-021"]);
+    let a = &f.fix_plans[1];
+    assert_eq!((a.done, a.total), (1, 2));
+    assert_eq!(a.title, "Fix PLAN-shop-021");
+    assert_eq!(a.fixes, ["FEAT-shop-003/FR-001"]);
+    let r = &f.derived.coverage.requirements[0];
+    assert_eq!(r.fix_plans, ["PLAN-shop-009", "PLAN-shop-021"]);
+    assert_eq!(r.state, plan_atlas::feature::coverage::ReqState::Planned);
+    // The main plan's evidence only.
+    assert!(f.evidence.iter().all(|e| !e.task.contains('/')));
+}
+
+#[test]
+fn fix_plan_pointing_at_a_removed_requirement_is_ignored_for_coverage() {
+    let t = tempfile::tempdir().unwrap();
+    let root = t.path().join("plans");
+    fixture(&root);
+    write(
+        &root.join("shop/fix.md"),
+        &fix_md("PLAN-shop-021", "FEAT-shop-003/FR-404", &["todo"]),
+    );
+    let store = scanned(&root);
+    let f = store.get_feature("FEAT-shop-003").unwrap().unwrap();
+    // Listed on the feature, but no requirement is affected.
+    assert_eq!(f.fix_plans.len(), 1);
+    let r = &f.derived.coverage.requirements[0];
+    assert!(r.fix_plans.is_empty());
+    let (plain, _) = load_feature(
+        &Taxonomy::embedded_default(),
+        &root.join("shop/003-product-reviews"),
+    )
+    .unwrap();
+    assert_eq!(f.derived.coverage, plain.derived.coverage);
+    let plan = store.get_plan("PLAN-shop-021").unwrap().unwrap();
+    assert!(plan.warnings.iter().any(|w| w.code == "invalid_fixes"));
+}

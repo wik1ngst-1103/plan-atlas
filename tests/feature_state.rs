@@ -13,6 +13,7 @@ fn spec(track: Track, converge: Vec<(u32, u32)>) -> Spec {
             project: "shop".into(),
             feature: "001-reviews".into(),
             title: "Reviews".into(),
+            kind: Default::default(),
             status: FeatureStatus::Active,
             created: None,
             track,
@@ -25,6 +26,7 @@ fn spec(track: Track, converge: Vec<(u32, u32)>) -> Spec {
                     at: "2026-12-02".into(),
                 })
                 .collect(),
+            changes: vec![],
         },
         stories: vec![],
         requirements: vec![],
@@ -71,6 +73,7 @@ fn plan(tasks: Vec<Task>) -> Plan {
         related: vec![],
         created: None,
         feature: Some("001-reviews".into()),
+        fixes: vec![],
         sections: vec![],
         tasks,
         structured: true,
@@ -401,4 +404,35 @@ fn old_round_without_unverified_is_done() {
     let p = plan(vec![task("TASK-001", Done, None)]);
     let d = derive(&sp, Some(&p), &[], &[]);
     assert_eq!(view(&d, Step::Converge).state, StepState::Done);
+}
+
+#[test]
+fn small_spec_starts_at_implement() {
+    let t = tempfile::tempdir().unwrap();
+    let paths = plan_atlas::config::Paths::from_home(t.path().to_path_buf());
+    paths.ensure().unwrap();
+    let tax = plan_atlas::taxonomy::Taxonomy::embedded_default();
+    let store =
+        plan_atlas::store::Store::open(&paths.db, std::sync::Arc::new(tax.clone())).unwrap();
+    let f = plan_atlas::feature::ops::create_feature_op(
+        &store,
+        &tax,
+        &paths,
+        "shop",
+        "Bump axum",
+        None,
+        "# Spec: Bump axum\n\n## Requirements\n- **FR-001**: Builds.\n\n## Out of scope\n- None.\n",
+        None,
+        plan_atlas::feature::FeatureKind::Small,
+        "2026-12-04",
+    )
+    .unwrap();
+    let state = |s: Step| f.derived.steps.iter().find(|v| v.step == s).unwrap().state;
+    for s in [Step::Specify, Step::Plan, Step::Tasks] {
+        assert_eq!(state(s), StepState::Done, "{s:?}");
+    }
+    for s in [Step::Clarify, Step::Checklist, Step::Analyze] {
+        assert_eq!(state(s), StepState::Skipped, "{s:?}");
+    }
+    assert_eq!(f.derived.current, Some(Step::Implement));
 }

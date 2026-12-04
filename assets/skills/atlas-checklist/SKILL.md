@@ -37,6 +37,6 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Exit and next
 
-- Tell the user which checklists were written and that they tick items in the Plan Atlas web app (Checklist tab). Unclear requirements found here should be fixed in the spec (`update_spec`) or raised with the user.
+- Tell the user which checklists were written and that they tick items in the Plan Atlas web app (Checklist tab). Unclear requirements found here should be fixed in the spec (`update_spec`) or raised with the user. Once the feature has a plan, `update_spec` needs a `reason` (the change is logged).
 - The step counts as done when every domain checklist is fully ticked; `atlas-implement` warns while any checklist (including `requirements.md`) is not.
 - Next: `atlas-tasks`.

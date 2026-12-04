@@ -368,7 +368,7 @@ fn orchestrator_has_credits_and_no_repo_copy_rule() {
 /// Every `mcp__plan-atlas__<tool>` a skill mentions is a real tool.
 #[test]
 fn skills_name_only_real_tools() {
-    const TOOLS: [&str; 18] = [
+    const TOOLS: [&str; 19] = [
         "list_plans",
         "search_plans",
         "get_plan",
@@ -387,6 +387,7 @@ fn skills_name_only_real_tools() {
         "record_converge",
         "get_constitution",
         "update_constitution",
+        "resume",
     ];
     let orchestrator = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
     let mut texts = vec![("plan-atlas", orchestrator.as_str())];
@@ -815,4 +816,70 @@ fn skills_mention_evidence() {
     let orchestrator = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
     assert!(orchestrator.contains("evidence"), "plan-atlas skill");
     assert_eq!(STEP_SKILLS.len() + 1, 10);
+}
+
+fn step_skill(name: &str) -> &'static str {
+    STEP_SKILLS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .unwrap_or_else(|| panic!("no skill {name}"))
+        .1
+}
+
+/// spec-lineage §3, §7.2, §9: the orchestrator routes every piece of work
+/// through one of three paths and resumes before anything else.
+#[test]
+fn orchestrator_skill_describes_three_paths_and_resume() {
+    let skill = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
+    for needle in [
+        "kind: \"small\"",
+        "fixes",
+        "feature_id",
+        "mcp__plan-atlas__resume",
+        "list_features",
+        "refused",
+        "instructions",
+        "19",
+    ] {
+        assert!(
+            skill.contains(needle),
+            "plan-atlas skill should mention {needle}"
+        );
+    }
+    assert!(!skill.contains("Feature or plain plan?"));
+    assert!(!skill.contains("without `feature_id`, as described below"));
+}
+
+#[test]
+fn specify_skill_has_the_small_spec_template() {
+    let s = step_skill("atlas-specify");
+    for needle in [
+        "## Out of scope",
+        "kind: \"small\"",
+        "## Problem",
+        "start_task",
+    ] {
+        assert!(s.contains(needle), "atlas-specify should mention {needle}");
+    }
+}
+
+#[test]
+fn implement_skill_mentions_handoff_notes() {
+    let s = step_skill("atlas-implement");
+    assert!(s.contains("docs/handoff-<task-id>.md"), "handoff path");
+    assert!(s.contains("task_id"));
+    assert!(
+        s.contains("from memory"),
+        "re-read the requirements before each task"
+    );
+}
+
+/// Editing a locked spec needs `reason` (spec-lineage §6); converge runs for
+/// the feature a finished fix plan fixes.
+#[test]
+fn skills_that_edit_a_locked_spec_mention_reason() {
+    for name in ["atlas-converge", "atlas-checklist", "atlas-analyze"] {
+        assert!(step_skill(name).contains("`reason`"), "{name}");
+    }
+    assert!(step_skill("atlas-converge").contains("fix plan"));
 }

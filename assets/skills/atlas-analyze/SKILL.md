@@ -54,6 +54,6 @@ Severity: **CRITICAL** (constitution conflict, a P1 story or core requirement wi
 
 ## Exit and next
 
-- Show the user the summary and the CRITICAL/HIGH findings, and offer concrete remediation edits. Apply them only after the user agrees, outside this step (`update_spec` / `update_plan`); then run `atlas-analyze` again.
+- Show the user the summary and the CRITICAL/HIGH findings, and offer concrete remediation edits. Apply them only after the user agrees, outside this step (`update_spec` / `update_plan`); `update_spec` needs a `reason` here, since the feature already has a plan. Then run `atlas-analyze` again.
 - Recommend resolving CRITICAL findings before implementing.
 - Next: `atlas-implement`.

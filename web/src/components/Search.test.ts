@@ -19,6 +19,7 @@ const plan = (id: string, title: string, created: string): PlanSummary => ({
   structured: true,
   warnings_count: 0,
   feature: null,
+  fixes: [],
   tasks: [],
 });
 const task = (id: string, name: string): Task => ({

@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 
 use serde_yaml_ng::{Mapping, Value};
 
-use super::load::{Feature, load_feature};
-use super::model::{ConvergeRound, FeatureMeta, FeatureStatus, OptStep, Spec, Step, Track};
+use super::coverage::fix_plan_is_open;
+use super::load::{Feature, load_feature_with};
+use super::model::{
+    ConvergeRound, FeatureKind, FeatureMeta, FeatureStatus, OptStep, Spec, SpecChange, Step, Track,
+};
 use super::parse::{parse_checklist, parse_spec};
 use super::state::tasks_hash;
 use super::write::{
@@ -18,9 +21,10 @@ use super::write::{
 use crate::config::Paths;
 use crate::evidence::{Confirmation, append_confirmation, confirmations_path};
 use crate::index::index_feature_dir;
+use crate::lineage::{diff_requirements, revoke_confirmations};
 use crate::mcp::split_frontmatter;
-use crate::ops::{OpError, lock_dir, valid_id};
-use crate::plan::{parse_plan, write_atomic};
+use crate::ops::{OpError, known_plan_ids, lock_dir, valid_id};
+use crate::plan::{next_plan_id, parse_plan, write_atomic};
 use crate::project::sanitize_project;
 use crate::store::Store;
 use crate::taxonomy::Taxonomy;
@@ -88,7 +92,7 @@ fn reindex(store: &Store, tax: &Taxonomy, dir: &Path) -> Result<Feature, OpError
 }
 
 /// Under the feature dir's lock: run `f` on the dir, then reindex.
-fn with_feature(
+pub(crate) fn with_feature(
     store: &Store,
     tax: &Taxonomy,
     paths: &Paths,
@@ -107,7 +111,7 @@ fn read_text(path: &Path) -> Result<String, OpError> {
 }
 
 /// The spec's text and parsed form.
-fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
+pub(crate) fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
     let text = read_text(&dir.join(SPEC_FILE))?;
     let spec = parse_spec(text.as_bytes(), dir);
     // Writing back a spec whose frontmatter failed to parse would replace
@@ -126,7 +130,7 @@ fn read_spec(dir: &Path) -> Result<(String, Spec), OpError> {
 }
 
 /// Write `md` as spec.md with `meta` as its server-managed frontmatter.
-fn write_spec(dir: &Path, md: &str, meta: &FeatureMeta) -> Result<(), OpError> {
+pub(crate) fn write_spec(dir: &Path, md: &str, meta: &FeatureMeta) -> Result<(), OpError> {
     let text = with_spec_frontmatter(md, meta).map_err(OpError::Invalid)?;
     write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)
 }
@@ -145,6 +149,12 @@ pub fn activate_spec(dir: &Path) -> Result<(), OpError> {
 
 /// Allocate the next `NNN-short-name` folder in the project, write spec.md
 /// (server-managed frontmatter) and, if given, `checklists/requirements.md`.
+///
+/// `FeatureKind::Small` (spec-lineage §4.2): refused without an `FR-`
+/// requirement; the spec is written active with a confirmed, empty track
+/// (each optional step skipped as "small spec"), the requirements checklist
+/// is ignored, and `plan.md` is created with one task covering every
+/// requirement, in the same call.
 #[allow(clippy::too_many_arguments)]
 pub fn create_feature_op(
     store: &Store,
@@ -155,14 +165,40 @@ pub fn create_feature_op(
     short_name: Option<&str>,
     spec_md: &str,
     requirements_checklist: Option<&str>,
+    kind: FeatureKind,
     today: &str,
 ) -> Result<Feature, OpError> {
+    let small = kind == FeatureKind::Small;
+    let req_ids: Vec<String> = parse_spec(spec_md.as_bytes(), Path::new(""))
+        .requirements
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    if small && !req_ids.iter().any(|id| id.starts_with("FR-")) {
+        return Err(OpError::Invalid(
+            "a small spec needs at least one requirement written as `- **FR-001**: ...` under              `## Requirements`: it is the fixed input of the work"
+                .to_string(),
+        ));
+    }
+    let requirements_checklist = requirements_checklist.filter(|_| !small);
     let project = sanitize_project(project);
     let project_dir = paths.plans.join(&project);
     // Numbering is serialized on the project dir (lock order: project, then feature).
     let _project_lock = lock_dir(&project_dir)?;
     let short = short_name.filter(|s| !s.trim().is_empty()).unwrap_or(title);
-    let mut n = next_feature_number(&project_dir);
+    // A number still named by a fix plan (its folder deleted by hand) is never
+    // handed out again, or the orphaned fix would attach to the new feature.
+    let prefix = format!("FEAT-{project}-");
+    let fixed_max = store
+        .fix_plans_in_project(&project)
+        .map_err(OpError::internal)?
+        .iter()
+        .flat_map(|p| p.fixes.iter())
+        .filter_map(|r| crate::lineage::parse_req_ref(r))
+        .filter_map(|r| r.feature_id.strip_prefix(&prefix)?.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0);
+    let mut n = next_feature_number(&project_dir).max(fixed_max + 1);
     // A numbered dir without spec.md is not a feature; never write into it.
     let (name, dir) = loop {
         let name = feature_dir_name(n, short);
@@ -175,16 +211,35 @@ pub fn create_feature_op(
     let meta = FeatureMeta {
         id: format!("FEAT-{project}-{n:03}"),
         project: project.clone(),
-        feature: name,
+        feature: name.clone(),
         title: title.to_string(),
-        status: FeatureStatus::Draft,
+        kind,
+        status: if small {
+            FeatureStatus::Active
+        } else {
+            FeatureStatus::Draft
+        },
         created: Some(today.to_string()),
-        track: Track::default(),
+        track: if small {
+            small_track(today)
+        } else {
+            Track::default()
+        },
         converge: Vec::new(),
+        changes: Vec::new(),
     };
     let text = with_spec_frontmatter(spec_md, &meta).map_err(OpError::Invalid)?;
+    let plan_text = if small {
+        let id = next_plan_id(&project, &known_plan_ids(store, &project, &project_dir)?);
+        Some(small_plan(&id, &project, title, &name, today, &req_ids)?)
+    } else {
+        None
+    };
     let _lock = lock_dir(&dir)?;
     write_atomic(&dir.join(SPEC_FILE), text.as_bytes()).map_err(OpError::internal)?;
+    if let Some(plan) = plan_text {
+        write_atomic(&dir.join(PLAN_FILE), plan.as_bytes()).map_err(OpError::internal)?;
+    }
     if let Some(md) = requirements_checklist {
         let path = dir.join(CHECKLISTS_DIR).join("requirements.md");
         std::fs::create_dir_all(dir.join(CHECKLISTS_DIR)).map_err(OpError::internal)?;
@@ -193,21 +248,95 @@ pub fn create_feature_op(
     reindex(store, tax, &dir)
 }
 
-/// Replace the spec body; keeps id/project/feature/created/track/converge.
+/// Reason recorded for each optional step a small spec skips.
+const SMALL_REASON: &str = "small spec";
+
+fn small_track(today: &str) -> Track {
+    Track {
+        proposed: Vec::new(),
+        reasons: ["clarify", "checklist", "analyze"]
+            .into_iter()
+            .map(|k| (k.to_string(), SMALL_REASON.to_string()))
+            .collect(),
+        confirmed: true,
+        confirmed_at: Some(today.to_string()),
+    }
+}
+
+/// The one-task plan.md of a small spec: TASK-001 named after the spec,
+/// covering every requirement in spec order; the other numbered sections
+/// are present and empty so the plan passes structure validation.
+fn small_plan(
+    id: &str,
+    project: &str,
+    title: &str,
+    dir_name: &str,
+    today: &str,
+    covers: &[String],
+) -> Result<String, OpError> {
+    let mut map = Mapping::new();
+    for (k, v) in [
+        ("id", id),
+        ("project", project),
+        ("title", title),
+        ("feature", dir_name),
+        ("created", today),
+    ] {
+        map.insert(Value::String(k.to_string()), Value::String(v.to_string()));
+    }
+    let yaml = serde_yaml_ng::to_string(&Value::Mapping(map)).map_err(OpError::internal)?;
+    let name = title.replace(['\n', '\r'], " ");
+    Ok(format!(
+        "---\n{yaml}---\n## 01. Overview\n\n## 02. Requirements & Scope\n\n\
+         ## 03. Technical Analysis\n\n## 04. Task Breakdown\n\n### TASK-001: {name}\n\
+         - complexity: 2\n- status: todo\n- covers: [{}]\n\n## 05. Risks & Rollback\n",
+        covers.join(", ")
+    ))
+}
+
+/// Replace the spec body; keeps id/project/feature/created/track/converge/changes.
 /// A converged spec whose body changed becomes active again.
+///
+/// Spec-lineage §6: once the feature has a plan.md the spec is locked. Then a
+/// non-blank `reason` is required (nothing is written without one), the edit
+/// is appended to `changes` with the requirement ids added / removed /
+/// changed, and the confirmations of changed and removed requirements are
+/// revoked. An unlocked spec logs nothing and needs no reason.
 pub fn update_spec_op(
     store: &Store,
     tax: &Taxonomy,
     paths: &Paths,
     feature_id: &str,
     spec_md: &str,
+    reason: Option<&str>,
 ) -> Result<Feature, OpError> {
     with_feature(store, tax, paths, feature_id, |dir| {
         let (old_text, old) = read_spec(dir)?;
+        let locked = dir.join(PLAN_FILE).is_file();
+        let reason = reason.map(str::trim).filter(|r| !r.is_empty());
+        if locked && reason.is_none() {
+            return Err(OpError::Invalid(
+                "this feature already has a plan, so its spec is locked: pass a `reason`                  saying why the spec changes (it is logged with the change)"
+                    .to_string(),
+            ));
+        }
         let mut meta = old.meta;
         let changed = split_frontmatter(&old_text).1 != split_frontmatter(spec_md).1;
         if changed && meta.status == FeatureStatus::Converged {
             meta.status = FeatureStatus::Active;
+        }
+        if let (true, Some(reason)) = (locked, reason) {
+            let new = parse_spec(spec_md.as_bytes(), dir);
+            let (added, removed, changed) = diff_requirements(&old.requirements, &new.requirements);
+            let revoked: Vec<String> = changed.iter().chain(&removed).cloned().collect();
+            revoke_confirmations(dir, &revoked)?;
+            meta.changes.push(SpecChange {
+                at: crate::feature::local_rfc3339_millis(crate::store::now_ms()),
+                reason: reason.to_string(),
+                added,
+                removed,
+                changed,
+            });
         }
         write_spec(dir, spec_md, &meta)
     })
@@ -437,7 +566,8 @@ pub fn record_converge_op(
     with_feature(store, tax, paths, feature_id, |dir| {
         let (text, spec) = read_spec(dir)?;
         // Requirements not verified right now, from the files (spec §6).
-        let (fresh, _) = load_feature(tax, dir).map_err(OpError::internal)?;
+        let (fresh, _) =
+            load_feature_with(tax, dir, |id| store.fix_plans_for(id)).map_err(OpError::internal)?;
         let unverified = fresh.derived.coverage.unverified();
         let mut meta = spec.meta;
         let round = meta.converge.last().map_or(0, |r| r.round) + 1;
@@ -511,6 +641,29 @@ pub fn confirm_requirement_op(
         let spec = parse_spec(read_text(&dir.join(SPEC_FILE))?.as_bytes(), dir);
         if !spec.requirements.iter().any(|r| r.id == req_id) {
             return Err(not_found());
+        }
+        // An open fix plan keeps the requirement `planned`; confirming it by
+        // hand is refused, revoking stays allowed (spec-lineage §5.2).
+        if confirmed {
+            let open: Vec<String> = store
+                .fix_plans_for(feature_id)
+                .map_err(OpError::internal)?
+                .into_iter()
+                .filter(fix_plan_is_open)
+                .filter(|p| {
+                    p.fixes
+                        .iter()
+                        .filter_map(|f| crate::lineage::parse_req_ref(f))
+                        .any(|r| r.req == req_id)
+                })
+                .map(|p| p.id)
+                .collect();
+            if !open.is_empty() {
+                return Err(OpError::Invalid(format!(
+                    "{req_id} has an open fix plan ({}); it can be confirmed once the fix is done",
+                    open.join(", ")
+                )));
+            }
         }
         let record = Confirmation {
             requirement: req_id.to_string(),

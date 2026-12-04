@@ -72,6 +72,13 @@ fn display_root(root: &str) -> String {
     s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()
 }
 
+/// The top level of the git repository containing `cwd`, in the form
+/// [`verify_commit`] records in `CommitEvidence.repo`; None outside a
+/// repository or when git fails.
+pub fn repo_root(cwd: &Path) -> Option<String> {
+    git_line(cwd, &["rev-parse", "--show-toplevel"]).map(|r| display_root(&r))
+}
+
 /// Never fails. `sha` must match ^[0-9a-fA-F]{4,40}$ or git is not run.
 pub fn verify_commit(cwd: &Path, sha: &str) -> CommitEvidence {
     let declared = || CommitEvidence {

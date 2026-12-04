@@ -2,7 +2,7 @@
 
 # Plan Atlas
 
-**Don't just watch your coding agent work: verify it did what the spec asked.**
+**Everything your coding agent does traces back to a requirement in a spec, and carries evidence.**
 
 [![CI](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -17,7 +17,12 @@
   <img src="docs/images/plan-document.png" alt="A plan rendered as a document in Plan Atlas" width="900">
 </p>
 
-Plan Atlas collects the plans Claude Code produces, organizes them by project and presents each one as a structured document with tasks you can track. While Claude works, it shows which task is in progress and what each subagent is doing, in plain language that non-developers can follow. Each requirement of a feature gets a state derived from evidence (commits that exist, check commands seen passing, your own confirmation), not from the agent saying it is done. Everything runs on your machine from a single binary.
+Plan Atlas keeps the specs, plans and evidence behind the work Claude Code does in your projects, and holds that work to two principles:
+
+- **Work starts from a fixed spec.** A feature, a bug fix, a dependency bump: each starts from a spec you agreed to, and its plan, tasks, fixes and later sessions all trace back to the requirements in it.
+- **Done is shown by evidence, not by the agent's word.** Each requirement gets a state derived from evidence (commits that exist, check commands seen passing, your own confirmation), not from the agent saying it is done.
+
+While Claude works, Plan Atlas shows which task is in progress and what each subagent is doing, in plain language that non-developers can follow. When a session stops halfway, the next one asks Plan Atlas where the work stands instead of relying on memory. Everything runs on your machine from a single binary.
 
 ## Contents
 
@@ -37,8 +42,11 @@ Plan Atlas collects the plans Claude Code produces, organizes them by project an
 ## Features
 
 - **Central plan store.** Plans from every project live in one place, grouped by project. Plans already in `~/.claude/plans` are imported automatically, and plans stored anywhere else can be imported from a file or folder. Source files are never modified.
-- **Spec-driven workflow.** For work users will see, Claude follows specify, plan, tasks, implement and converge, with optional clarify, checklist and analyze steps. Specs, plans, checklists and the notes written during each task are stored together per feature. See [what Plan Atlas sets up](#what-plan-atlas-sets-up-when-you-install-it).
+- **Every piece of work starts from a spec.** New features follow specify, plan, tasks, implement and converge, with optional clarify, checklist and analyze steps. A bug against an existing requirement becomes a fix plan that points at that requirement; smaller work gets a small spec of a few lines, created in one call together with its one-task plan. A new plan linked to no spec is refused. Specs, plans, checklists and the notes written during each task are stored together. See [the workflow it applies](#the-workflow-it-applies).
 - **Evidence-based coverage.** Claude completes a task with the commits it made and the exact check commands it ran. Plan Atlas looks the commits up in git and matches each check against the command results its hooks saw, then labels every piece of evidence observed or declared. A Coverage tab shows each requirement as uncovered, planned, claimed, implemented or verified, and you can confirm one by hand. A feature converges only when every requirement is verified. See [Evidence and coverage](#evidence-and-coverage).
+- **Bugs reopen the requirement they break.** While a fix plan is open, the requirement it fixes counts as planned, even if it was verified or confirmed by hand, and it becomes verified again only once the fix plan is done: from evidence, the fix's included, or from your confirmation.
+- **Spec change log.** Once a feature has a plan, changing its spec needs a reason. Each change is logged with the requirements it added, removed or changed, and evidence older than a requirement's last change no longer counts for it.
+- **Continue where the last session stopped.** `resume` (an MCP tool, a command, and a strip on the feature page) works out from the files and the evidence which work is open, which task comes next, and what needs checking again: tasks that are only claimed, recorded commits that are gone, spec changes since the last completed task.
 - **Feature flow map.** A Flow tab for each feature shows the current workflow step, the documents each step produced and the converge rounds. Tick checklist items and confirm the proposed steps on the web.
 - **Plans as documents.** A consistent structure (Overview, Requirements & Scope, Technical Analysis, Task Breakdown, Risks & Rollback) with a section outline that follows your reading position.
 - **Task tracking.** Each task carries a status, a complexity score from 1 to 5 and a recommended model and effort level. Update tasks from a board by drag and drop.
@@ -103,6 +111,7 @@ Running the command again while Plan Atlas is already running opens a new browse
 | `plan-atlas import [PATH]... [--project <name>]` | Import plans. Without a path, imports `~/.claude/plans`. |
 | `plan-atlas task start\|done <plan-id> <task-id>` | Update a task's status from the command line. |
 | `plan-atlas task done <plan-id> <task-id> [--commit <sha>]... [--check "<command>"]... [--note <text>]` | Complete a task with evidence; prints the level it reached (`claimed`, `implemented`, `verified`). |
+| `plan-atlas resume [ID] [--project <name>] [--json]` | Show where the open work stands and what to do next, as text or JSON. Without `ID`, lists the project's open work. For agents without the Plan Atlas skills. |
 | `plan-atlas mcp` | Run the MCP server over stdio. Started by Claude Code. |
 | `plan-atlas hook` | Handle a Claude Code hook event. Invoked by Claude Code. |
 
@@ -127,18 +136,31 @@ Installing the binary and running `plan-atlas setup` (offered on first launch) d
 |---|---|---|
 | **10 Skills** | `~/.claude/skills/plan-atlas/` and `~/.claude/skills/atlas-*/` | `plan-atlas` is the coordinating skill; nine `atlas-*` skills guide one workflow step each |
 | **Hooks, 6 events** | `~/.claude/settings.json` (timestamped backup first, existing hooks kept) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: show live what Claude and each subagent do; `PostToolUse` and `PostToolUseFailure` (Bash only): record whether each command succeeded, as evidence for the task in progress |
-| **MCP server, 18 tools** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | The only way Claude writes plans, specs and notes; it never writes into `~/.plan-atlas` directly |
+| **MCP server, 19 tools** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | The only way Claude writes plans, specs and notes; it never writes into `~/.plan-atlas` directly |
 
-The 18 MCP tools:
+The 19 MCP tools:
 
 - **Plans:** `list_plans`, `search_plans`, `get_plan`, `get_taxonomy`, `create_plan`, `update_plan`
 - **Tasks:** `start_task`, `complete_task`
 - **Features:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
 - **Constitution:** `get_constitution`, `update_constitution`
+- **Continuing work:** `resume`
 
 ### The workflow it applies
 
 The workflow adapts [github/spec-kit](https://github.com/github/spec-kit) (spec-driven development: spec, plan, tasks, `US`/`FR`/`SC`/`CHK` codes, checklists that test the requirements text) and the way [obra/superpowers](https://github.com/obra/superpowers) asks questions and verifies work. The `atlas-*` skills tell Claude to keep the superpowers question-and-answer style, but to save every spec, plan and document in Plan Atlas instead of in your repository.
+
+Every piece of work starts from a spec, by one of three paths. Before creating anything, Claude looks for a requirement that matches the work (`list_features`, `search_plans`), tells you which path it proposes ("this matches `FEAT-shop-003/FR-002`" or "no requirement matches, I'll write a small spec"), and waits for your yes:
+
+| Work | Path | Created with |
+|---|---|---|
+| New behavior users can see, or work with several steps | **Feature**: the full workflow below | `create_feature`, later `create_plan` with `feature_id` |
+| Fixing behavior that departs from a requirement already in a spec | **Fix plan** | `create_plan` with `fixes: ["FEAT-shop-003/FR-002"]` |
+| Everything else: a bug where no requirement exists yet, config, a dependency bump, cleanup | **Small spec** | `create_feature` with `kind: "small"` |
+
+`create_plan` with neither `feature_id` nor `fixes` is refused, plans from Claude Code's plan mode included: after you approve one, Claude picks its path and then registers it. Plans imported from files stay as they are, labelled *No spec*.
+
+A feature goes through these steps:
 
 ```
 specify ──► plan ──► tasks ──► implement ──► converge
@@ -158,7 +180,17 @@ A project can also have a **constitution** (core principles and governance, once
 
 **Converge** compares the finished work with the spec and plan. Each gap becomes a new task (`converge`, `gap`, `covers` fields); implement and converge repeat until a round finds 0 gaps **and** every requirement is `verified` (see below). The checklists gate implement: if any are not fully ticked, Claude stops and asks before going on.
 
-You do not have to run all nine steps. Small work (a bug fix, a config change, a dependency bump, cleanup) skips the workflow and stays a **plain plan** created with `create_plan`, shown like any other plan. When it is unclear, Claude asks you.
+**Small specs.** A small spec is a problem paragraph, one to three requirements and an *Out of scope* list. Claude shows it to you in chat; once you agree, the work takes four calls: `create_feature` with `kind: "small"` (the spec is written active, the optional steps are skipped, and a plan with one task covering every requirement is created), `start_task`, `complete_task` with evidence, and `record_converge`. A small spec with more than 3 requirements or 5 tasks gets a warning suggesting a full feature.
+
+**Bugs.** When a bug breaks a requirement that already exists, Claude opens a fix plan naming it (`fixes`). The requirement drops to `planned` (your confirmation of it is revoked, and a converged feature becomes active again) and stays there while the fix plan is open; it cannot be confirmed by hand in that time. Once the fix plan is done, its tasks count for the requirement it fixes next to the tasks that already covered it, so the requirement becomes `verified` again when all of them are (or when you confirm it), and Claude then runs converge for the feature again:
+
+```
+verified ──► fix plan opened ──► planned ──► fix tasks done with evidence ──► verified ──► converge again
+```
+
+**Spec changes.** Before a feature has a plan, its spec changes freely. After that, `update_spec` needs a `reason`. The change is logged in the spec (time, reason, and the requirements added, removed or changed); changed and removed requirements lose your confirmation, and evidence recorded before a requirement's last change no longer counts for it.
+
+**Continuing across sessions.** When you say "continue" in a new session, Claude calls `resume` before anything else. It lists the open work (open fix plans, and features and small specs not yet converged, most recently active first) and, for the one you pick, gives the position (`Group 3/5 · TASK-015 · 14/32 tasks`), the tasks in progress, the next tasks whose dependencies are done, the last tasks completed with their evidence level, and a truth check: done tasks that are only `claimed`, commits recorded as verified that the repository no longer has, open requirements and spec changes since the last completed task. Everything in it comes from the files, the evidence and the git repository. A task stopped halfway can leave a handoff note (`docs/handoff-<task>.md`); `resume` returns only its path, marked as the agent's own note rather than checked fact.
 
 ### Evidence and coverage
 
@@ -168,12 +200,15 @@ A completed task reaches one of three levels: `verified` (a declared check was s
 
 | State | When | What it means |
 |---|---|---|
+| `planned` | a fix plan for it is open | it is being fixed, whatever its state was before |
 | `verified` | you confirmed it on the Coverage tab | a person confirmed it |
 | `uncovered` | no task covers it | nobody plans to do it yet |
 | `planned` | a covering task is not done | work in progress |
 | `claimed` | every covering task is done, one of them only `claimed` | the agent says it is done; nothing was checked |
 | `implemented` | every covering task is done, the lowest level is `implemented` | real changes, no check seen |
 | `verified` | every covering task is done and `verified` | a check passed while the work was done |
+
+A completion recorded before a requirement's text last changed does not count for that requirement: the task is `claimed` for it until it is completed again. The tasks of a fix plan count for the requirements it fixes.
 
 `claimed` is what other tools call "done". A feature becomes `converged` only when a converge round finds 0 gaps and every requirement is `verified`.
 
@@ -192,17 +227,19 @@ Only in `~/.plan-atlas`. Plan Atlas writes nothing into your project repositorie
 ```
 ~/.plan-atlas/plans/<project>/
   constitution.md                  optional, one per project
-  2026-11-20-old-plan.md           a plain plan, unchanged
+  2026-11-20-old-plan.md           an imported plan with no spec, unchanged
+  2026-12-04-fix-review-limit.md   a fix plan: `fixes: [FEAT-…/FR-…]` in its front matter
   003-product-reviews/             a feature: the folder contains spec.md
-    spec.md                        user stories, FR-001…, SC-001…, Clarifications
+    spec.md                        user stories, FR-001…, SC-001…, Clarifications, change log
     plan.md                        the feature's one plan, tasks inside
     research.md  data-model.md  quickstart.md  contracts/*.md
     checklists/<domain>.md         requirements.md, security.md, api.md, ui.md, ...
     analysis.md                    report of the analyze step
-    docs/*.md                      notes and reports written while doing a task
+    docs/*.md                      notes and reports written while doing a task, handoff notes
     evidence/confirmations.jsonl   requirements you confirmed or revoked on the web
     evidence/<plan-id>.jsonl       completion evidence of the feature plan's tasks
-  evidence/<plan-id>.jsonl         completion evidence of a plain plan's tasks
+  014-bump-axum/                   a small spec: spec.md (`kind: small`) and a one-task plan.md
+  evidence/<plan-id>.jsonl         completion evidence of a fix plan's or imported plan's tasks
 ```
 
 Markdown files stay the source of truth; the SQLite index can be deleted and rebuilt. Plans you already have keep their ids, paths and content.
@@ -213,10 +250,14 @@ Markdown files stay the source of truth; the SQLite index can be deleted and reb
   <img src="docs/images/feature-flow.png" alt="The Flow tab of a feature: one box per workflow step with the documents it produced" width="900">
 </p>
 
-A feature page has the tabs **Flow**, **Coverage**, **Spec**, **Plan**, **Checklists** and **Documents**. The Flow tab is a map of the workflow: which step the feature is in now, which steps are done, skipped or waiting, the documents each step produced (documents written during a task hang under that task), the converge rounds and their gaps. Click a requirement code such as `FR-003` to highlight the tasks that cover it; requirements no task covers are marked. The Coverage tab lists every requirement with its state, the covering tasks and their evidence labelled observed or declared, with check commands shown verbatim. A few quick actions are available, and nothing else is editable on the web:
+A feature page has the tabs **Flow**, **Coverage**, **Spec**, **Plan**, **Checklists** and **Documents**. The Flow tab is a map of the workflow: which step the feature is in now, which steps are done, skipped or waiting, the documents each step produced (documents written during a task hang under that task), the converge rounds and their gaps. Click a requirement code such as `FR-003` to highlight the tasks that cover it; requirements no task covers are marked. The Coverage tab lists every requirement with its state, the covering tasks and their evidence labelled observed or declared, with check commands shown verbatim. A requirement also lists the fix plans pointing at it (marked *being fixed* while open) and the date its text last changed; the Spec tab lists the changes made after the spec was locked.
+
+A feature that is not converged shows a **Continue** strip above its tabs: the position line, what needs checking again, the open fix plan to do first, and a **Copy prompt** button that copies a sentence such as `Continue FEAT-shop-003 in Plan Atlas` to paste into your agent. The project page starts with the open work (**In progress**) and lists plans with no spec separately. A fix plan's page names the requirements it fixes, linking to them on the feature's Coverage tab, and small specs carry a *Small spec* label.
+
+A few quick actions are available, and nothing else is editable on the web:
 
 - tick checklist items (written straight into the file),
-- confirm or revoke one requirement on the Coverage tab (there is deliberately no "confirm all"),
+- confirm or revoke one requirement on the Coverage tab (there is deliberately no "confirm all", and no confirming while a fix plan for it is open),
 - confirm or adjust the optional steps Claude proposed,
 - change a task's status.
 
@@ -236,7 +277,7 @@ The workflow, its step names, the `US`/`FR`/`SC`/`CHK` codes and the checklist i
 | Adds hooks for `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`, and for `PostToolUse` and `PostToolUseFailure` with the `Bash` matcher | `~/.claude/settings.json` (a timestamped backup is written first; existing hooks are preserved) |
 | Registers the MCP server | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` |
 
-With the integration in place, Claude creates plans through the MCP server, records task progress, and links related plans. Plans written in Claude Code's plan mode are registered after you approve them. To revert all changes, run `plan-atlas uninstall-claude`.
+With the integration in place, Claude creates plans through the MCP server, records task progress, and links related plans. Plans written in Claude Code's plan mode are registered after you approve them, through one of the three paths. To revert all changes, run `plan-atlas uninstall-claude`.
 
 **Upgrading:** when the Skills are already installed, launching a new version of `plan-atlas` updates them in place, and adds any hook events the new version needs (a backup of `settings.json` is written first). Run `plan-atlas setup` again if skills are missing.
 
@@ -298,6 +339,28 @@ A feature's `plan.md` uses the same format, plus optional task fields written by
 ```
 
 `story` links a task to a user story, `covers` lists the requirement and success-criteria codes it satisfies, and `converge` (round number) and `gap` (`missing`, `partial`, `contradicts` or `unrequested`) mark tasks created by a converge round.
+
+A fix plan is a flat plan with `fixes` in its front matter. The server writes it, and `update_plan` keeps it:
+
+```markdown
+---
+id: PLAN-shop-021
+project: shop
+title: Fix the review length limit
+fixes: [FEAT-shop-003/FR-002]
+---
+```
+
+A spec's front matter is managed by the server as well. Next to `id`, `status` and `track` it carries `kind: small` for a small spec (no `kind` means a full feature) and, once the spec is locked, its change log:
+
+```yaml
+changes:
+  - at: 2026-12-05T09:12:00+07:00
+    reason: Limit cut to 1000 characters
+    added: []
+    removed: []
+    changed: [FR-002]
+```
 
 </details>
 

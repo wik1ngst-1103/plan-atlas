@@ -77,6 +77,7 @@ fn evidence_survives_deleting_the_database() {
             None,
             SPEC,
             None,
+            plan_atlas::feature::FeatureKind::Feature,
             "2026-12-03",
         )
         .unwrap();

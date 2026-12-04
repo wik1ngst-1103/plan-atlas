@@ -1,8 +1,11 @@
 <script lang="ts">
   import FeatureCard from '../components/FeatureCard.svelte';
+  import OpenWorkList from '../components/OpenWork.svelte';
   import PlanCard from '../components/PlanCard.svelte';
   import { api } from '../lib/api';
   import type { FeatureSummary } from '../lib/generated/FeatureSummary';
+  import type { OpenWork } from '../lib/generated/OpenWork';
+  import type { ResumeBrief } from '../lib/generated/ResumeBrief';
   import type { PlanSummary } from '../lib/generated/PlanSummary';
   import { t } from '../lib/i18n';
   import { activity } from '../lib/live';
@@ -15,19 +18,23 @@
   const name = $derived($route.page === 'project' ? $route.project : '');
   let plans = $state<PlanSummary[]>([]);
   let features = $state<FeatureSummary[]>([]);
+  let open = $state<OpenWork[]>([]);
   let loaded = $state(false);
   let error = $state<string | null>(null);
 
   async function load(project: string) {
     try {
       const q = encodeURIComponent(project);
-      const [p, f] = await Promise.all([
+      const [p, f, r] = await Promise.all([
         api.get<PlanSummary[]>(`/api/plans?project=${q}&standalone=1`),
         api.get<FeatureSummary[]>(`/api/features?project=${q}`),
+        // The open-work list is a convenience: the page still loads without it.
+        api.get<ResumeBrief>(`/api/resume?project=${q}`).catch(() => null),
       ]);
       if (project !== name) return;
       plans = p;
       features = f;
+      open = r?.open ?? [];
       error = null;
     } catch (e) {
       error = (e as Error).message;
@@ -44,6 +51,9 @@
   });
 
   const sorted = $derived(liveFirst(plans, $activity));
+  // Plans linked to no spec (old and imported ones) are grouped apart (spec-lineage §8).
+  const linked = $derived(sorted.filter((p) => p.feature || p.fixes.length));
+  const unlinked = $derived(sorted.filter((p) => !p.feature && !p.fixes.length));
   const total = $derived(plans.reduce((n, p) => n + p.task_count, 0));
   const done = $derived(plans.reduce((n, p) => n + p.done_count, 0));
 </script>
@@ -63,6 +73,7 @@
   {:else if !plans.length && !features.length}
     <p class="lead">{$t('project.empty')}</p>
   {:else}
+    <OpenWorkList items={open} />
     {#if features.length}
       <h2 class="sect">{$t('feature.listTitle')}</h2>
       <div class="grid fgrid">
@@ -85,11 +96,23 @@
           total,
         })}
       </p>
-      <div class="grid">
-        {#each sorted as p (p.id)}
-          <PlanCard plan={p} labels={$topicLabels} />
-        {/each}
-      </div>
+      {#if linked.length}
+        <div class="grid">
+          {#each linked as p (p.id)}
+            <PlanCard plan={p} labels={$topicLabels} />
+          {/each}
+        </div>
+      {/if}
+      {#if unlinked.length}
+        {#if linked.length || features.length}
+          <h2 class="sect">{$t('project.noSpec', { n: unlinked.length })}</h2>
+        {/if}
+        <div class="grid">
+          {#each unlinked as p (p.id)}
+            <PlanCard plan={p} labels={$topicLabels} />
+          {/each}
+        </div>
+      {/if}
     {/if}
   {/if}
 </div>
