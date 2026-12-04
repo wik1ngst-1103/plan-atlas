@@ -1,42 +1,126 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { PlanSummary } from '../lib/generated/PlanSummary';
   import { t } from '../lib/i18n';
   import { activity } from '../lib/live';
   import { planStatus } from '../lib/plans';
+  import { planSort, sortPlans, toggleSort, type PlanSortKey } from '../lib/planSort';
   import { projectColor } from '../lib/projectColor';
   import TopicChip from './TopicChip.svelte';
 
   /**
    * Plans as rows: title and badges, project (when mixed), state, progress, topics.
    * Built to stay readable at hundreds of plans; live work shows as a pulse, the dock has the detail.
+   * Newest first by default; the column headers and the sort menu reorder (remembered per browser).
+   * `limit` shows only the first rows of a fixed newest-first list, without sort controls.
    */
   let {
     plans,
     labels = {},
     showProject = false,
-  }: { plans: PlanSummary[]; labels?: Record<string, string>; showProject?: boolean } = $props();
+    limit = 0,
+    toolbar,
+  }: {
+    plans: PlanSummary[];
+    labels?: Record<string, string>;
+    showProject?: boolean;
+    limit?: number;
+    toolbar?: Snippet;
+  } = $props();
+
+  const sortable = $derived(!limit);
+  const rows = $derived(
+    limit
+      ? sortPlans(plans, { key: 'created', dir: 'desc' }).slice(0, limit)
+      : sortPlans(plans, $planSort),
+  );
+  const SORTS = [
+    ['created', 'desc'],
+    ['created', 'asc'],
+    ['title', 'asc'],
+    ['title', 'desc'],
+    ['status', 'asc'],
+    ['progress', 'desc'],
+    ['progress', 'asc'],
+  ] as const;
+  const sortValue = $derived(`${$planSort.key}:${$planSort.dir}`);
+  function pick(v: string) {
+    const [key, dir] = v.split(':') as [PlanSortKey, 'asc' | 'desc'];
+    planSort.set({ key, dir });
+  }
+  const ariaSort = (key: PlanSortKey) =>
+    $planSort.key === key ? ($planSort.dir === 'asc' ? 'ascending' : 'descending') : undefined;
 
   const live = $derived(new Set($activity.filter((a) => a.agents.length).map((a) => a.plan_id)));
   const stateOf = (p: PlanSummary) =>
-    planStatus(p.done_count, p.task_count, live.has(p.id) || p.tasks.some((x) => x.status !== 'todo'));
+    planStatus(
+      p.done_count,
+      p.task_count,
+      live.has(p.id) || p.tasks.some((x) => x.status !== 'todo'),
+    );
   const topics = (p: PlanSummary) => p.tags.filter((g) => !g.startsWith('type/'));
 </script>
 
+{#snippet head(key: PlanSortKey, label: string)}
+  {#if sortable}
+    <button
+      class="sorter"
+      class:on={$planSort.key === key}
+      onclick={() => planSort.set(toggleSort($planSort, key))}
+    >
+      {label}<span class="arrow" aria-hidden="true">
+        {$planSort.key === key ? ($planSort.dir === 'asc' ? '↑' : '↓') : '↕'}
+      </span>
+    </button>
+  {:else}{label}{/if}
+{/snippet}
+
+{#if sortable}
+  <div class="toolbar">
+    {@render toolbar?.()}
+    <label class="sortsel">
+      <span>{$t('sort.label')}</span>
+      <select value={sortValue} onchange={(e) => pick(e.currentTarget.value)}>
+        {#each SORTS as [key, dir] (`${key}:${dir}`)}
+          <option value="{key}:{dir}">{$t(`sort.${key}.${dir}`)}</option>
+        {/each}
+      </select>
+    </label>
+  </div>
+{/if}
+
 <div class="tbl" role="table">
   <div class="tr th" role="row">
-    <span role="columnheader">{$t('col.plan')}</span>
+    <span role="columnheader" aria-sort={sortable ? ariaSort('title') : undefined}>
+      {@render head('title', $t('col.plan'))}
+    </span>
     {#if showProject}<span role="columnheader" class="c-proj">{$t('col.project')}</span>{/if}
-    <span role="columnheader" class="c-state">{$t('col.status')}</span>
-    <span role="columnheader" class="c-prog">{$t('col.progress')}</span>
+    <span role="columnheader" class="c-state" aria-sort={sortable ? ariaSort('status') : undefined}>
+      {@render head('status', $t('col.status'))}
+    </span>
+    <span
+      role="columnheader"
+      class="c-prog"
+      aria-sort={sortable ? ariaSort('progress') : undefined}
+    >
+      {@render head('progress', $t('col.progress'))}
+    </span>
     <span role="columnheader" class="c-topics">{$t('col.topics')}</span>
   </div>
-  {#each plans as p (p.id)}
+  {#each rows as p (p.id)}
     {@const st = stateOf(p)}
-    <a class="tr" role="row" href="#/plan/{encodeURIComponent(p.id)}/docs" aria-label={$t('card.open', { title: p.title })}>
+    <a
+      class="tr"
+      role="row"
+      href="#/plan/{encodeURIComponent(p.id)}/docs"
+      aria-label={$t('card.open', { title: p.title })}
+    >
       <span class="c-title" role="cell">
         {#if live.has(p.id)}<span class="pulse" title={$t('live.planWorkingOne')}></span>{/if}
         <span class="title">{p.title}</span>
-        {#if !p.structured}<span class="badge" title={$t('plan.importedHint')}>{$t('plan.imported')}</span>{/if}
+        {#if !p.structured}<span class="badge" title={$t('plan.importedHint')}>
+            {$t('plan.imported')}
+          </span>{/if}
         {#if p.fixes.length}
           <span class="badge fix" title={p.fixes.join(', ')}>{$t('label.fix')}</span>
         {:else if !p.feature}
@@ -45,10 +129,16 @@
         <span class="id">{p.id}</span>
       </span>
       {#if showProject}
-        <span class="c-proj" role="cell"><span class="swatch" style="background:{$projectColor(p.project)}"></span>{p.project}</span>
+        <span class="c-proj" role="cell">
+          <span class="swatch" style="background:{$projectColor(p.project)}"></span>{p.project}
+        </span>
       {/if}
       <span class="c-state" role="cell">
-        {#if st}<span class="status st-{st}">{$t(`planStatus.${st}`)}</span>{:else}<span class="none">{$t('plan.noTaskList')}</span>{/if}
+        {#if st}<span class="status st-{st}">{$t(`planStatus.${st}`)}</span>{:else}<span
+            class="none"
+          >
+            {$t('plan.noTaskList')}
+          </span>{/if}
       </span>
       <span class="c-prog" role="cell">
         {#if p.task_count}
@@ -65,6 +155,43 @@
 </div>
 
 <style>
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 12px;
+  }
+  .sortsel {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--mute);
+  }
+  .sorter {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .sorter:hover,
+  .sorter.on {
+    color: var(--ink);
+  }
+  .sorter .arrow {
+    font-size: 11px;
+    opacity: 0.5;
+  }
+  .sorter.on .arrow {
+    opacity: 1;
+  }
   .tbl {
     container-type: inline-size;
     border: 1px solid var(--line);
