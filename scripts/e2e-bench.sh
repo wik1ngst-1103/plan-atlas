@@ -27,8 +27,21 @@ done
 cd "$ROOT"
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 
-WT="$(mktemp -d)/base"
-cleanup() { git worktree remove --force "$WT" >/dev/null 2>&1 || true; }
+# Personal skills of the same name would shadow the variant's project skills
+# and make both variants run the installed ones: refuse instead of measuring
+# nothing. (Run on a machine without `plan-atlas setup`, or move them aside.)
+CLAUDE_HOME="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+if ls -d "$CLAUDE_HOME"/skills/atlas-* >/dev/null 2>&1; then
+  echo "e2e-bench: $CLAUDE_HOME/skills has atlas-* skills installed; they would shadow the skills under test" >&2
+  exit 2
+fi
+
+WT_PARENT="$(mktemp -d)"; WT="$WT_PARENT/base"
+RUN_DIRS=()
+cleanup() {
+  git worktree remove --force "$WT" >/dev/null 2>&1 || true
+  rm -rf "$WT_PARENT" "${RUN_DIRS[@]}"
+}
 trap cleanup EXIT
 git worktree add --detach "$WT" "$BASE" >/dev/null
 (cd "$WT" && CARGO_TARGET_DIR="$ROOT/target/token-bench-base" cargo build -q --bin plan-atlas)
@@ -39,7 +52,7 @@ PROMPT="Use the atlas-implement skill to implement every task of the Plan Atlas 
 
 one_run() { # one_run <variant> <bin> <skills-src> <n>
   local v="$1" bin="$2" skills="$3" n="$4"
-  local dir; dir="$(mktemp -d)"
+  local dir; dir="$(mktemp -d)"; RUN_DIRS+=("$dir")
   local home="$dir/home" repo="$dir/bench-repo"
   mkdir -p "$home" "$repo/.claude/skills"
   (cd "$repo" && git init -q && touch notes.txt && git add notes.txt && git -c user.email=b@b -c user.name=bench commit -qm init)
@@ -51,9 +64,16 @@ one_run() { # one_run <variant> <bin> <skills-src> <n>
       --mcp-config "$dir/mcp.json" --strict-mcp-config --setting-sources project \
       --allowedTools "mcp__plan-atlas__*" Bash Read Edit Write Skill \
       --output-format json > "$OUT/$v-$n.json" 2>"$OUT/$v-$n.err") || true
-  local sid; sid=$(jq -r '.session_id // empty' "$OUT/$v-$n.json")
-  local tr; tr=$(ls "$HOME"/.claude/projects/*/"$sid".jsonl 2>/dev/null | head -1 || true)
-  [ -n "$tr" ] && cp "$tr" "$OUT/$v-$n.jsonl" && "$ROOT/scripts/session-tokens.sh" "$tr" > "$OUT/$v-$n.tsv"
+  # A failed run (no JSON, no transcript) is reported as failed, never fatal:
+  # the other runs have been paid for.
+  rm -f "$OUT/$v-$n.tsv" "$OUT/$v-$n.jsonl"
+  local sid; sid=$(jq -r '.session_id // empty' "$OUT/$v-$n.json" 2>/dev/null || true)
+  local tr=""
+  [ -n "$sid" ] && tr=$(ls "$CLAUDE_HOME"/projects/*/"$sid".jsonl 2>/dev/null | head -1 || true)
+  if [ -n "$tr" ]; then
+    cp "$tr" "$OUT/$v-$n.jsonl"
+    "$ROOT/scripts/session-tokens.sh" "$tr" > "$OUT/$v-$n.tsv" 2>>"$OUT/$v-$n.err" || rm -f "$OUT/$v-$n.tsv"
+  fi
   grep -c ' done$' "$repo/notes.txt" > "$OUT/$v-$n.done" || echo 0 > "$OUT/$v-$n.done"
   rm -rf "$dir"
 }
@@ -75,7 +95,8 @@ done
       j="$OUT/$v-$n.json" t="$OUT/$v-$n.tsv"
       val() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' "$t" 2>/dev/null; }
       pa=$(awk -F'\t' '$1 ~ /^bytes:/ { s += $2 } END { print s + 0 }' "$t" 2>/dev/null || echo 0)
-      echo "| $v | $n | $(jq -r '.total_cost_usd // "?"' "$j") | $(val input_tokens) | $(val cache_creation_input_tokens) | $(val cache_read_input_tokens) | $(val output_tokens) | $pa | $(cat "$OUT/$v-$n.done")/$TASKS |"
+      [ -f "$t" ] || { echo "| $v | $n | failed (see $v-$n.err) | | | | | | $(cat "$OUT/$v-$n.done")/$TASKS |"; continue; }
+      echo "| $v | $n | $(jq -r '.total_cost_usd // "?"' "$j" 2>/dev/null || echo "?") | $(val input_tokens) | $(val cache_creation_input_tokens) | $(val cache_read_input_tokens) | $(val output_tokens) | $pa | $(cat "$OUT/$v-$n.done")/$TASKS |"
     done
   done
   echo
