@@ -60,6 +60,8 @@ one_run() { # one_run <variant> <bin> <skills-src> <n>
   "$BENCH" --bin "$bin" --seed-only --home "$home" --repo "$repo" --tasks "$TASKS" --no-checklist >/dev/null
   jq -n --arg bin "$bin" --arg home "$home" \
     '{mcpServers: {"plan-atlas": {command: $bin, args: ["mcp"], env: {PLAN_ATLAS_HOME: $home}}}}' > "$dir/mcp.json"
+  # Bash is granted without a sandbox: the seeded tasks only append a line to
+  # notes.txt in the temporary repository, but the agent runs as you.
   (cd "$repo" && claude -p "$PROMPT" --model "$MODEL" --max-budget-usd "$BUDGET" \
       --mcp-config "$dir/mcp.json" --strict-mcp-config --setting-sources project \
       --allowedTools "mcp__plan-atlas__*" Bash Read Edit Write Skill \
@@ -73,6 +75,10 @@ one_run() { # one_run <variant> <bin> <skills-src> <n>
   if [ -n "$tr" ]; then
     cp "$tr" "$OUT/$v-$n.jsonl"
     "$ROOT/scripts/session-tokens.sh" "$tr" > "$OUT/$v-$n.tsv" 2>>"$OUT/$v-$n.err" || rm -f "$OUT/$v-$n.tsv"
+    # The copy is kept in $OUT; remove this run's own transcript (and its
+    # project folder, only if nothing else is in it) from Claude's config.
+    rm -f "$tr"
+    rmdir "$(dirname "$tr")" 2>/dev/null || true
   fi
   grep -c ' done$' "$repo/notes.txt" > "$OUT/$v-$n.done" || echo 0 > "$OUT/$v-$n.done"
   rm -rf "$dir"
@@ -86,7 +92,7 @@ for n in $(seq 1 "$RUNS"); do
 done
 
 {
-  echo "# E2E bench: $MODEL, $TASKS tasks, $RUNS run(s) per variant, base \`$BASE\`"
+  echo "# E2E bench: $MODEL, $TASKS tasks, $RUNS run(s) per variant, base \`$BASE\` ($(git rev-parse --short "$BASE")) vs working tree ($(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo '+dirty'))"
   echo
   echo "| variant | run | cost USD | input | cache write | cache read | output | plan-atlas result bytes | tasks done |"
   echo "|---|---:|---:|---:|---:|---:|---:|---:|---:|"

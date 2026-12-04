@@ -7,6 +7,7 @@
 #   compat = baseline scenario on the current binary (must equal before)
 # Usage: scripts/token-bench.sh [--base origin/main] [--tasks 20] [--doc-bytes 3000]
 #                               [--exact] [--out target/token-bench]
+# Exits 1 when a run failed or compat differs from before.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,8 +26,8 @@ cd "$ROOT"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
-WT="$(mktemp -d)/base"
-cleanup() { git worktree remove --force "$WT" >/dev/null 2>&1 || true; }
+WT_PARENT="$(mktemp -d)"; WT="$WT_PARENT/base"
+cleanup() { git worktree remove --force "$WT" >/dev/null 2>&1 || true; rm -rf "$WT_PARENT"; }
 trap cleanup EXIT
 git worktree add --detach "$WT" "$BASE" >/dev/null
 echo "building base ($BASE) ..." >&2
@@ -103,3 +104,6 @@ fi
   fi
 } > "$OUT/report.md"
 cat "$OUT/report.md"
+
+# Exit status for scripts and CI: 1 when a run failed or compat differs.
+[ "$S_BEFORE" = ok ] && [ "$S_AFTER" = ok ] && [ "$S_COMPAT" = ok ] && [ "$DIFFS" = 0 ] || exit 1
