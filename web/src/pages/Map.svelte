@@ -371,7 +371,7 @@
   }
   .card.focus {
     border-color: var(--accent);
-    box-shadow: inset 3px 0 0 var(--accent);
+    background: color-mix(in srgb, var(--accent-soft) 40%, var(--panel));
   }
   header {
     display: flex;
