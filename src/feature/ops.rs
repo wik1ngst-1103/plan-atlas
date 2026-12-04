@@ -431,9 +431,6 @@ fn set_frontmatter_keys(md: &str, keys: &[(&str, Option<Value>)]) -> Result<Stri
     Ok(format!("---\n{yaml}---\n{body}"))
 }
 
-/// Write a design doc or task doc. `task`/`step` go into its frontmatter;
-/// `analysis.md` also records the current plan's `tasks_hash`.
-#[allow(clippy::too_many_arguments)]
 /// A design or task document of a feature, read back (`get_doc`).
 #[derive(Debug, Serialize)]
 pub struct DocOut {
@@ -476,6 +473,9 @@ pub fn get_doc_op(
     })
 }
 
+/// Write a design doc or task doc. `task`/`step` go into its frontmatter;
+/// `analysis.md` also records the current plan's `tasks_hash`.
+#[allow(clippy::too_many_arguments)]
 pub fn write_doc_op(
     store: &Store,
     tax: &Taxonomy,
