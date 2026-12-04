@@ -25,7 +25,7 @@
 <meta name="twitter:image" content="https://wik1ngst-1103.github.io/plan-atlas/assets/og.png">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261204">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -130,14 +130,24 @@
     <div class="container">
       <h2 id="film-title" data-i18n="fmTitle">One requirement, start to verified</h2>
       <p class="lead" data-i18n="fmLead">Forty seconds: a requirement in the spec, the task that covers it, the check seen passing.</p>
+      <div data-lang-only="en">
       <figure class="shot shot--wide film__shot">
         <video controls muted playsinline preload="none" width="1920" height="1080"
                poster="assets/video/plan-atlas-intro-poster.webp"
-               aria-label="Intro film: FR-002 goes from claimed with no evidence to verified, with a passing cargo test and a commit, in the real Plan Atlas screens."
-               data-i18n-attr="aria-label:fmAlt">
+               aria-label="Intro film: FR-002 goes from claimed with no evidence to verified, with a passing cargo test and a commit, in the real Plan Atlas screens.">
           <source src="assets/video/plan-atlas-intro.mp4" type="video/mp4">
         </video>
       </figure>
+      </div>
+      <div data-lang-only="vi" hidden>
+      <figure class="shot shot--wide film__shot">
+        <video controls muted playsinline preload="none" width="1920" height="1080"
+               poster="assets/video/plan-atlas-intro-vi-poster.webp"
+               aria-label="Video giới thiệu: FR-002 đi từ &quot;chỉ khai&quot; không có bằng chứng tới &quot;đã xác minh&quot;, với cargo test chạy qua và một commit, trên màn hình thật của Plan Atlas.">
+          <source src="assets/video/plan-atlas-intro-vi.mp4" type="video/mp4">
+        </video>
+      </figure>
+      </div>
     </div>
   </section>
 
@@ -155,7 +165,7 @@
       </figure>
       <p class="note">Also <a href="assets/video/plan-atlas-workflow-vi.mp4">in Vietnamese</a>.</p>
       </div>
-      <div data-lang-only="vi">
+      <div data-lang-only="vi" hidden>
       <figure class="shot shot--wide film__shot">
         <video controls playsinline preload="none" width="1920" height="1080"
                poster="assets/video/plan-atlas-workflow-vi-poster.webp"
@@ -414,6 +424,6 @@
 </footer>
 
 <p class="toast" role="status" aria-live="polite" id="copy-status"></p>
-<script src="main.js" defer></script>
+<script src="main.js?v=20261204" defer></script>
 </body>
 </html>

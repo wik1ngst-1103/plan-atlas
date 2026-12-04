@@ -16,7 +16,7 @@
     fmTitle: 'Một yêu cầu, từ spec tới đã xác minh',
     fmLead: 'Bốn mươi giây: một yêu cầu trong spec, việc đáp ứng nó, và lệnh kiểm tra được thấy chạy qua.',
     hwTitle: 'Quy trình và kiến trúc',
-    hwLead: 'Hai phút, có thuyết minh: ba đường vào một spec, năm bước và vòng hội tụ, cách kiểm bằng chứng, và file thực thi Rust duy nhất bên dưới.',
+    hwLead: 'Hơn hai phút, có thuyết minh: ba đường vào một spec, năm bước và vòng hội tụ, cách kiểm bằng chứng, và file thực thi Rust duy nhất bên dưới.',
     fmAlt:'Video giới thiệu: FR-002 đi từ "chỉ khai" không có bằng chứng tới "đã xác minh", với cargo test chạy qua và một commit, trên màn hình thật của Plan Atlas.',
     ovTitle: 'Mọi dự án trên một màn hình',
     ovLead: 'Plan từ mọi repo, xếp theo dự án, tiến độ cập nhật ngay trên từng thẻ.',
@@ -174,7 +174,10 @@
     });
     document.querySelectorAll('[data-i18n-src]').forEach((el) => { el.setAttribute('src', t(el.dataset.i18nSrc)); });
     document.querySelectorAll('[data-i18n-srcset]').forEach((el) => { el.setAttribute('srcset', t(el.dataset.i18nSrcset)); });
-    document.querySelectorAll('[data-lang-only]').forEach((el) => { el.hidden = el.dataset.langOnly !== lang; });
+    document.querySelectorAll('[data-lang-only]').forEach((el) => {
+      el.hidden = el.dataset.langOnly !== lang;
+      if (el.hidden) el.querySelectorAll('video').forEach((v) => v.pause());
+    });
     document.querySelectorAll('.lang__btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   }
 

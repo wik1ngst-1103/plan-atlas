@@ -27,10 +27,10 @@ Trong lúc Claude làm việc, Plan Atlas cho biết việc nào đang được 
 ### Video
 
 <p align="center">
-  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/intro-preview.gif" alt="Video giới thiệu: một yêu cầu đi từ chỉ khai, không bằng chứng, tới đã xác minh, trên màn hình thật của Plan Atlas. Bấm để xem." width="900"></a>
+  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/intro-preview.vi.gif" alt="Video giới thiệu: một yêu cầu đi từ chỉ khai, không bằng chứng, tới đã xác minh, trên màn hình thật của Plan Atlas. Bấm để xem." width="900"></a>
 </p>
 
-<p align="center"><sub>Giới thiệu, 40 giây, không có tiếng. <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">Xem trên trang web</a> hoặc tải <a href="site/assets/video/plan-atlas-intro.mp4">file MP4</a>.</sub></p>
+<p align="center"><sub>Giới thiệu, 43 giây, không có tiếng. <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">Xem trên trang web</a> hoặc tải <a href="site/assets/video/plan-atlas-intro-vi.mp4">file MP4</a>.</sub></p>
 
 <p align="center">
   <a href="https://wik1ngst-1103.github.io/plan-atlas/#how-it-works"><img src="docs/images/workflow-video-poster.vi.png" alt="Video thuyết minh: quy trình Plan Atlas áp dụng và kiến trúc phía sau. Bấm để xem." width="900"></a>
