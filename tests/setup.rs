@@ -841,7 +841,7 @@ fn orchestrator_skill_describes_three_paths_and_resume() {
         "list_features",
         "refused",
         "instructions",
-        "19",
+        "21",
     ] {
         assert!(
             skill.contains(needle),
@@ -905,4 +905,32 @@ fn implement_skill_reads_analysis_with_get_doc() {
         .find(|l| l.contains("analysis.md"))
         .expect("analyze check");
     assert!(gate.contains("get_doc"), "{gate}");
+}
+
+/// The implement skill and the orchestrator ask for the compact task results,
+/// and the implement skill takes the task description from start_task.
+#[test]
+fn skills_use_summary_task_results() {
+    let implement = STEP_SKILLS
+        .iter()
+        .find(|(n, _)| *n == "atlas-implement")
+        .unwrap()
+        .1;
+    let orchestrator = render_skill(SKILL_TEMPLATE, &Taxonomy::embedded_default());
+    for (name, text) in [
+        ("atlas-implement", implement),
+        ("plan-atlas", orchestrator.as_str()),
+    ] {
+        for tool in ["start_task", "complete_task"] {
+            let line = text
+                .lines()
+                .find(|l| l.contains(&format!("mcp__plan-atlas__{tool}` (")))
+                .unwrap_or_else(|| panic!("{name}: no {tool} line"));
+            assert!(line.contains("view: \"summary\""), "{name}: {line}");
+        }
+    }
+    assert!(
+        orchestrator.contains("Tools (21,"),
+        "orchestrator tool count"
+    );
 }

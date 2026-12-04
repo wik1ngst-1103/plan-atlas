@@ -53,7 +53,7 @@ When superpowers skills fire, they map onto the steps: brainstorming → `atlas-
 ## Rules
 
 - **Plan Atlas is the single store.** Store specs, plans, checklists and docs only through the Plan Atlas tools. Never write them into the repository (for example `docs/superpowers/specs/`, `docs/superpowers/plans/`, `specs/`) — even if another skill or a project convention says so. This applies to fix plans and small specs too.
-- Tools (19, all from the `plan-atlas` MCP server):
+- Tools (21, all from the `plan-atlas` MCP server):
   - plans: `mcp__plan-atlas__list_plans`, `mcp__plan-atlas__search_plans`, `mcp__plan-atlas__get_plan`, `mcp__plan-atlas__get_taxonomy`, `mcp__plan-atlas__create_plan` (`feature_id` or `fixes`, one of them required), `mcp__plan-atlas__update_plan`, `mcp__plan-atlas__start_task`, `mcp__plan-atlas__complete_task`;
   - features: `mcp__plan-atlas__create_feature` (`kind: "small"` for a small spec), `mcp__plan-atlas__update_spec` (`reason` once the feature has a plan), `mcp__plan-atlas__set_track`, `mcp__plan-atlas__get_feature`, `mcp__plan-atlas__get_requirements`, `mcp__plan-atlas__get_doc`, `mcp__plan-atlas__list_features`, `mcp__plan-atlas__write_doc`, `mcp__plan-atlas__write_checklist`, `mcp__plan-atlas__record_converge`;
   - project: `mcp__plan-atlas__get_constitution`, `mcp__plan-atlas__update_constitution`, `mcp__plan-atlas__resume`.
@@ -118,8 +118,8 @@ Score every task 1–5. `model`/`effort` may be omitted; they default from compl
 
 ## Executing tasks
 
-1. Right before working on a task, call `mcp__plan-atlas__start_task` (plan_id, task_id).
-2. When it is finished and verified, call `mcp__plan-atlas__complete_task`. Passing `evidence` is optional but encouraged, fix plans included: `commits` you made for the task and `checks`, each check command exactly as you ran it with the Bash tool, not piped. Plan Atlas verifies them and records the task's level (`claimed`, `implemented` or `verified`); if a declared check last failed, the call is refused — fix it and run the check again rather than dropping it.
+1. Right before working on a task, call `mcp__plan-atlas__start_task` (plan_id, task_id, `view: "summary"`: the task with its description and the plan's progress, instead of the whole plan).
+2. When it is finished and verified, call `mcp__plan-atlas__complete_task` (with `view: "summary"`). Passing `evidence` is optional but encouraged, fix plans included: `commits` you made for the task and `checks`, each check command exactly as you ran it with the Bash tool, not piped. Plan Atlas verifies them and records the task's level (`claimed`, `implemented` or `verified`); if a declared check last failed, the call is refused — fix it and run the check again rather than dropping it.
 3. Only if the `plan-atlas` MCP server is genuinely not configured (not merely deferred), run `plan-atlas task start <PLAN-ID> <TASK-ID>` and `plan-atlas task done <PLAN-ID> <TASK-ID>` (with `--commit <sha>` and `--check "<command>"`, both repeatable) instead.
 4. When dispatching a subagent for a task with the Agent tool, pass the task's model (from `get_plan`: the task's explicit `model`/`effort`, otherwise the complexity default above; a task without complexity counts as 3). Mention the effort in the prompt if the tool has no effort parameter.
 

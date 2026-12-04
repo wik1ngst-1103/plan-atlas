@@ -17,11 +17,11 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Executing tasks
 
-- Take tasks from `plan` / `mcp__plan-atlas__get_plan` in dependency order (`depends_on`), skipping tasks already `done`. Tasks without mutual dependencies may run in parallel.
-- Right before working on a task: `mcp__plan-atlas__start_task` (`plan_id`, `task_id`).
+- Take tasks from `plan` in dependency order (`depends_on`), skipping tasks already `done`. The summary `plan` lists tasks without their descriptions: `start_task` returns the description of the task you start (`get_plan` has them all if you need to look ahead). Tasks without mutual dependencies may run in parallel.
+- Right before working on a task: `mcp__plan-atlas__start_task` (`plan_id`, `task_id`, `view: "summary"`), which returns the task with its description and the plan's progress.
 - Before each task, call `mcp__plan-atlas__get_requirements` (`feature_id`, `ids` = the task's `covers`) for the exact current text of its requirements. Work from that text, not from memory: the spec may have changed since you last read it (`changed_at`). Do not call `get_feature` per task.
 - Implement it, following the task's description, `covers` (the FR/SC ids it must satisfy) and the design docs. Write the failing test first when the project uses TDD.
-- When it is finished **and verified** (tests pass): `mcp__plan-atlas__complete_task` (`plan_id`, `task_id`, `evidence`) — see below.
+- When it is finished **and verified** (tests pass): `mcp__plan-atlas__complete_task` (`plan_id`, `task_id`, `evidence`, `view: "summary"`) — see below.
 - When dispatching a subagent, pass the task's model (explicit `model`/`effort`, otherwise the complexity default from the `plan-atlas` skill) and the effort in the prompt.
 - If the plan turns out wrong, revise it with `mcp__plan-atlas__update_plan` (full Markdown) and tell the user.
 
