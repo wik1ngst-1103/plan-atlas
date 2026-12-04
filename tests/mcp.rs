@@ -239,6 +239,7 @@ fn tools_list_has_all_tools() {
             "create_feature",
             "create_plan",
             "get_constitution",
+            "get_doc",
             "get_feature",
             "get_plan",
             "get_taxonomy",
@@ -268,6 +269,7 @@ fn tools_list_has_all_tools() {
             "get_plan",
             "get_taxonomy",
             "get_feature",
+            "get_doc",
             "list_features",
             "get_constitution",
             "resume",
@@ -1014,12 +1016,12 @@ fn update_plan_cannot_carry_old_evidence_over() {
 }
 
 #[test]
-fn tool_list_has_19_tools_including_resume() {
+fn tool_list_has_20_tools_including_resume() {
     let env = Env::new();
     let mut mcp = Mcp::start(&env);
     let resp = mcp.request("tools/list", json!({}));
     let tools = resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 19);
+    assert_eq!(tools.len(), 20);
     let resume = tools.iter().find(|t| t["name"] == "resume").unwrap();
     let desc = resume["description"].as_str().unwrap();
     assert!(desc.contains("continue"), "{desc}");
@@ -1638,4 +1640,59 @@ fn get_feature_summary_without_plan() {
     assert!(!err, "{out}");
     assert!(out["plan"].is_null(), "{out}");
     assert_eq!(out["feature"]["meta"]["id"], id);
+}
+
+#[test]
+fn get_doc_returns_markdown() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (err, w) = mcp.call(
+        "write_doc",
+        json!({ "feature_id": id, "path": "data-model.md", "step": "plan",
+                "markdown": "# Data model\n\nEntity Review.\n" }),
+    );
+    assert!(!err, "{w}");
+    let (err, d) = mcp.call(
+        "get_doc",
+        json!({ "feature_id": id, "path": "data-model.md" }),
+    );
+    assert!(!err, "{d}");
+    assert_eq!(d["path"], "data-model.md");
+    assert_eq!(d["title"], "Data model");
+    assert_eq!(d["step"], "plan");
+    let md = d["markdown"].as_str().unwrap();
+    assert!(md.contains("Entity Review."), "{md}");
+    assert!(!md.contains("---"), "frontmatter leaked: {md}");
+}
+
+#[test]
+fn get_doc_rejects_paths_outside_docs() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    for path in [
+        "../spec.md",
+        "/etc/passwd",
+        "spec.md",
+        "checklists/ui.md",
+        "evidence/x.md",
+        "docs/../../spec.md",
+    ] {
+        let (err, out) = mcp.call("get_doc", json!({ "feature_id": id, "path": path }));
+        assert!(err, "{path} was read: {out}");
+    }
+}
+
+#[test]
+fn get_doc_missing_file_is_not_found() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let (err, out) = mcp.call(
+        "get_doc",
+        json!({ "feature_id": id, "path": "quickstart.md" }),
+    );
+    assert!(err, "{out}");
+    assert!(out.to_string().contains("not found"), "{out}");
 }

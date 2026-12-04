@@ -285,6 +285,14 @@ pub struct WriteDocArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetDocArgs {
+    /// Feature id, e.g. FEAT-my-project-003.
+    pub feature_id: String,
+    /// One of research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md.
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct WriteChecklistArgs {
     /// Feature id, e.g. FEAT-my-project-003.
     pub feature_id: String,
@@ -1052,6 +1060,23 @@ change. Overwrites an existing file."
                 args.task_id.as_deref(),
                 args.step,
             )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read one design or task document of a feature (the paths write_doc \
+accepts: research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md). \
+Returns {path, title, task, step, markdown}; markdown is the body without frontmatter. Use it \
+with get_feature view \"summary\", which lists the documents without their contents.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_doc(
+        &self,
+        Parameters(args): Parameters<GetDocArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.blocking(move |ctx| {
+            crate::feature::ops::get_doc_op(&ctx.store, &ctx.paths, &args.feature_id, &args.path)
         })
         .await
     }
