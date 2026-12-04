@@ -24,13 +24,19 @@ Plan Atlas giữ spec, plan và bằng chứng đằng sau công việc Claude C
 
 Trong lúc Claude làm việc, Plan Atlas cho biết việc nào đang được thực hiện và từng trợ lý (subagent) đang làm gì, bằng ngôn ngữ dễ hiểu cả với người không chuyên kỹ thuật. Khi một session dừng giữa chừng, session sau hỏi Plan Atlas việc đang ở đâu thay vì dựa vào trí nhớ. Toàn bộ chạy trên máy của bạn, từ một file thực thi duy nhất.
 
-### Xem trong 40 giây
+### Video
 
 <p align="center">
-  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/video-poster.png" alt="Video giới thiệu: một yêu cầu đi từ chỉ khai, không bằng chứng, tới đã xác minh, trên màn hình thật của Plan Atlas. Bấm để xem." width="900"></a>
+  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/intro-preview.gif" alt="Video giới thiệu: một yêu cầu đi từ chỉ khai, không bằng chứng, tới đã xác minh, trên màn hình thật của Plan Atlas. Bấm để xem." width="900"></a>
 </p>
 
-<p align="center"><sub>Xem trên <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">trang web</a> hoặc tải <a href="site/assets/video/plan-atlas-intro.mp4">file MP4</a> (2 MB, không có tiếng).</sub></p>
+<p align="center"><sub>Giới thiệu, 40 giây, không có tiếng. <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">Xem trên trang web</a> hoặc tải <a href="site/assets/video/plan-atlas-intro.mp4">file MP4</a>.</sub></p>
+
+<p align="center">
+  <a href="https://wik1ngst-1103.github.io/plan-atlas/#how-it-works"><img src="docs/images/workflow-video-poster.vi.png" alt="Video thuyết minh: quy trình Plan Atlas áp dụng và kiến trúc phía sau. Bấm để xem." width="900"></a>
+</p>
+
+<p align="center"><sub>Cách hoạt động, có thuyết minh, 2 phút 17 giây: quy trình và kiến trúc phía sau. <a href="https://wik1ngst-1103.github.io/plan-atlas/#how-it-works">Xem trên trang web</a>, hoặc tải file MP4 bản <a href="site/assets/video/plan-atlas-workflow-vi.mp4">tiếng Việt</a> hay <a href="site/assets/video/plan-atlas-workflow-en.mp4">tiếng Anh</a>.</sub></p>
 
 ## Mục lục
 
@@ -171,11 +177,7 @@ Mọi việc bắt đầu từ một spec, theo một trong ba đường. Trư�
 
 Một tính năng đi qua các bước sau:
 
-```
-specify ──► plan ──► tasks ──► implement ──► converge
-   │         │                                  │  còn chỗ thiếu → việc mới ┐
- clarify   checklist  analyze   (tùy chọn)      └──────────── lặp lại ◄─────┘
-```
+<p align="center"><img src="docs/images/workflow.vi.png" alt="Quy trình một tính năng: specify, plan, tasks, implement và converge luôn chạy; clarify, checklist và analyze chỉ chạy khi spec cần; converge đưa mỗi chỗ thiếu về implement thành việc mới cho tới khi hết và mọi yêu cầu đều đã xác minh." width="900"></p>
 
 Năm bước ở hàng trên là **đường tắt**, luôn dùng cho một tính năng. Ba bước còn lại là tùy chọn, bật theo dấu hiệu trong spec; Claude đề xuất kèm lý do, và bạn xác nhận trên web hoặc trong chat trước khi sang bước plan:
 

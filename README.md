@@ -24,13 +24,19 @@ Plan Atlas keeps the specs, plans and evidence behind the work Claude Code does 
 
 While Claude works, Plan Atlas shows which task is in progress and what each subagent is doing, in plain language that non-developers can follow. When a session stops halfway, the next one asks Plan Atlas where the work stands instead of relying on memory. Everything runs on your machine from a single binary.
 
-### See it in 40 seconds
+### Videos
 
 <p align="center">
-  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/video-poster.png" alt="Intro film: one requirement goes from claimed with no evidence to verified, in the real Plan Atlas screens. Click to watch." width="900"></a>
+  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/intro-preview.gif" alt="Intro film: one requirement goes from claimed with no evidence to verified, in the real Plan Atlas screens. Click to watch." width="900"></a>
 </p>
 
-<p align="center"><sub>Watch on the <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">website</a> or download the <a href="site/assets/video/plan-atlas-intro.mp4">MP4</a> (2 MB, no sound).</sub></p>
+<p align="center"><sub>Intro, 40 seconds, no sound. <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">Watch it on the website</a> or download the <a href="site/assets/video/plan-atlas-intro.mp4">MP4</a>.</sub></p>
+
+<p align="center">
+  <a href="https://wik1ngst-1103.github.io/plan-atlas/#how-it-works"><img src="docs/images/workflow-video-poster.png" alt="Narrated explainer: the workflow Plan Atlas applies and its architecture. Click to watch." width="900"></a>
+</p>
+
+<p align="center"><sub>How it works, with voice, 2 min 18 s: the workflow and the architecture behind it. <a href="https://wik1ngst-1103.github.io/plan-atlas/#how-it-works">Watch on the website</a>, or download the MP4 in <a href="site/assets/video/plan-atlas-workflow-en.mp4">English</a> or <a href="site/assets/video/plan-atlas-workflow-vi.mp4">Vietnamese</a>.</sub></p>
 
 ## Contents
 
@@ -171,11 +177,7 @@ Every piece of work starts from a spec, by one of three paths. Before creating a
 
 A feature goes through these steps:
 
-```
-specify ──► plan ──► tasks ──► implement ──► converge
-   │         │                                  │  gaps found → new tasks ─┐
- clarify   checklist  analyze   (optional)      └──────────── repeat ◄─────┘
-```
+<p align="center"><img src="docs/images/workflow.png" alt="The feature workflow: specify, plan, tasks, implement and converge always run; clarify, checklist and analyze run only when the spec calls for them; converge sends each gap back to implement as a new task until none remain and every requirement is verified." width="900"></p>
 
 The five steps in the top row are the **short path**, always used for a feature. Three steps are optional and are switched on by signals in the spec; Claude proposes them with a reason, and you confirm on the web or in chat before the plan step starts:
 

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quy trình một tính năng</title>
+  <style>
+    @font-face { font-family: 'Geist'; src: url('../../site/assets/fonts/geist-vietnamese.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+    @font-face { font-family: 'Geist'; src: url('../../site/assets/fonts/geist-latin-ext.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AA, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Geist'; src: url('../../site/assets/fonts/geist-latin.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: 'Geist Mono'; src: url('../../site/assets/fonts/geist-mono-vietnamese.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB; }
+    @font-face { font-family: 'Geist Mono'; src: url('../../site/assets/fonts/geist-mono-latin-ext.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AA, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+    @font-face { font-family: 'Geist Mono'; src: url('../../site/assets/fonts/geist-mono-latin.woff2') format('woff2'); font-weight: 100 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Geist', system-ui, sans-serif; background: #0b0c0f; color: #eef0f3; padding: 3rem 2rem; }
+    .frame { max-width: 1064px; margin: 0 auto; }
+    h1 { font-size: 2rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1000px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h1>Quy trình một tính năng</h1>
+    <div class="diagram-container">
+<svg viewBox="0 0 1000 396" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="workflow-vi-title workflow-vi-desc">
+  <title id="workflow-vi-title">Quy trình một tính năng</title>
+  <desc id="workflow-vi-desc">Một tính năng đi qua specify, plan, tasks, implement và converge; clarify, checklist và analyze chỉ chạy khi spec cần, và converge biến mỗi chỗ thiếu thành việc mới cho tới khi hết.</desc>
+  <defs>
+    <marker id="workflow-vi-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#a1a6b0"/></marker>
+    <marker id="workflow-vi-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6aa3ff"/></marker>
+    <marker id="workflow-vi-arrow-ok" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4fd69a"/></marker>
+    <marker id="workflow-vi-arrow-bad" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f26d6d"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#0b0c0f"/>
+  <g id="workflow-vi-e-m0">
+    <path d="M 184 140 L 228 140" fill="none" stroke="#a1a6b0" stroke-width="1.6" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-m1">
+    <path d="M 380 140 L 424 140" fill="none" stroke="#a1a6b0" stroke-width="1.6" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-m2">
+    <path d="M 576 140 L 620 140" fill="none" stroke="#a1a6b0" stroke-width="1.6" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-m3">
+    <path d="M 772 140 L 816 140" fill="none" stroke="#a1a6b0" stroke-width="1.6" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-o0a">
+    <path d="M 120 172 L 120 260 Q 120 268 128 268 L 140 268" fill="none" stroke="#a1a6b0" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-o0b">
+    <path d="M 288 268 L 296 268 Q 304 268 304 260 L 304 172" fill="none" stroke="#a1a6b0" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-o1a">
+    <path d="M 316 172 L 316 260 Q 316 268 324 268 L 336 268" fill="none" stroke="#a1a6b0" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-o1b">
+    <path d="M 484 268 L 492 268 Q 500 268 500 260 L 500 172" fill="none" stroke="#a1a6b0" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-o2a">
+    <path d="M 512 172 L 512 260 Q 512 268 520 268 L 532 268" fill="none" stroke="#a1a6b0" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-o2b">
+    <path d="M 680 268 L 688 268 Q 696 268 696 260 L 696 172" fill="none" stroke="#a1a6b0" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#workflow-vi-arrow)"/>
+  </g>
+  <g id="workflow-vi-e-loop">
+    <path d="M 856 108 L 856 60 Q 856 52 848 52 L 668 52 Q 660 52 660 60 L 660 108" fill="none" stroke="#6aa3ff" stroke-width="1.6" marker-end="url(#workflow-vi-arrow-accent)"/>
+    <rect x="692" y="24" width="132" height="20" rx="2" fill="#0b0c0f"/>
+    <text x="758" y="39" fill="#6aa3ff" font-size="16" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">THIẾU → VIỆC</text>
+  </g>
+  <g id="workflow-vi-e-exit">
+    <path d="M 928 172 L 928 240" fill="none" stroke="#4fd69a" stroke-width="1.6" marker-end="url(#workflow-vi-arrow-ok)"/>
+    <rect x="776" y="196" width="144" height="20" rx="2" fill="#0b0c0f"/>
+    <text x="848" y="211" fill="#4fd69a" font-size="16" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HẾT CHỖ THIẾU</text>
+  </g>
+  <g id="workflow-vi-n-specify">
+    <rect x="32" y="108" width="152" height="64" rx="6" fill="#0b0c0f"/>
+    <rect x="32" y="108" width="152" height="64" rx="6" fill="#131418" stroke="#3a3d44" stroke-width="1.2"/>
+    <text x="108" y="147.0" fill="#eef0f3" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">specify</text>
+  </g>
+  <g id="workflow-vi-n-plan">
+    <rect x="228" y="108" width="152" height="64" rx="6" fill="#0b0c0f"/>
+    <rect x="228" y="108" width="152" height="64" rx="6" fill="#131418" stroke="#3a3d44" stroke-width="1.2"/>
+    <text x="304" y="147.0" fill="#eef0f3" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">plan</text>
+  </g>
+  <g id="workflow-vi-n-tasks">
+    <rect x="424" y="108" width="152" height="64" rx="6" fill="#0b0c0f"/>
+    <rect x="424" y="108" width="152" height="64" rx="6" fill="#131418" stroke="#3a3d44" stroke-width="1.2"/>
+    <text x="500" y="147.0" fill="#eef0f3" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">tasks</text>
+  </g>
+  <g id="workflow-vi-n-implement">
+    <rect x="620" y="108" width="152" height="64" rx="6" fill="#0b0c0f"/>
+    <rect x="620" y="108" width="152" height="64" rx="6" fill="#131418" stroke="#3a3d44" stroke-width="1.2"/>
+    <text x="696" y="147.0" fill="#eef0f3" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">implement</text>
+  </g>
+  <g id="workflow-vi-n-converge">
+    <rect x="816" y="108" width="152" height="64" rx="6" fill="#0b0c0f"/>
+    <rect x="816" y="108" width="152" height="64" rx="6" fill="rgba(106,163,255,0.10)" stroke="#6aa3ff" stroke-width="1.2"/>
+    <text x="892" y="147.0" fill="#eef0f3" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">converge</text>
+  </g>
+  <g id="workflow-vi-n-clarify">
+    <rect x="140" y="240" width="148" height="56" rx="6" fill="#0b0c0f"/>
+    <rect x="140" y="240" width="148" height="56" rx="6" fill="#0b0c0f" stroke="#8b919b" stroke-width="1.2" stroke-dasharray="5,4"/>
+    <text x="214" y="275.0" fill="#a1a6b0" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">clarify</text>
+  </g>
+  <g id="workflow-vi-n-checklist">
+    <rect x="336" y="240" width="148" height="56" rx="6" fill="#0b0c0f"/>
+    <rect x="336" y="240" width="148" height="56" rx="6" fill="#0b0c0f" stroke="#8b919b" stroke-width="1.2" stroke-dasharray="5,4"/>
+    <text x="410" y="275.0" fill="#a1a6b0" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">checklist</text>
+  </g>
+  <g id="workflow-vi-n-analyze">
+    <rect x="532" y="240" width="148" height="56" rx="6" fill="#0b0c0f"/>
+    <rect x="532" y="240" width="148" height="56" rx="6" fill="#0b0c0f" stroke="#8b919b" stroke-width="1.2" stroke-dasharray="5,4"/>
+    <text x="606" y="275.0" fill="#a1a6b0" font-size="20" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">analyze</text>
+  </g>
+  <g id="workflow-vi-n-done">
+    <rect x="800" y="240" width="184" height="56" rx="28" fill="#0b0c0f"/>
+    <rect x="800" y="240" width="184" height="56" rx="28" fill="#131418" stroke="#4fd69a" stroke-width="1.2"/>
+    <text x="892" y="275.0" fill="#eef0f3" font-size="20" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Đã xác minh</text>
+  </g>
+  <g id="workflow-vi-legend">
+    <line x1="32" y1="336" x2="968" y2="336" stroke="rgba(238,240,243,0.14)" stroke-width="1"/>
+    <rect x="32" y="360" width="28" height="16" rx="3" fill="#131418" stroke="#3a3d44" stroke-width="1.2"/>
+    <text x="72" y="373.6" fill="#a1a6b0" font-size="16" font-family="'Geist', system-ui, sans-serif">luôn chạy</text>
+    <rect x="200" y="360" width="28" height="16" rx="3" fill="#0b0c0f" stroke="#8b919b" stroke-width="1.2" stroke-dasharray="5,4"/>
+    <text x="240" y="373.6" fill="#a1a6b0" font-size="16" font-family="'Geist', system-ui, sans-serif">tuỳ chọn, khi spec cần</text>
+    <line x1="492" y1="368" x2="520" y2="368" stroke="#6aa3ff" stroke-width="1.6"/>
+    <text x="532" y="373.6" fill="#a1a6b0" font-size="16" font-family="'Geist', system-ui, sans-serif">vòng hội tụ</text>
+  </g>
+</svg>
+    </div>
+  </div>
+</body>
+</html>
