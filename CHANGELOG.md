@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### Added
 
 - **Three ways in.** Every new plan starts from a spec: a feature (`create_feature`, then `create_plan` with `feature_id`), a fix plan (`create_plan` with `fixes`), or a small spec (`create_feature` with `kind: "small"`). The `plan-atlas` skill searches for a matching requirement first and asks the user before creating anything.
@@ -26,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Redesigned web UI.** A dark-first, technical look (light follows the OS) with Geist and Geist Mono, one blue accent and hairline rules. The workspace is scoped by project: a sidebar with a project switcher and the project's views (Overview, Features, Plans, Board, Map), a header with breadcrumbs, search and a live toggle, and a live-activity panel beside the page on wide screens. Every page uses one header frame; projects, features and plans are listed as tables; project pages have Overview / Features / Plans tabs (`#/project/<name>/features|plans`). The project website was redesigned to match.
 - **Behavior change:** `create_plan` refuses a plan with neither `feature_id` nor `fixes`. Plans that already exist, and plans imported from files, are unchanged and can still be updated.
 - **Behavior change:** `update_spec` requires a non-blank `reason` once the feature has a `plan.md`; nothing is written without one. Changed and removed requirements lose their manual confirmation.
 - **Behavior change:** a requirement is no longer `verified` while a fix plan for it is open (even if it was confirmed by hand; confirming it is refused until the fix is done), and evidence recorded before the requirement's text last changed no longer counts for it.
