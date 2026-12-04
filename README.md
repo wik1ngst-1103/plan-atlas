@@ -151,13 +151,13 @@ Installing the binary and running `plan-atlas setup` (offered on first launch) d
 |---|---|---|
 | **10 Skills** | `~/.claude/skills/plan-atlas/` and `~/.claude/skills/atlas-*/` | `plan-atlas` is the coordinating skill; nine `atlas-*` skills guide one workflow step each |
 | **Hooks, 6 events** | `~/.claude/settings.json` (timestamped backup first, existing hooks kept) | `PreToolUse`, `SubagentStart`, `SubagentStop`, `SessionEnd`: show live what Claude and each subagent do; `PostToolUse` and `PostToolUseFailure` (Bash only): record whether each command succeeded, as evidence for the task in progress |
-| **MCP server, 19 tools** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | The only way Claude writes plans, specs and notes; it never writes into `~/.plan-atlas` directly |
+| **MCP server, 21 tools** | `claude mcp add --transport stdio --scope user plan-atlas -- plan-atlas mcp` | The only way Claude writes plans, specs and notes; it never writes into `~/.plan-atlas` directly |
 
-The 19 MCP tools:
+The 21 MCP tools:
 
 - **Plans:** `list_plans`, `search_plans`, `get_plan`, `get_taxonomy`, `create_plan`, `update_plan`
 - **Tasks:** `start_task`, `complete_task`
-- **Features:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
+- **Features:** `create_feature`, `update_spec`, `set_track`, `get_feature`, `get_requirements`, `get_doc`, `list_features`, `write_doc`, `write_checklist`, `record_converge`
 - **Constitution:** `get_constitution`, `update_constitution`
 - **Continuing work:** `resume`
 

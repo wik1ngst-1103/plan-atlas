@@ -368,7 +368,7 @@ fn orchestrator_has_credits_and_no_repo_copy_rule() {
 /// Every `mcp__plan-atlas__<tool>` a skill mentions is a real tool.
 #[test]
 fn skills_name_only_real_tools() {
-    const TOOLS: [&str; 19] = [
+    const TOOLS: [&str; 21] = [
         "list_plans",
         "search_plans",
         "get_plan",
@@ -381,6 +381,8 @@ fn skills_name_only_real_tools() {
         "update_spec",
         "set_track",
         "get_feature",
+        "get_requirements",
+        "get_doc",
         "list_features",
         "write_doc",
         "write_checklist",

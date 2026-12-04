@@ -7,16 +7,16 @@ description: Use when every task of a Plan Atlas feature is done and you must ch
 
 Last step of the feature workflow. Includes superpowers verification-before-completion and requesting-code-review: run the checks, then compare the result with what was specified.
 
-Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_plan,mcp__plan-atlas__update_plan,mcp__plan-atlas__record_converge,mcp__plan-atlas__write_doc`).
+Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_requirements,mcp__plan-atlas__get_plan,mcp__plan-atlas__update_plan,mcp__plan-atlas__record_converge,mcp__plan-atlas__write_doc`).
 
 ## Preconditions
 
-`mcp__plan-atlas__get_feature` (`feature_id`): every task in `plan` must be `done`. If not, go back to `atlas-implement`. The round number is `len(feature.meta.converge) + 1`.
+`mcp__plan-atlas__get_feature` (`feature_id`, `view: "summary"`): every task in `plan` must be `done`. If not, go back to `atlas-implement`. The round number is `len(feature.meta.converge) + 1`.
 
 ## Steps
 
 1. Run the project's verification (tests, linters, build) and read the actual code changes.
-2. Read `feature.derived.coverage` from `mcp__plan-atlas__get_feature`: the state of every FR/SC derived from the evidence of the tasks covering it (`uncovered`, `planned`, `claimed`, `implemented`, `verified`). Every requirement that is not `verified` is a gap to act on: reopen the covering task with `start_task` (a check run while the task is done is not recorded), run its check, and complete the task again with `evidence`; add a task for it (step 4), or tell the user which requirements need confirming by hand on the feature's Coverage tab. Then walk the spec and plan: every user story's acceptance scenarios, each FR and SC, edge cases, clarifications, contracts and data model. For each, decide whether the code fulfills it, with evidence (file, test, command output).
+2. Read `feature.derived.coverage` from that summary: the state of every FR/SC derived from the evidence of the tasks covering it (`uncovered`, `planned`, `claimed`, `implemented`, `verified`). Every requirement that is not `verified` is a gap to act on: reopen the covering task with `start_task` (a check run while the task is done is not recorded), run its check, and complete the task again with `evidence`; add a task for it (step 4), or tell the user which requirements need confirming by hand on the feature's Coverage tab. Then walk the spec and plan, reading the full feature once per round (`get_feature` without `view`) and the text of single requirements with `mcp__plan-atlas__get_requirements`: every user story's acceptance scenarios, each FR and SC, edge cases, clarifications, contracts and data model. For each, decide whether the code fulfills it, with evidence (file, test, command output).
 3. Classify each gap:
    - `missing` — specified but not implemented;
    - `partial` — implemented incompletely;
