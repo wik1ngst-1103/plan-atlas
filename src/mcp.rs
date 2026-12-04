@@ -316,15 +316,18 @@ struct FeatureOut {
     plan: Option<Plan>,
 }
 
+#[derive(Debug, Serialize)]
+struct FeatureBriefOut {
+    feature: crate::feature::brief::FeatureBrief,
+    plan: Option<crate::feature::brief::PlanBrief>,
+}
+
 /// `get_feature` result: `{feature, plan}` in either view.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 enum FeatureViewOut {
     Full(Box<FeatureOut>),
-    Summary {
-        feature: crate::feature::brief::FeatureBrief,
-        plan: Option<crate::feature::brief::PlanBrief>,
-    },
+    Summary(Box<FeatureBriefOut>),
 }
 
 fn get_feature_view(
@@ -335,10 +338,10 @@ fn get_feature_view(
     let out = get_feature(ctx, feature_id)?;
     Ok(match view {
         FeatureView::Full => FeatureViewOut::Full(Box::new(out)),
-        FeatureView::Summary => FeatureViewOut::Summary {
+        FeatureView::Summary => FeatureViewOut::Summary(Box::new(FeatureBriefOut {
             feature: crate::feature::brief::feature_brief(&out.feature),
             plan: out.plan.as_ref().map(crate::feature::brief::plan_brief),
-        },
+        })),
     })
 }
 
