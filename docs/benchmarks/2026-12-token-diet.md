@@ -65,9 +65,39 @@ What the runs show that A cannot:
 - Dollar cost moves less than bytes: Claude Code's own system prompt and tool definitions
   are read from cache on every turn and dominate a run this small.
 
+## Round 2: compact `start_task` / `complete_task`
+
+Both take `view: "summary"` (default `full`, unchanged): `start_task` returns the started
+task with its description and the plan's progress, `complete_task` the task's status,
+`level`, `hints` and progress. `atlas-implement` and the `plan-atlas` skill ask for it.
+
+### A. Replayed tool calls (est. tokens; compat 0 payloads differ at every size)
+
+| step | 5 tasks | 20 tasks | 40 tasks |
+|---|---|---|---|
+| tasks | 14,676 → 6,893 (−53%) | 26,031 → 13,692 (−47%) | 41,181 → 22,767 (−45%) |
+| implement | 99,821 → 4,870 (−95%) | 716,020 → 13,193 (−98%) | 2,347,420 → 24,934 (−99%) |
+| **total** | **166,270 → 63,536 (−62%)** | **823,868 → 108,702 (−87%)** | **2,510,428 → 169,528 (−93%)** |
+
+checklist, analyze and converge are unchanged (they need the full feature). The implement
+target (≥ 70%) is now **met** at every size.
+
+### B. Real Claude Code runs (haiku, 3 tasks, 3 runs each, all 9/9 tasks done per variant)
+
+| variant | cost USD (median, min–max) | cache write tokens (median) | plan-atlas tool-result bytes (median) |
+|---|---|---:|---:|
+| before | 0.0164 (0.0146–0.0181) | 45,910 | 90,575 |
+| after | 0.0120 (0.0119–0.0127) | 26,773 | 26,633 |
+| Δ | −27% | −42% | −71% |
+
+`start_task` + `complete_task` fell from 49 KB to 3.9 KB for 3 tasks. The model still
+fetched `get_plan` once (8 KB) and now reads `analysis.md` with `get_doc` (3 KB) for the
+analyze gate, which the old skill could not see in the summary at all.
+
+Round-2 spend ≈ $0.09; both rounds ≈ $0.25.
+
 ## Next lever
 
-Make `start_task` / `complete_task` return a small result (the task, its status and, for
-`complete_task`, the evidence level and hints) instead of the whole plan, behind the same
-compatibility rule as `view`. In A it would remove ≈ 336K of the 344K estimated tokens
-left in implement at 20 tasks.
+The analyze, checklist and converge steps still read the full feature (checklist and
+analyze need every requirement's text; converge walks the whole spec). The remaining
+fixed cost in a small real run is Claude Code's own context, not Plan Atlas.
