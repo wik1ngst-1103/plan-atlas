@@ -1776,3 +1776,28 @@ fn get_requirements_all_when_ids_omitted() {
         .collect();
     assert_eq!(ids, ["FR-001", "FR-002"]);
 }
+
+#[cfg(unix)]
+#[test]
+fn get_doc_does_not_follow_symlinks_out_of_the_feature() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let id = diet_feature(&mut mcp, true);
+    let dir = std::fs::read_dir(env.plans().join("my-repo"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.join("spec.md").is_file())
+        .unwrap();
+    let outside = env.dir.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("leak.md"), "# Leak\n\nSECRET-DIR\n").unwrap();
+    std::fs::write(outside.join("secret.md"), "# Secret\n\nSECRET-FILE\n").unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("docs")).unwrap();
+    std::os::unix::fs::symlink(outside.join("secret.md"), dir.join("quickstart.md")).unwrap();
+    for path in ["docs/leak.md", "quickstart.md"] {
+        let (err, out) = mcp.call("get_doc", json!({ "feature_id": id, "path": path }));
+        assert!(err, "{path} followed a symlink: {out}");
+        assert!(!out.to_string().contains("SECRET"), "{path}: {out}");
+    }
+}

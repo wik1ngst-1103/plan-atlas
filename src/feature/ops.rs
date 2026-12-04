@@ -453,11 +453,21 @@ pub fn get_doc_op(
     check_doc_path(rel_path)?;
     let dir = safe_feature_dir(store, paths, feature_id)?;
     let not_found = || OpError::NotFound(format!("document not found: {rel_path}"));
-    let text = match std::fs::read_to_string(dir.join(rel_path)) {
+    // `check_doc_path` allows no `.` or `..`, so the resolved path equals the
+    // joined one unless a symlink is on the way: refuse those, as write_doc
+    // does, so a link cannot lead outside the feature folder.
+    let root = std::fs::canonicalize(&dir).map_err(OpError::internal)?;
+    let target = match std::fs::canonicalize(dir.join(rel_path)) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(not_found()),
         Err(e) => return Err(OpError::internal(e)),
     };
+    if target != root.join(rel_path) {
+        return Err(OpError::Invalid(format!(
+            "invalid doc path {rel_path:?}: symbolic links are not followed"
+        )));
+    }
+    let text = std::fs::read_to_string(&target).map_err(OpError::internal)?;
     let (_, body) = crate::mcp::split_frontmatter(&text);
     let feature = store
         .get_feature(feature_id)
