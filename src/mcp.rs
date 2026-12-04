@@ -1334,6 +1334,20 @@ progress}: the task with its description, and done/total for the plan. Prefer it
         Parameters(args): Parameters<TaskArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         self.blocking(move |ctx| {
+            let view = args.view.unwrap_or_default();
+            // The summary returns the parsed task: refuse a heading the parser
+            // does not count as a task before anything is written.
+            if view == View::Summary
+                && !get_plan(ctx, &args.plan_id)?
+                    .tasks
+                    .iter()
+                    .any(|t| t.id == args.task_id)
+            {
+                return Err(OpError::NotFound(format!(
+                    "task not found: {} in {}",
+                    args.task_id, args.plan_id
+                )));
+            }
             let plan = set_task_status_op(
                 &ctx.store,
                 &ctx.tax,
@@ -1343,7 +1357,7 @@ progress}: the task with its description, and done/total for the plan. Prefer it
                 TaskStatus::InProgress,
                 crate::evidence::Via::Mcp,
             )?;
-            start_task_out(plan, &args.task_id, args.view.unwrap_or_default())
+            start_task_out(plan, &args.task_id, view)
         })
         .await
     }

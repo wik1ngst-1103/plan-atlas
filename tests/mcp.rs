@@ -1950,3 +1950,30 @@ fn get_doc_reads_metadata_from_the_file() {
         "{d}"
     );
 }
+
+/// A `### TASK-…:` heading outside section 04 is not a task: start_task with
+/// the summary view must refuse it without writing the plan.
+#[test]
+fn start_task_summary_refuses_a_non_task_before_writing() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let fix = fix_target(&env);
+    let md = FULL_PLAN.replace(
+        "Rollback.\n",
+        "Rollback.\n\n### TASK-002: Not a task\n\nNotes.\n",
+    );
+    let (err, p) = mcp.call("create_plan", json!({ "markdown": md, "fixes": [fix] }));
+    assert!(!err, "{p}");
+    let path = PathBuf::from(p["path"].as_str().unwrap());
+    let before = std::fs::read_to_string(&path).unwrap();
+    let (err, out) = mcp.call(
+        "start_task",
+        json!({ "plan_id": PID, "task_id": "TASK-002", "view": "summary" }),
+    );
+    assert!(err, "{out}");
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        before,
+        "plan was written"
+    );
+}
