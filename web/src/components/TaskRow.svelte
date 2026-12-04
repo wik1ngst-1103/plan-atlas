@@ -58,7 +58,7 @@
     font-size: 11px;
     font-weight: 600;
     padding: 0 7px;
-    border-radius: 99px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line);
     color: var(--mute);
   }
@@ -72,7 +72,7 @@
     gap: 12px;
     padding: 10px 12px;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r);
     margin: 8px 0;
     cursor: pointer;
     scroll-margin-top: 20px;

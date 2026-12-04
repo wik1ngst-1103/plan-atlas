@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { ApiError, api } from '../lib/api';
   import type { Doc } from '../lib/generated/Doc';
   import { t } from '../lib/i18n';
@@ -30,7 +31,7 @@
 {:else if !doc}
   <p class="muted">{$t('common.loading')}</p>
 {:else}
-  <div class="kind">📄 {$t('drawer.doc')} · {doc.path}</div>
+  <div class="kind"><Icon name="file" size={13} /> {$t('drawer.doc')} · {doc.path}</div>
   <h2>{doc.title}</h2>
   <DocView planId="" sections={doc.sections} tasks={[]} />
 {/if}

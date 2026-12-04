@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { STATUSES, STATUS_ICON, type Column } from '../lib/board';
+  import { STATUSES, type Column } from '../lib/board';
   import type { TaskRow as TaskItem } from '../lib/generated/TaskRow';
   import type { TaskStatus } from '../lib/generated/TaskStatus';
   import { t } from '../lib/i18n';
@@ -26,7 +26,7 @@
 
   const byStatus = $derived(!columns);
   const cols = $derived<Column[]>(
-    columns ?? STATUSES.map((s) => ({ key: s, label: `${STATUS_ICON[s]} ${$t(`status.${s}`)}` })),
+    columns ?? STATUSES.map((s) => ({ key: s, label: $t(`status.${s}`) })),
   );
   const colOf = (i: TaskItem) => (keyOf && !byStatus ? keyOf(i) : i.task.status);
   const dnd = $derived(byStatus && !!onMove);
@@ -62,7 +62,7 @@
     >
       <div class="hd">
         {#if byStatus}
-          <span class="status st-{col.key}">{col.label}</span>
+          <span class="status st-{col.key}" class:plain={!(STATUSES as string[]).includes(col.key)}>{col.label}</span>
         {:else}
           <span>{col.label}</span>
         {/if}
@@ -90,9 +90,9 @@
   .col {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
-    flex: 1 0 230px;
-    min-width: 230px;
+    border-radius: var(--r-lg);
+    flex: 1 0 180px;
+    min-width: 180px;
     display: flex;
     flex-direction: column;
   }

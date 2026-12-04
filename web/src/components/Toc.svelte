@@ -86,7 +86,7 @@
     align-self: start;
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 56px - 48px);
+    max-height: calc(100vh - 52px - 48px);
   }
   .head {
     display: flex;
@@ -150,7 +150,7 @@
   }
   .n {
     font-style: normal;
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     color: var(--faint);
@@ -168,7 +168,7 @@
     font-size: 12.5px;
   }
   button.mono {
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
   }
   button::before {

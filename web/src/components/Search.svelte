@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import { drawer } from '../lib/drawer';
   import type { FeatureSummary } from '../lib/generated/FeatureSummary';
@@ -192,7 +193,7 @@
 </script>
 
 <div class="search" role="search" bind:this={root}>
-  <span class="ic" aria-hidden="true">🔍</span>
+  <span class="ic" aria-hidden="true"><Icon name="search" size={15} /></span>
   <input
     bind:this={input}
     value={q}
@@ -232,7 +233,7 @@
                   onkeydown={(e) => e.key === 'Enter' && activate(item)}
                 >
                   {#if item.kind === 'feature'}
-                    <span class="ico" aria-hidden="true">🧩</span>
+                    <span class="ico" aria-hidden="true"><Icon name="feature" size={15} /></span>
                     <div class="m">
                       <b>{@html hl(item.feature.title, words)}</b>
                       <div class="s">
@@ -249,7 +250,7 @@
                     </span>
                   {:else if item.kind === 'plan'}
                     {@const st = statusOf(item.plan)}
-                    <span class="ico" aria-hidden="true">📄</span>
+                    <span class="ico" aria-hidden="true"><Icon name="file" size={15} /></span>
                     <div class="m">
                       <b>{@html hl(item.plan.title, words)}</b>
                       <div class="s">
@@ -264,7 +265,7 @@
                     </div>
                     {#if st}<span class="status st-{st}">{$t(`planStatus.${st}`)}</span>{/if}
                   {:else if item.kind === 'task'}
-                    <span class="ico" aria-hidden="true">✓</span>
+                    <span class="ico" aria-hidden="true"><Icon name="check" size={15} /></span>
                     <div class="m">
                       <b>{@html hl(item.row.task.name, words)}</b>
                       <div class="s parent">
@@ -276,7 +277,7 @@
                     <StatusChip status={item.row.task.status} />
                   {:else}
                     {@const info = topicInfo(item.topic.tag)}
-                    <span class="ico" aria-hidden="true">🏷</span>
+                    <span class="ico" aria-hidden="true"><Icon name="tag" size={15} /></span>
                     <div class="m">
                       <b>
                         {@html hl(
@@ -316,9 +317,12 @@
     font: inherit;
     padding: 7px 34px;
     border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--bg);
+    border-radius: var(--r);
+    background: var(--panel);
     color: var(--ink);
+  }
+  input::placeholder {
+    color: var(--faint);
   }
   input:focus {
     outline: 2px solid var(--accent);
@@ -339,8 +343,7 @@
     top: 50%;
     transform: translateY(-50%);
     font:
-      11px ui-monospace,
-      monospace;
+      11px var(--font-mono);
     color: var(--faint);
     border: 1px solid var(--line);
     border-radius: 4px;
@@ -354,7 +357,7 @@
     right: 0;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
     max-height: 72vh;
     overflow: auto;
@@ -363,18 +366,16 @@
   }
   .h {
     margin: 10px 8px 4px;
-    font-size: 11px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-size: 12px;
     color: var(--faint);
-    font-weight: 600;
+    font-weight: 500;
   }
   .sitem {
     display: flex;
     gap: 10px;
     align-items: center;
     padding: 8px;
-    border-radius: 8px;
+    border-radius: var(--r);
     cursor: pointer;
   }
   .sitem.on {
@@ -412,7 +413,7 @@
     color: var(--mute);
   }
   .sitem :global(mark) {
-    background: #ffe8a3;
+    background: var(--mark);
     color: inherit;
     border-radius: 2px;
     padding: 0 1px;
@@ -427,10 +428,5 @@
   .snone {
     padding: 14px 8px;
     color: var(--mute);
-  }
-  @media (prefers-color-scheme: dark) {
-    .sitem :global(mark) {
-      background: rgba(255, 212, 59, 0.3);
-    }
   }
 </style>

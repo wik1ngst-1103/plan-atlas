@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../components/PageHeader.svelte';
   import { untrack } from 'svelte';
   import BoardColumns from '../components/BoardColumns.svelte';
   import DocView from '../components/DocView.svelte';
@@ -257,7 +258,7 @@
   {:else}
     {#if plan.warnings.length}
       <div class="warnbox" role="note">
-        <b>⚠ {$t('warn.title')}</b>
+        <b>{$t('warn.title')}</b>
         <ul>
           {#each plan.warnings as w, i (i)}<li>{warnText(w.code)}</li>{/each}
         </ul>
@@ -271,82 +272,80 @@
     {/if}
 
     {#if plan.fixes.length}<FixBanner fixes={plan.fixes} />{/if}
-    <header class="hero">
-      <h1 class="hero-title">
-        {plan.title}
-        {#if !plan.structured}
+    {#snippet facts()}
+      <span class="fact">
+        <span class="dot" style="background:{$projectColor(plan!.project)}"></span>
+        <a href="#/project/{encodeURIComponent(plan!.project)}">{plan!.project}</a>
+      </span>
+      {#if status}
+        <span class="fact progress">
+          <span class="status st-{status}">{$t(`planStatus.${status}`)}</span>
+          <span class="bar mini"><b style="width:{(done / total) * 100}%"></b></span>
+          <span>{$t('plan.tasksDone', { done, total })}</span>
+        </span>
+      {:else}
+        <span class="fact"><Icon name="tasks" size={15} />{$t('plan.noTaskList')}</span>
+      {/if}
+      {#if plan!.created}
+        <span class="fact">
+          <Icon name="calendar" size={15} />{$t('plan.created', {
+            date: formatDate(plan!.created, $locale),
+          })}
+        </span>
+      {/if}
+      <span class="fact"><Icon name="clock" size={15} />{$t('plan.readTime', { n: minutes })}</span>
+      <span class="fact">
+        <Icon name="list" size={15} />{$t(sections.length === 1 ? 'plan.sectionsOne' : 'plan.sections', {
+          n: sections.length,
+        })}
+      </span>
+      <span class="mono" title={$t('plan.idHint')}>{plan!.id}</span>
+    {/snippet}
+    <PageHeader
+      title={plan.title}
+      lead={$t(total ? 'plan.pageLead' : 'plan.pageLeadNoTasks', { project: plan.project })}
+      meta={facts}
+    >
+      {#snippet badges()}
+        {#if !plan!.structured}
           <span class="badge" title={$t('plan.importedHint')}>{$t('plan.imported')}</span>
         {/if}
-        {#if !plan.feature && !plan.fixes.length}
+        {#if !plan!.feature && !plan!.fixes.length}
           <span class="badge" title={$t('label.noSpecHint')}>{$t('label.noSpec')}</span>
         {/if}
-      </h1>
-      <p class="hero-lead">
-        {$t(total ? 'plan.pageLead' : 'plan.pageLeadNoTasks', { project: plan.project })}
-      </p>
-
-      <ul class="facts">
-        <li>
-          <span class="dot" style="background:{$projectColor(plan.project)}"></span>
-          <a href="#/project/{encodeURIComponent(plan.project)}">{plan.project}</a>
-        </li>
-        {#if status}
-          <li class="progress">
-            <span class="status st-{status}">{$t(`planStatus.${status}`)}</span>
-            <span class="bar mini"><b style="width:{(done / total) * 100}%"></b></span>
-            <span>{$t('plan.tasksDone', { done, total })}</span>
-          </li>
-        {:else}
-          <li><Icon name="tasks" size={15} />{$t('plan.noTaskList')}</li>
+      {/snippet}
+      {#snippet extra()}
+        {#if plan!.tags.length}
+          <div class="topics">
+            {#each plan!.tags as tag (tag)}<TopicChip {tag} label={$topicLabels[tag]} />{/each}
+          </div>
         {/if}
-        {#if plan.created}
-          <li>
-            <Icon name="calendar" size={15} />{$t('plan.created', {
-              date: formatDate(plan.created, $locale),
-            })}
-          </li>
+        {#if relations.length}
+          <div class="rel">
+            {#each relations as r, i (i)}
+              {@const s = around(r.key)}
+              <div>
+                <Icon name="link" size={14} />
+                {s.before}<a href="#/plan/{encodeURIComponent(r.other)}/docs">
+                  {r.title}
+                </a>{s.after}
+              </div>
+            {/each}
+          </div>
         {/if}
-        <li><Icon name="clock" size={15} />{$t('plan.readTime', { n: minutes })}</li>
-        <li>
-          <Icon name="list" size={15} />{$t(
-            sections.length === 1 ? 'plan.sectionsOne' : 'plan.sections',
-            { n: sections.length },
-          )}
-        </li>
-        <li class="pid" title={$t('plan.idHint')}>{plan.id}</li>
-      </ul>
-
-      {#if plan.tags.length}
-        <div class="topics">
-          {#each plan.tags as tag (tag)}<TopicChip {tag} label={$topicLabels[tag]} />{/each}
-        </div>
-      {/if}
-      {#if relations.length}
-        <div class="rel">
-          {#each relations as r, i (i)}
-            {@const s = around(r.key)}
-            <div>
-              <Icon name="link" size={14} />
-              {s.before}<a href="#/plan/{encodeURIComponent(r.other)}/docs">
-                {r.title}
-              </a>{s.after}
-            </div>
-          {/each}
-        </div>
-      {/if}
-    </header>
-
-    <nav class="subtabs">
-      <a class:on={tab === 'docs'} href="#/plan/{encodeURIComponent(plan.id)}/docs">
-        📄 {$t('plan.tabDocs')}
-      </a>
-      <a class:on={tab === 'tasks'} href="#/plan/{encodeURIComponent(plan.id)}/tasks">
-        ✅ {$t('plan.tabTasks')} ({total})
-      </a>
-      <a class:on={tab === 'flow'} href="#/plan/{encodeURIComponent(plan.id)}/flow">
-        🔀 {$t('plan.tabFlow')}
-      </a>
-    </nav>
+      {/snippet}
+      {#snippet tabs()}
+        <a aria-current={tab === 'docs' ? 'page' : undefined} href="#/plan/{encodeURIComponent(plan!.id)}/docs">
+          <Icon name="file" size={15} />{$t('plan.tabDocs')}
+        </a>
+        <a aria-current={tab === 'tasks' ? 'page' : undefined} href="#/plan/{encodeURIComponent(plan!.id)}/tasks">
+          <Icon name="tasks" size={15} />{$t('plan.tabTasks')}<span class="count">{total}</span>
+        </a>
+        <a aria-current={tab === 'flow' ? 'page' : undefined} href="#/plan/{encodeURIComponent(plan!.id)}/flow">
+          <Icon name="map" size={15} />{$t('plan.tabFlow')}
+        </a>
+      {/snippet}
+    </PageHeader>
 
     {#if tab === 'tasks'}
       {#if total}
@@ -392,7 +391,7 @@
   .warnbox {
     background: var(--warn-soft);
     border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     padding: 10px 14px;
     margin-bottom: 26px;
     max-width: 860px;
@@ -414,72 +413,28 @@
     font-size: 12px;
     color: var(--mute);
   }
-  .hero {
-    max-width: 860px;
-    padding: 6px 0 4px;
-  }
-  .hero-title {
-    font-size: 32px;
-    line-height: 1.2;
-    font-weight: 700;
-    letter-spacing: -0.022em;
-    margin: 0 0 10px;
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-  }
-  .hero-title .badge {
-    position: relative;
-    top: -3px;
-  }
-  .hero-lead {
-    color: var(--mute);
-    font-size: 16px;
-    line-height: 1.6;
-    margin: 0 0 18px;
-    max-width: 64ch;
-  }
-  .facts {
-    list-style: none;
-    margin: 0 0 14px;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 22px;
-    color: var(--mute);
-    font-size: 13.5px;
-  }
-  .facts li {
+  .fact {
     display: inline-flex;
     align-items: center;
     gap: 7px;
     min-width: 0;
   }
-  .facts :global(.icon) {
+  .fact :global(.icon) {
     color: var(--faint);
   }
-  .facts a {
+  .fact a {
     color: var(--ink);
-    font-weight: 550;
+    font-weight: 500;
   }
   .progress .mini {
     width: 72px;
-    height: 5px;
-  }
-  .pid {
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-    font-size: 12px;
-    color: var(--faint);
-    overflow-wrap: anywhere;
-  }
-  .topics {
-    margin-top: 2px;
+    height: 4px;
+    margin: 0;
   }
   .rel {
     background: var(--accent-soft);
-    border-radius: 10px;
+    border-radius: var(--r);
     padding: 10px 14px;
-    margin-top: 12px;
     font-size: 13.5px;
     display: grid;
     gap: 4px;
@@ -488,33 +443,12 @@
     color: var(--accent);
     margin-right: 4px;
   }
-  .subtabs {
-    display: flex;
-    gap: 4px;
-    max-width: 1010px;
-    border-bottom: 1px solid var(--line);
-    margin: 22px 0 0;
-  }
-  .subtabs a {
-    padding: 9px 14px;
-    color: var(--mute);
-    border-bottom: 2px solid transparent;
-    font-weight: 500;
-  }
-  .subtabs a:hover {
-    text-decoration: none;
-    color: var(--ink);
-  }
-  .subtabs a.on {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
   .doclayout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 240px;
     gap: 64px;
     max-width: 1010px;
-    margin-top: 40px;
+    margin-top: 8px;
   }
   .docwrap {
     min-width: 0;
@@ -529,9 +463,9 @@
   /* Reading progress: a hairline under the top bar. */
   .readbar {
     position: fixed;
-    top: 56px;
-    left: 232px;
-    right: 0;
+    top: 52px;
+    left: 248px;
+    right: var(--dock-w, 0px);
     height: 2px;
     z-index: 5;
     pointer-events: none;
@@ -544,7 +478,7 @@
   }
   .totop {
     position: fixed;
-    right: 28px;
+    right: calc(28px + var(--dock-w, 0px));
     bottom: 28px;
     z-index: 6;
     display: grid;
@@ -556,7 +490,7 @@
     color: var(--mute);
     background: var(--panel);
     border: 1px solid var(--line);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow);
   }
   .totop:hover {
     color: var(--accent);
@@ -579,15 +513,6 @@
     }
   }
   @media (max-width: 900px) {
-    .hero-title {
-      font-size: 25px;
-    }
-    .hero-lead {
-      font-size: 15px;
-    }
-    .facts {
-      gap: 6px 16px;
-    }
     .doclayout {
       grid-template-columns: minmax(0, 1fr);
       margin-top: 20px;

@@ -128,13 +128,12 @@
     margin: 28px 0 8px;
     padding: 4px 16px 12px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     background: var(--panel);
   }
   h3 {
     font-size: 12px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-weight: 500;
     color: var(--faint);
     margin: 14px 0 6px;
   }
@@ -146,7 +145,7 @@
   }
   li {
     padding: 5px 6px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
   }
   li.flash {
     background: var(--accent-soft);
@@ -164,7 +163,7 @@
     font-size: 0.85em;
     font-weight: 600;
     padding: 0 6px;
-    border-radius: 99px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line);
     background: var(--accent-soft);
     color: var(--accent);

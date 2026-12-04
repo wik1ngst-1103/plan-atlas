@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import { ALL, boardFilter } from '../lib/board';
   import { drawer } from '../lib/drawer';
@@ -61,7 +62,7 @@
   };
 </script>
 
-<div class="kind">🏷 {$t('drawer.topicIn', { group: $t(`group.${group}`) })}</div>
+<div class="kind"><Icon name="tag" size={13} /> {$t('drawer.topicIn', { group: $t(`group.${group}`) })}</div>
 <h2>{label}</h2>
 {#if info?.desc && info.desc !== label}
   <p class="muted desc">{info.desc}</p>
@@ -130,7 +131,7 @@
   .stat {
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     padding: 10px 14px;
     flex: 1;
     min-width: 90px;

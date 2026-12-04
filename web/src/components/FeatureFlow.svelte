@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StateMark, { type Mark } from './StateMark.svelte';
   import { drawer } from '../lib/drawer';
   import { buildFlow, relatedTo, type FlowColumn } from '../lib/featureFlow';
   import type { Feature } from '../lib/generated/Feature';
@@ -25,7 +26,7 @@
   const BH = 78;
   const BOT = 34; // room for the converge → implement loop
   const FLAG_MAX = 22;
-  const ICON: Record<StepState, string> = { done: '✓', active: '●', todo: '○', skipped: '◌' };
+  const ICON: Record<StepState, Mark> = { done: 'check', active: 'half', todo: 'empty', skipped: 'skip' };
   const TAB: Record<FeatureStep, FeatureTab> = {
     specify: 'spec',
     clarify: 'spec',
@@ -166,10 +167,10 @@
 <div class="fflow">
   <div class="head">
     <p class="legend" aria-hidden="true">
-      <span>✓ {$t('fflow.state.done')}</span>
-      <span>● {$t('fflow.state.active')}</span>
-      <span>○ {$t('fflow.state.todo')}</span>
-      <span class="sk">◌ {$t('fflow.state.skipped')}</span>
+      <span><StateMark mark="check" /> {$t('fflow.state.done')}</span>
+      <span><StateMark mark="half" /> {$t('fflow.state.active')}</span>
+      <span><StateMark mark="empty" /> {$t('fflow.state.todo')}</span>
+      <span class="sk"><StateMark mark="skip" /> {$t('fflow.state.skipped')}</span>
     </p>
     <span class="now">
       {#if current}
@@ -257,8 +258,8 @@
               <rect class="halo" x="-4" y="-4" width={W + 8} height={BH + 8} rx="13" />
             {/if}
             <rect class="box" width={W} height={BH} rx="10" />
-            <text class="sname" x="12" y="24">
-              {ICON[c.view.state]}
+            <g class="smk"><StateMark mark={ICON[c.view.state]} size={11} x={12} y={14} /></g>
+            <text class="sname" x="29" y="24">
               {short(stepName(c.step), 16)}
             </text>
             <text class="sstate" x="12" y="44">
@@ -277,7 +278,7 @@
             {#if isCur}
               <g class="pill" transform="translate({W / 2 - 40},-26)">
                 <rect width="80" height="18" rx="9" />
-                <text x="40" y="12.8">● {$t('fflow.current')}</text>
+                <text x="40" y="12.8">{$t('fflow.current')}</text>
               </g>
             {/if}
           </g>
@@ -453,7 +454,7 @@
     align-items: center;
     gap: 8px;
     padding: 4px 12px;
-    border-radius: 99px;
+    border-radius: var(--r-sm);
     background: var(--accent-soft);
     color: var(--accent);
     font-weight: 600;
@@ -473,7 +474,7 @@
     padding: 8px 12px;
     margin-bottom: 10px;
     border: 1px solid var(--accent);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     background: var(--accent-soft);
     font-size: 13px;
   }
@@ -484,7 +485,7 @@
   .scroll {
     overflow-x: auto;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--r-lg);
     background: var(--panel);
     padding-bottom: 14px;
   }
@@ -577,6 +578,15 @@
   }
   .current .sname {
     fill: var(--accent);
+  }
+  .smk {
+    color: var(--mute);
+  }
+  .st-done .smk {
+    color: var(--ok);
+  }
+  .current .smk {
+    color: var(--accent);
   }
   .flag rect {
     fill: var(--warn-soft);
@@ -690,15 +700,15 @@
     font-size: 11px;
     font-weight: 600;
     padding: 1px 7px;
-    border-radius: 99px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line);
     background: var(--accent-soft);
     color: var(--accent);
   }
   button.req.on {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--panel);
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    color: var(--accent-ink);
   }
   button.req.untasked {
     border: 1px dashed var(--warn);
@@ -751,7 +761,7 @@
     display: block;
     width: 100%;
     padding: 4px 8px;
-    border-radius: 7px;
+    border-radius: var(--r-sm);
     border: 1px solid var(--line);
   }
   button.task b {

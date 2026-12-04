@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import { drawer } from '../lib/drawer';
   import type { PlanDetail } from '../lib/generated/PlanDetail';
@@ -114,7 +115,7 @@
   {#each relations as r (`${r.key}|${r.other}`)}
     {@const s = around(r.key)}
     <div class="rel">
-      🔗 {s.before}<button
+      <Icon name="link" size={14} /> {s.before}<button
         class="linkbtn"
         onclick={() => drawer.open({ type: 'plan', plan: r.other }, { push: true })}
       >
@@ -159,14 +160,9 @@
   }
   .primary {
     margin-top: 16px;
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-strong);
+    color: var(--accent-ink);
     border: 0;
     padding: 8px 14px;
-  }
-  @media (prefers-color-scheme: dark) {
-    .primary {
-      color: #141413;
-    }
   }
 </style>

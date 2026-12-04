@@ -27,9 +27,8 @@
   onclick={go}
   onkeydown={key}
 >
-  <div class="kind">{$t('feature.kind', { n: featureNumber(feature.feature) })}</div>
   <h3>
-    {feature.title}
+    <span class="num">{featureNumber(feature.feature)}</span><span>{feature.title}</span>
     {#if feature.kind === 'small'}<span class="badge">{$t('label.small')}</span>{/if}
   </h3>
   <div class="meta">
@@ -67,8 +66,13 @@
     font-size: 12px;
     font-weight: 600;
     padding: 2px 9px;
-    border-radius: 99px;
+    border-radius: var(--r-sm);
     color: var(--warn);
     background: var(--warn-soft);
+  }
+  .num {
+    margin-right: 6px;
+    font: 500 12.5px var(--font-mono);
+    color: var(--faint);
   }
 </style>

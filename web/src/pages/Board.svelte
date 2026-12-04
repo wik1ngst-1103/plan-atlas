@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../components/PageHeader.svelte';
   import BoardColumns from '../components/BoardColumns.svelte';
   import { api } from '../lib/api';
   import {
@@ -67,9 +68,8 @@
   }
 </script>
 
-<div class="page">
-  <h1 class="page-title">{$t('board.title')}</h1>
-  <p class="lead">{$t('board.lead')}</p>
+<div class="page wide">
+  <PageHeader title={$t('board.title')} lead={$t('board.lead')} />
 
   {#if error}
     <div class="empty">
@@ -140,7 +140,7 @@
     margin-bottom: 14px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     padding: 10px 14px;
   }
   .toolbar label {
@@ -156,7 +156,7 @@
     color: var(--ink);
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     padding: 5px 10px;
     max-width: 220px;
   }

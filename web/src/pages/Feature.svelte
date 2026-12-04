@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon, { type IconName } from '../components/Icon.svelte';
+  import PageHeader from '../components/PageHeader.svelte';
   import BoardColumns from '../components/BoardColumns.svelte';
   import ChecklistView from '../components/ChecklistView.svelte';
   import CoverageView from '../components/CoverageView.svelte';
@@ -99,6 +101,14 @@
     docs: 'feature.tabDocs',
   };
   const tabLabel = (x: FeatureTab) => $t(TAB_LABEL[x]);
+  const TAB_ICON: Record<FeatureTab, IconName> = {
+    flow: 'map',
+    coverage: 'check',
+    spec: 'file',
+    plan: 'tasks',
+    checklist: 'list',
+    docs: 'folder',
+  };
 
   // Plan tab: the plan's document, tasks and flow, shown with the existing views.
   type PlanView = 'doc' | 'tasks' | 'flow';
@@ -168,25 +178,25 @@
   {:else if !feature || !meta}
     <p class="lead">{$t('common.loading')}</p>
   {:else}
-    <header class="hero">
-      <div class="kind">{$t('feature.kind', { n: featureNumber(meta.feature) })}</div>
-      <h1 class="page-title">
-        {meta.title}
-        {#if meta.kind === 'small'}<span class="badge">{$t('label.small')}</span>{/if}
-      </h1>
-      <div class="facts">
-        <span class="status st-{meta.status}">{$t(`feature.status.${meta.status}`)}</span>
-        <span>{trackLabel}</span>
-      </div>
-    </header>
+    {#snippet facts()}
+      <span class="mono">{meta!.id}</span>
+      <span class="status st-{meta!.status}">{$t(`feature.status.${meta!.status}`)}</span>
+      <span>{trackLabel}</span>
+    {/snippet}
+    <PageHeader title={meta.title} meta={facts} tabsLabel={$t('feature.kind', { n: featureNumber(meta.feature) })}>
+      {#snippet badges()}
+        {#if meta!.kind === 'small'}<span class="badge">{$t('label.small')}</span>{/if}
+      {/snippet}
+      {#snippet tabs()}
+        {#each TABS as x (x)}
+          <a aria-current={tab === x ? 'page' : undefined} href="#/feature/{enc(meta!.id)}/{x}"
+            ><Icon name={TAB_ICON[x]} size={15} />{tabLabel(x)}</a
+          >
+        {/each}
+      {/snippet}
+    </PageHeader>
 
     {#if resume && meta.status !== 'converged'}<ResumeBanner detail={resume} />{/if}
-
-    <nav class="subtabs" aria-label={$t('feature.kind', { n: featureNumber(meta.feature) })}>
-      {#each TABS as x (x)}
-        <a class:on={tab === x} href="#/feature/{enc(meta.id)}/{x}">{tabLabel(x)}</a>
-      {/each}
-    </nav>
 
     {#if tab === 'coverage'}
       <CoverageView {feature} {plan} onConfirm={confirmRequirement} onOpenTask={openTask} />
@@ -243,39 +253,6 @@
 <style>
   .page.wide {
     max-width: none;
-  }
-  .hero {
-    max-width: 860px;
-  }
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 18px;
-    color: var(--mute);
-    font-size: 13.5px;
-  }
-  .subtabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    max-width: 1010px;
-    border-bottom: 1px solid var(--line);
-    margin: 22px 0 0;
-  }
-  .subtabs a {
-    padding: 9px 14px;
-    color: var(--mute);
-    border-bottom: 2px solid transparent;
-    font-weight: 500;
-  }
-  .subtabs a:hover {
-    text-decoration: none;
-    color: var(--ink);
-  }
-  .subtabs a.on {
-    color: var(--accent);
-    border-color: var(--accent);
   }
   .tabbody {
     margin-top: 20px;

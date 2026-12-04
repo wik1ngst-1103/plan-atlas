@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../components/PageHeader.svelte';
   import Graph from '../components/Graph.svelte';
   import TopicList from '../components/TopicList.svelte';
   import { api } from '../lib/api';
@@ -62,9 +63,8 @@
   const openPlan = (id: string) => drawer.open({ type: 'plan', plan: id });
 </script>
 
-<div class="page">
-  <h1 class="page-title">{$t('map.title')}</h1>
-  <p class="lead">{$t('map.lead')}</p>
+<div class="page wide">
+  <PageHeader title={$t('map.title')} lead={$t('map.lead')} />
 
   {#if error}
     <div class="empty">
@@ -135,7 +135,7 @@
             {/if}
           </div>
         {:else}
-          <div class="hint">💡 {$t('map.hint')}</div>
+          <div class="hint">{$t('map.hint')}</div>
         {/if}
       </div>
     </div>
@@ -189,7 +189,7 @@
   .hint {
     background: var(--accent-soft);
     color: var(--ink);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     padding: 10px 14px;
     margin-top: 12px;
     font-size: 13px;

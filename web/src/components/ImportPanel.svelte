@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import { drawer } from '../lib/drawer';
   import type { ImportReport } from '../lib/generated/ImportReport';
@@ -106,7 +107,7 @@
   };
 </script>
 
-<div class="kind">⤓ {$t('import.kind')}</div>
+<div class="kind"><Icon name="folder" size={13} /> {$t('import.kind')}</div>
 <h2>{$t('import.title')}</h2>
 <p class="muted lead">{$t('import.lead')}</p>
 
@@ -120,7 +121,7 @@
       aria-label={$t('import.chooseFiles')}
       onchange={onPick}
     />
-    <span aria-hidden="true">📄 {$t('import.chooseFiles')}</span>
+    <span aria-hidden="true"><Icon name="file" size={15} /> {$t('import.chooseFiles')}</span>
   </label>
   <label class="pick">
     <input
@@ -131,7 +132,7 @@
       aria-label={$t('import.chooseFolder')}
       onchange={onPick}
     />
-    <span aria-hidden="true">📁 {$t('import.chooseFolder')}</span>
+    <span aria-hidden="true"><Icon name="folder" size={15} /> {$t('import.chooseFolder')}</span>
   </label>
 </div>
 
@@ -245,7 +246,7 @@
     display: inline-flex;
     align-items: center;
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     padding: 6px 12px;
     font-size: 13px;
     background: var(--panel);
@@ -302,13 +303,13 @@
     font-size: 12.5px;
     color: var(--mute);
     background: var(--bg);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     padding: 6px 10px;
   }
   .problem {
     color: var(--warn);
     background: var(--warn-soft);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     padding: 6px 10px;
     margin: 8px 0 0;
     font-size: 13px;
@@ -331,7 +332,7 @@
     color: var(--ink);
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     padding: 5px 10px;
   }
   select:focus,
@@ -344,9 +345,9 @@
     min-width: 160px;
   }
   .go {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    color: var(--accent-ink);
     font-weight: 600;
     padding: 7px 18px;
   }
@@ -360,7 +361,7 @@
   .ok {
     color: var(--ok);
     background: var(--ok-soft);
-    border-radius: 8px;
+    border-radius: var(--r);
     padding: 10px 12px;
     margin: 0;
     font-weight: 600;

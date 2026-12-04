@@ -1,7 +1,9 @@
 <script lang="ts">
   import FeatureCard from '../components/FeatureCard.svelte';
   import OpenWorkList from '../components/OpenWork.svelte';
-  import PlanCard from '../components/PlanCard.svelte';
+  import Icon from '../components/Icon.svelte';
+  import PageHeader from '../components/PageHeader.svelte';
+  import PlanTable from '../components/PlanTable.svelte';
   import { api } from '../lib/api';
   import type { FeatureSummary } from '../lib/generated/FeatureSummary';
   import type { OpenWork } from '../lib/generated/OpenWork';
@@ -16,6 +18,8 @@
   import { ensureTopics, topicLabels } from '../lib/topics';
 
   const name = $derived($route.page === 'project' ? $route.project : '');
+  const tab = $derived(($route.page === 'project' && $route.tab) || 'overview');
+  const base = $derived(`#/project/${encodeURIComponent(name)}`);
   let plans = $state<PlanSummary[]>([]);
   let features = $state<FeatureSummary[]>([]);
   let open = $state<OpenWork[]>([]);
@@ -59,70 +63,87 @@
 </script>
 
 <div class="page">
-  <div class="kind">
-    <span class="dot" style="background:{$projectColor(name)}"></span>{$t('project.kind')}
-  </div>
-  <h1 class="page-title">{name}</h1>
+  <PageHeader title={name}>
+    {#snippet kind()}
+      <span class="swatch" style="background:{$projectColor(name)}"></span>{$t('project.kind')}
+    {/snippet}
+    {#snippet meta()}
+      {#if loaded && !error}
+        {#if features.length}<span>{$t('feature.listTitle')} <b class="num">{features.length}</b></span>{/if}
+        {#if plans.length}
+          <span>{$t('nav.plans')} <b class="num">{plans.length}</b></span>
+          <span>{$t('project.tasksDone', { done, total })}</span>
+        {/if}
+      {/if}
+    {/snippet}
+    {#snippet tabs()}
+      <a href={base} aria-current={tab === 'overview' ? 'page' : undefined}
+        ><Icon name="overview" size={15} />{$t('project.tabOverview')}</a
+      >
+      <a href="{base}/features" aria-current={tab === 'features' ? 'page' : undefined}
+        ><Icon name="feature" size={15} />{$t('nav.features')}<span class="count">{features.length}</span></a
+      >
+      <a href="{base}/plans" aria-current={tab === 'plans' ? 'page' : undefined}
+        ><Icon name="file" size={15} />{$t('nav.plans')}<span class="count">{plans.length}</span></a
+      >
+    {/snippet}
+  </PageHeader>
+
   {#if error}
     <div class="empty">
       {$t('error.load', { message: error })}
       <button onclick={() => load(name)}>{$t('error.retry')}</button>
     </div>
   {:else if !loaded}
-    <p class="lead">{$t('common.loading')}</p>
+    <p class="muted">{$t('common.loading')}</p>
   {:else if !plans.length && !features.length}
-    <p class="lead">{$t('project.empty')}</p>
+    <div class="empty">{$t('project.empty')}</div>
   {:else}
-    <OpenWorkList items={open} />
-    {#if features.length}
-      <h2 class="sect">{$t('feature.listTitle')}</h2>
+    {#if tab === 'overview'}
+      <OpenWorkList items={open} />
+    {/if}
+    {#if tab !== 'plans' && features.length}
+      {#if tab === 'overview'}<h2 class="sect">{$t('feature.listTitle')}</h2>{/if}
       <div class="grid fgrid">
         {#each features as f (f.id)}
           <FeatureCard feature={f} />
         {/each}
       </div>
     {/if}
-    {#if plans.length && features.length}
-      <h2 class="sect">{$t('feature.standalonePlans')}</h2>
-    {/if}
-    {#if plans.length}
-      <p class="lead">
-        {$t('project.lead', {
-          plans:
-            plans.length === 1
-              ? $t('project.planCountOne')
-              : $t('project.planCount', { n: plans.length }),
-          done,
-          total,
-        })}
-      </p>
+    {#if tab !== 'features' && plans.length}
       {#if linked.length}
-        <div class="grid">
-          {#each linked as p (p.id)}
-            <PlanCard plan={p} labels={$topicLabels} />
-          {/each}
-        </div>
+        {#if tab === 'overview' && features.length}<h2 class="sect">{$t('feature.standalonePlans')}</h2>{/if}
+        <PlanTable plans={linked} labels={$topicLabels} />
       {/if}
       {#if unlinked.length}
         {#if linked.length || features.length}
           <h2 class="sect">{$t('project.noSpec', { n: unlinked.length })}</h2>
         {/if}
-        <div class="grid">
-          {#each unlinked as p (p.id)}
-            <PlanCard plan={p} labels={$topicLabels} />
-          {/each}
-        </div>
+        <PlanTable plans={unlinked} labels={$topicLabels} />
       {/if}
+    {/if}
+    {#if tab === 'features' && !features.length}
+      <div class="empty">{$t('project.empty')}</div>
     {/if}
   {/if}
 </div>
 
 <style>
   .sect {
-    font-size: 18px;
-    margin: 24px 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    margin: 32px 0 12px;
   }
-  .fgrid {
-    margin-bottom: 8px;
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .num {
+    font: 500 13px var(--font-mono);
+    color: var(--ink);
+  }
+  .muted {
+    color: var(--mute);
   }
 </style>

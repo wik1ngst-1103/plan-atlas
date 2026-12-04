@@ -54,8 +54,7 @@
   }
   h3 {
     font-size: 13px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-weight: 500;
     color: var(--faint);
     margin: 0 0 8px;
   }
@@ -71,7 +70,7 @@
     padding: 10px 12px;
     margin-bottom: 8px;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r);
     background: none;
     cursor: pointer;
   }

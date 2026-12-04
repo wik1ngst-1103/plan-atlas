@@ -82,8 +82,7 @@
     gap: 6px;
     align-items: center;
     font-size: 11px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-weight: 500;
     color: var(--run);
     font-weight: 700;
     margin-bottom: 2px;
@@ -91,7 +90,7 @@
   .ntask {
     padding: 6px 8px;
     margin: 0 -8px;
-    border-radius: 8px;
+    border-radius: var(--r);
     cursor: pointer;
   }
   .ntask:hover,
