@@ -434,7 +434,11 @@ fn scenario(name: &str, s: &Seeded, tasks: usize) -> Vec<Step> {
         if optimized { &summary } else { &full },
     ));
     for i in 0..tasks {
-        let t = json!({ "plan_id": p, "task_id": task_id(i) });
+        let t = if optimized {
+            json!({ "plan_id": p, "task_id": task_id(i), "view": "summary" })
+        } else {
+            json!({ "plan_id": p, "task_id": task_id(i) })
+        };
         out.push(st("implement", "start_task", &t));
         if optimized {
             out.push(st(
