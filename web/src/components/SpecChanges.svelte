@@ -35,7 +35,7 @@
 <style>
   .spec-changes {
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r);
     padding: 10px 14px;
     margin-bottom: 16px;
     font-size: 13px;
@@ -60,7 +60,7 @@
     color: var(--mute);
   }
   .ids {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
   }
 </style>

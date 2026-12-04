@@ -18,7 +18,7 @@
     <ul>
       {#each items as o (o.id)}
         <li>
-          <span class="dot" aria-hidden="true">●</span>
+          <span class="dot" aria-hidden="true"></span>
           <a href={href(o)} aria-label={$t('openWork.open', { title: o.title })}>
             <span class="id">{o.id}</span>
             <span class="title">{o.title}</span>
@@ -34,8 +34,9 @@
 
 <style>
   .sect {
-    font-size: 18px;
-    margin: 24px 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0 0 12px;
   }
   ul {
     list-style: none;
@@ -46,26 +47,44 @@
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr) auto 110px 60px;
     gap: 10px;
-    align-items: baseline;
-    padding: 6px 0;
+    align-items: center;
+    min-height: 40px;
+    padding: 4px 0;
     border-bottom: 1px solid var(--line);
     font-size: 14px;
   }
   .dot {
-    color: var(--run);
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--run);
   }
   a {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
     color: inherit;
     text-decoration: none;
+    white-space: nowrap;
+  }
+  .title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   a:hover .title {
     text-decoration: underline;
   }
   .id {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     color: var(--mute);
     margin-right: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .kind,
   .step {
@@ -74,6 +93,24 @@
   }
   .count {
     text-align: right;
+    font: 12.5px var(--font-mono);
+    color: var(--mute);
     font-variant-numeric: tabular-nums;
+  }
+  /* Phones: the link keeps its line; kind, step and count drop to a second one. */
+  @media (max-width: 640px) {
+    li {
+      grid-template-columns: 16px auto minmax(0, 1fr) auto;
+      row-gap: 2px;
+    }
+    li > a {
+      grid-column: 2 / -1;
+    }
+    .kind {
+      grid-column: 2;
+    }
+    .id {
+      display: none;
+    }
   }
 </style>

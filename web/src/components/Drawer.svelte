@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { drawer, type DrawerItem } from '../lib/drawer';
   import { t } from '../lib/i18n';
   import { knownPlans } from '../lib/planProject';
@@ -91,7 +92,7 @@
     {/if}
     <span class="sp">{heading}</span>
     <button onclick={drawer.close} title={$t('drawer.close')} aria-label={$t('drawer.close')}>
-      ✕
+      <Icon name="x" size={16} />
     </button>
   </div>
   <div class="db" bind:this={body}>
@@ -117,7 +118,7 @@
   .scrim {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.25);
+    background: var(--scrim);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s;
@@ -178,7 +179,7 @@
   }
   .db :global(.box) {
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     padding: 12px 14px;
     margin: 14px 0;
   }
@@ -187,7 +188,7 @@
     gap: 10px;
     align-items: center;
     padding: 8px 10px;
-    border-radius: 8px;
+    border-radius: var(--r);
     cursor: pointer;
     border: 1px solid var(--line);
     margin: 6px 0;
@@ -211,7 +212,7 @@
   }
   .db :global(.rel) {
     background: var(--accent-soft);
-    border-radius: 8px;
+    border-radius: var(--r);
     padding: 8px 12px;
     margin-top: 12px;
     font-size: 13px;

@@ -6,9 +6,8 @@
 <title>Plan Atlas: every change Claude makes, traced to a spec</title>
 <meta name="description" content="Plan Atlas keeps the specs, plans and evidence behind what Claude Code does in your projects. Work starts from a spec you agreed to, and counts as done only when evidence shows it. Free, open source, local-first.">
 <link rel="canonical" href="https://wik1ngst-1103.github.io/plan-atlas/">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0e11">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Plan Atlas">
 <meta property="og:title" content="Plan Atlas: every change Claude makes, traced to a spec">
@@ -25,7 +24,7 @@
 <meta name="twitter:description" content="Every change Claude makes traces back to a requirement in a spec, and carries evidence.">
 <meta name="twitter:image" content="https://wik1ngst-1103.github.io/plan-atlas/assets/og.png">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="assets/fonts/chivo-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 <script>document.documentElement.classList.add('js');</script>
 </head>
@@ -35,7 +34,7 @@
 <header class="nav">
   <div class="container nav__row">
     <a class="wordmark" href="./" aria-label="Plan Atlas, home">
-      <svg class="wordmark__mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 17 L10 9 L14 13 L19 6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="16.5" y="3.5" width="5" height="5" class="wordmark__stop"/></svg>
+      <svg class="wordmark__mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 16.5 10.2 10l3.4 3.6L18 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="15.5" y="4.5" width="5" height="5" rx="1.2" class="wordmark__stop"/></svg>
       <span>Plan Atlas</span>
     </a>
     <nav class="nav__links" aria-label="Site" data-i18n-attr="aria-label:navLabel">
@@ -43,7 +42,7 @@
         <button type="button" class="lang__btn" data-lang="en" aria-pressed="true" lang="en">EN</button><button type="button" class="lang__btn" data-lang="vi" aria-pressed="false" lang="vi">VI</button>
       </div>
       <a class="nav__link" href="https://github.com/wik1ngst-1103/plan-atlas">GitHub</a>
-      <a class="btn btn--line btn--sm" href="#install" data-i18n="navInstall">Install</a>
+      <a class="btn btn--primary btn--sm" href="#install" data-i18n="navInstall">Install</a>
     </nav>
   </div>
 </header>
@@ -51,7 +50,7 @@
 <main id="main">
 
   <section class="hero" aria-labelledby="hero-title">
-    <div class="container">
+    <div class="container hero__grid">
       <div class="hero__col">
         <h1 id="hero-title" data-i18n="heroTitle">Every change Claude makes, traced to a spec.</h1>
         <p class="lead hero__lead" data-i18n="heroLead">Work starts from a spec you agreed to. It counts as done when evidence shows it: commits that exist, checks seen passing, your own confirmation. Not when Claude says so.</p>
@@ -61,18 +60,48 @@
         </div>
         <p class="hero__terms" data-i18n="heroTerms">Free and open source (MIT). Runs on your own machine: macOS, Linux and Windows.</p>
       </div>
+      <figure class="trace" aria-labelledby="trace-title">
+        <div class="trace__bar">
+          <span class="trace__id">FEAT-auth-gateway-001</span>
+          <span class="trace__title" id="trace-title" data-i18n="trTitle">Single sign-on: requirements and their evidence</span>
+        </div>
+        <ol class="trace__rows">
+          <li class="trace__row">
+            <span class="trace__req">FR-001</span>
+            <span class="trace__text" data-i18n="tr1">Users sign in with the company identity provider.</span>
+            <span class="state state--verified" data-i18n="stVerified">verified</span>
+            <span class="trace__ev"><code>commit 3f9a2c1</code> <code>cargo test oidc</code> <span data-i18n="evPassed">passed, observed</span></span>
+          </li>
+          <li class="trace__row">
+            <span class="trace__req">FR-002</span>
+            <span class="trace__text" data-i18n="tr2">A session lasts 8 hours and refreshes silently.</span>
+            <span class="state state--implemented" data-i18n="stImplemented">implemented</span>
+            <span class="trace__ev"><code>commit 8b41d07</code> <span data-i18n="evNoCheck">no check seen running yet</span></span>
+          </li>
+          <li class="trace__row">
+            <span class="trace__req">FR-003</span>
+            <span class="trace__text" data-i18n="tr3">Signing out ends the session in every tool.</span>
+            <span class="state state--claimed" data-i18n="stClaimed">claimed</span>
+            <span class="trace__ev"><code>commit c07e5aa</code> <span data-i18n="evDeclared">not found in the repository</span></span>
+          </li>
+          <li class="trace__row">
+            <span class="trace__req">SC-001</span>
+            <span class="trace__text" data-i18n="tr4">95% of sign-ins finish in under 3 seconds.</span>
+            <span class="state state--planned" data-i18n="stPlanned">planned</span>
+            <span class="trace__ev"><code>TASK-002</code> <span data-i18n="evInProgress">in progress</span></span>
+          </li>
+        </ol>
+        <figcaption class="trace__cap" data-i18n="trCap">Sample feature. Each state is worked out from evidence Plan Atlas checks itself.</figcaption>
+      </figure>
     </div>
   </section>
 
   <section class="showcase" aria-labelledby="overview-title">
     <div class="container">
       <figure class="shot shot--wide">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/shots/overview-dark.webp" data-i18n-srcset="ovDark">
-          <img src="assets/shots/overview-light.webp" data-i18n-src="ovImg" width="2000" height="1250" fetchpriority="high" decoding="async"
-               alt="The Plan Atlas overview: totals for plans and tasks, then plan cards grouped by project, one showing Claude working on a task with two assistants."
+        <img src="assets/shots/overview-dark.webp" data-i18n-src="ovImg" width="2000" height="1250" fetchpriority="high" decoding="async"
+               alt="The Plan Atlas overview: a sidebar with a project switcher, totals, then tables of projects, features and plans, and a live panel on the right showing Claude working on a task with two assistants."
                data-i18n-attr="alt:ovAlt">
-        </picture>
       </figure>
       <div class="showcase__under">
         <div class="showcase__text">
@@ -112,37 +141,31 @@
       <div class="stack__scroll">
         <figure class="view" id="v-doc">
           <div class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/plan-dark.webp">
-              <img src="assets/shots/plan-light.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="A plan shown as a document: title, status, related plans, then numbered sections with an outline on the right." data-i18n-attr="alt:docAlt">
-            </picture>
+            <img src="assets/shots/plan-dark.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="A plan shown as a document: title, status, related plans, then numbered sections with an outline on the right." data-i18n-attr="alt:docAlt">
           </div>
           <figcaption><h3 data-i18n="docT">A plan reads like a document</h3><p data-i18n="docD">Five fixed sections, overview to rollback, with an outline that follows you.</p></figcaption>
         </figure>
         <figure class="view" id="v-tasks">
           <div class="shot">
-            <img src="assets/shots/plan-breakdown-light.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The task breakdown of a plan: each task with its status, a difficulty from 1 to 5 and the Claude model it uses." data-i18n-attr="alt:tasksAlt">
+            <img src="assets/shots/plan-breakdown-dark.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The task breakdown of a plan: each task with its status, a difficulty from 1 to 5 and the Claude model it uses." data-i18n-attr="alt:tasksAlt">
           </div>
           <figcaption><h3 data-i18n="tasksT">Each task says how hard it is</h3><p data-i18n="tasksD">Complexity from 1 to 5 sets the model, Haiku, Sonnet or Opus, and the effort.</p></figcaption>
         </figure>
         <figure class="view" id="v-board">
           <div class="shot">
-            <img src="assets/shots/board-light.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The task board with columns for to do, in progress, review and done, filled with task cards from several plans." data-i18n-attr="alt:boardAlt">
+            <img src="assets/shots/board-dark.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The task board with columns for to do, in progress, review and done, filled with task cards from several plans." data-i18n-attr="alt:boardAlt">
           </div>
           <figcaption><h3 data-i18n="boardT">Drag a card to change its status</h3><p data-i18n="boardD">One board for the tasks of every plan: to do, in progress, review, done.</p></figcaption>
         </figure>
         <figure class="view" id="v-map">
           <div class="shot">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/map-dark.webp">
-              <img src="assets/shots/map-light.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The knowledge map: a topic list beside a graph of plans joined by dependency arrows and shared-topic lines." data-i18n-attr="alt:mapAlt">
-            </picture>
+            <img src="assets/shots/map-dark.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The knowledge map: a topic list beside a graph of plans joined by dependency arrows and shared-topic lines." data-i18n-attr="alt:mapAlt">
           </div>
           <figcaption><h3 data-i18n="mapT">See which plans depend on which</h3><p data-i18n="mapD">Topics come from one shared taxonomy, and a graph links plans that build on each other.</p></figcaption>
         </figure>
         <figure class="view" id="v-search">
           <div class="shot">
-            <img src="assets/shots/search-light.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The search box open with results grouped into plans, tasks and topics, matches highlighted." data-i18n-attr="alt:searchAlt">
+            <img src="assets/shots/search-dark.webp" width="2000" height="1250" loading="lazy" decoding="async" alt="The search box open with results grouped into plans, tasks and topics, matches highlighted." data-i18n-attr="alt:searchAlt">
           </div>
           <figcaption><h3 data-i18n="searchT">Search that ignores accents</h3><p data-i18n="searchD">Plans, tasks and topics in one box. Typing “bao mat” finds “bảo mật”.</p></figcaption>
         </figure>
@@ -151,11 +174,13 @@
   </section>
 
   <section class="flow" aria-labelledby="flow-title">
-    <div class="container">
-      <div class="head">
+    <div class="container flow__grid">
+      <div class="flow__head">
         <h2 id="flow-title" data-i18n="flTitle">From spec to checked work, one step at a time</h2>
         <p class="lead" data-i18n="flLead">Every piece of work starts from a spec, by one of three paths. Claude looks for a requirement the work matches, proposes a path, and waits for your yes.</p>
+        <p class="note" data-i18n="flNote">Nothing is copied into your repository: specs, plans and notes live only in <code>~/.plan-atlas</code>.</p>
       </div>
+      <div class="flow__body">
       <table class="pieces flow__steps">
         <thead><tr><th scope="col" data-i18n="wyThPath">Path</th><th scope="col" data-i18n="wyThWhen">For</th><th scope="col" data-i18n="wyThHow">Created with</th></tr></thead>
         <tbody>
@@ -165,12 +190,9 @@
         </tbody>
       </table>
       <figure class="shot shot--wide">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="assets/shots/feature-flow-dark.webp" data-i18n-srcset="flDark">
-          <img src="assets/shots/feature-flow-light.webp" data-i18n-src="flImg" width="2000" height="760" loading="lazy" decoding="async"
-               alt="The Flow tab of a feature: boxes for Specify, Clarify, Plan, Checklist, Tasks, Analyze, Implement and Converge, each with the documents it produced, and a loop arrow from Converge back to Implement."
+        <img src="assets/shots/feature-flow-dark.webp" data-i18n-src="flImg" width="2000" height="1250" loading="lazy" decoding="async"
+               alt="The Flow tab of a feature: a prompt to confirm which optional steps to run, then a row of step boxes starting with Specify, Clarify, Plan and Checklist, each with the documents it produced."
                data-i18n-attr="alt:flAlt">
-        </picture>
       </figure>
       <table class="pieces flow__steps">
         <thead><tr><th scope="col" data-i18n="flThStep">Step</th><th scope="col" data-i18n="flThDoes">What happens</th><th scope="col" data-i18n="flThSaved">Saved in Plan Atlas as</th></tr></thead>
@@ -198,7 +220,7 @@
           <tr><th scope="row" data-i18n="lt3">A new session</th><td data-i18n="lt3d"><code>resume</code> works out from the files, the evidence and git where the work stopped, what comes next and what to check again.</td><td data-i18n="lt3w">Nothing: worked out each time</td></tr>
         </tbody>
       </table>
-      <p class="note" data-i18n="flNote">Nothing is copied into your repository: specs, plans and notes live only in <code>~/.plan-atlas</code>.</p>
+      </div>
     </div>
   </section>
 
@@ -219,11 +241,8 @@
         <p class="band__note" data-i18n="teamNote">Developers can still open the raw tool calls with one click.</p>
       </div>
       <figure class="shot shot--portrait">
-        <picture data-lang-only="en">
-          <source media="(prefers-color-scheme: dark)" srcset="assets/shots/activity-dark.webp">
-          <img src="assets/shots/activity-light.webp" width="900" height="1260" loading="lazy" decoding="async" alt="A task panel titled Refresh token flow: two assistants at work, one running tests and one searching the code, above a timeline of their steps.">
-        </picture>
-        <img data-lang-only="vi" hidden src="assets/shots/activity-vi.webp" width="900" height="1260" loading="lazy" decoding="async" alt="Bảng chi tiết việc Refresh token flow: hai trợ lý đang làm, một trợ lý chạy kiểm thử, một trợ lý tìm trong code, bên dưới là dòng thời gian các bước." lang="vi">
+        <img data-lang-only="en" src="assets/shots/activity-dark.webp" width="1000" height="760" loading="lazy" decoding="async" alt="The live activity panel: task Authentication service in the plan Migrate sessions to JWT + RBAC, with a coding assistant reading a file and a research assistant searching the code.">
+        <img data-lang-only="vi" hidden src="assets/shots/activity-vi.webp" width="1000" height="760" loading="lazy" decoding="async" alt="Bảng hoạt động trực tiếp: việc Authentication service trong plan Migrate sessions to JWT + RBAC, một trợ lý lập trình đang đọc file và một trợ lý tìm hiểu đang tìm trong code." lang="vi">
       </figure>
     </div>
   </section>
@@ -267,7 +286,8 @@
   </section>
 
   <section class="install" id="install" aria-labelledby="install-title">
-    <div class="container install__grid">
+    <div class="container">
+    <div class="install__grid">
       <div class="install__head">
         <h2 id="install-title" data-i18n="inTitle">Install in one line</h2>
         <p class="lead" data-i18n="inLead">Install it globally, then run <code>plan-atlas</code>. It opens at <code>127.0.0.1:7420</code>.</p>
@@ -294,6 +314,7 @@
         </div>
         <p class="install__note" data-i18n="inNote">Installers are published with each GitHub release, starting with v0.1.0. Prefer to compile it? <a href="https://github.com/wik1ngst-1103/plan-atlas#installation">Build from source</a>.</p>
       </div>
+    </div>
     </div>
   </section>
 

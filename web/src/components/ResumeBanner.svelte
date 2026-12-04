@@ -51,7 +51,7 @@
 <style>
   .resume {
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r);
     padding: 8px 14px;
     margin: 0 0 14px;
     font-size: 13px;
@@ -74,7 +74,7 @@
     color: var(--warn);
   }
   a.fix {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     color: var(--accent);
   }
   button.copy {
@@ -83,7 +83,7 @@
     border: 1px solid var(--line);
     background: var(--panel);
     color: var(--ink);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     padding: 2px 8px;
     cursor: pointer;
   }

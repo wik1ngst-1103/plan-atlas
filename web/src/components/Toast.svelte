@@ -26,7 +26,7 @@
     background: var(--ink);
     color: var(--bg);
     padding: 9px 16px;
-    border-radius: 8px;
+    border-radius: var(--r);
     font-size: 13px;
     transition: transform 0.2s;
     z-index: 20;

@@ -78,7 +78,7 @@
   .card {
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r);
     padding: 10px 12px;
     margin-bottom: 8px;
     cursor: pointer;
@@ -136,7 +136,7 @@
     place-items: center;
     font-size: 11px;
     font-weight: 700;
-    color: #fff;
+    color: oklch(99% 0 0);
     flex: none;
   }
 </style>

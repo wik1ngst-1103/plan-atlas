@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StateMark, { type Mark } from './StateMark.svelte';
   import { drawer } from '../lib/drawer';
   import { layoutFlow, lineage, type FlowEdge, type FlowWarning } from '../lib/flow';
   import type { Task } from '../lib/generated/Task';
@@ -23,7 +24,7 @@
   const PAD = 24;
   const HEAD = 28;
   const NAME_MAX = 26;
-  const ICON: Record<TaskStatus, string> = { todo: '○', in_progress: '◐', review: '◑', done: '●' };
+  const ICON: Record<TaskStatus, Mark> = { todo: 'empty', in_progress: 'half', review: 'most', done: 'full' };
 
   const layout = $derived(layoutFlow(tasks));
   const byId = $derived(new Map(tasks.map((x) => [x.id, x])));
@@ -155,7 +156,8 @@
           <rect class="box" width={W} height={H} rx="10" />
           <text class="tid" x="12" y="19">{n.id}</text>
           <text class="tname" x="12" y="37">{short(task.name)}</text>
-          <text class="tstat" x="12" y="54">{ICON[task.status]} {$t(`status.${task.status}`)}</text>
+          <g class="smk"><StateMark mark={ICON[task.status]} size={10} x={12} y={45} /></g>
+          <text class="tstat" x="27" y="54">{$t(`status.${task.status}`)}</text>
           {#each [1, 2, 3, 4, 5] as k (k)}
             <rect
               class="pip"
@@ -188,7 +190,7 @@
         >
           <b>{id}</b>
           <span>{short(task.name)}</span>
-          <small>{ICON[task.status]} {$t(`status.${task.status}`)}</small>
+          <small><StateMark mark={ICON[task.status]} /> {$t(`status.${task.status}`)}</small>
         </button>
       {/each}
     </div>
@@ -199,7 +201,7 @@
   .warnbox {
     background: var(--warn-soft);
     border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     padding: 10px 14px;
     margin-bottom: 16px;
     font-size: 13px;
@@ -236,7 +238,7 @@
   .flow {
     overflow-x: auto;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--r-lg);
     background: var(--panel);
   }
   svg {
@@ -245,8 +247,7 @@
   .wave {
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 500;
     fill: var(--faint);
   }
   .edge {
@@ -311,6 +312,9 @@
     font-size: 11px;
     fill: var(--mute);
   }
+  .smk {
+    color: var(--mute);
+  }
   .pip {
     fill: var(--line);
   }
@@ -342,8 +346,7 @@
   .independent h4 {
     font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-weight: 500;
     color: var(--faint);
     margin: 0 0 8px;
   }
@@ -360,7 +363,7 @@
     width: 210px;
     padding: 8px 12px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     background: var(--panel);
     color: var(--ink);
     font: inherit;

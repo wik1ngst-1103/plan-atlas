@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StateMark, { type Mark } from './StateMark.svelte';
   import { coverageRows, type CoverageRow } from '../lib/coverage';
   import type { Feature } from '../lib/generated/Feature';
   import type { Plan } from '../lib/generated/Plan';
@@ -24,12 +25,12 @@
   } = $props();
 
   const enc = encodeURIComponent;
-  const ICON: Record<ReqState, string> = {
-    uncovered: '○',
-    planned: '◐',
-    claimed: '●',
-    implemented: '●',
-    verified: '●',
+  const ICON: Record<ReqState, Mark> = {
+    uncovered: 'empty',
+    planned: 'half',
+    claimed: 'most',
+    implemented: 'full',
+    verified: 'check',
   };
 
   // Read `$t` so the rows re-render when the language changes.
@@ -102,7 +103,7 @@
             <td class="text">{r.req.text}</td>
             <td>
               <span class="state s-{r.cov.state}">
-                {ICON[r.cov.state]}
+                <StateMark mark={ICON[r.cov.state]} />
                 {$t(`coverage.state.${r.cov.state}`)}
               </span>
               {#if r.cov.changed_at}
@@ -224,7 +225,7 @@
   button.req,
   button.task {
     font: inherit;
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     background: none;
     border: 0;
     padding: 0 4px 0 0;
@@ -281,7 +282,7 @@
     border: 1px solid var(--line);
     background: var(--panel);
     color: var(--ink);
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     padding: 2px 8px;
     cursor: pointer;
   }
@@ -293,7 +294,7 @@
     background: var(--hl, var(--ok-soft));
   }
   a.fix {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     color: var(--accent);
   }
   .fixline,

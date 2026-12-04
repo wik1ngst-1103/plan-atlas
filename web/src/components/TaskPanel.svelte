@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import { evidenceLines } from '../lib/coverage';
   import { STATUSES, STATUS_ICON } from '../lib/board';
@@ -125,7 +126,7 @@
 {:else if !task}
   <div class="empty">{$t('drawer.taskNotFound')}</div>
 {:else}
-  <div class="kind">✅ {$t('drawer.task')} · {task.id}</div>
+  <div class="kind"><Icon name="tasks" size={13} /> {$t('drawer.task')} · {task.id}</div>
   <h2>{task.name}</h2>
   <div class="meta inplan">
     {$t('drawer.belongsTo')}
@@ -179,7 +180,7 @@
   {/if}
 
   <div class="box">
-    <div class="kind">🤖 {$t('live.activityTitle')}</div>
+    <div class="kind"><Icon name="bot" size={13} /> {$t('live.activityTitle')}</div>
     {#if agents.length}
       <div class="muted small">
         {agents.length === 1 ? $t('drawer.agentsOne') : $t('drawer.agents', { n: agents.length })}
@@ -196,7 +197,7 @@
         </div>
       {/each}
     {:else if task.status === 'done'}
-      <div>✅ {$t('drawer.completed')}</div>
+      <div class="done-note"><Icon name="check" size={14} /> {$t('drawer.completed')}</div>
     {:else if log.length}
       <div class="muted">{$t('drawer.idle')}</div>
     {:else}
@@ -283,7 +284,7 @@
   .seg {
     display: flex;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--r);
     overflow: hidden;
   }
   .seg button {
@@ -401,7 +402,7 @@
     margin-right: 6px;
   }
   .raw {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--faint);
     word-break: break-all;

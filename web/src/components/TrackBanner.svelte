@@ -79,8 +79,8 @@
     margin-top: 20px;
     padding: 14px 18px 16px;
     border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
-    border-radius: 12px;
-    background: var(--warn-soft);
+    border-radius: var(--r-lg);
+    background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--panel);
     max-width: 1010px;
   }
   h3 {
@@ -105,7 +105,7 @@
     flex: 1 1 220px;
     padding: 8px 12px;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     background: var(--panel);
     cursor: pointer;
   }
@@ -121,9 +121,9 @@
     font-size: 12px;
   }
   .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--panel);
+    background: var(--accent-strong);
+    border-color: var(--accent-strong);
+    color: var(--accent-ink);
     font-weight: 600;
   }
   .primary:disabled {

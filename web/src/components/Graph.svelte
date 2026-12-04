@@ -260,7 +260,7 @@
     position: relative;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--r-lg);
     overflow: hidden;
   }
   svg {
@@ -318,7 +318,7 @@
     stroke: var(--ok);
   }
   .count {
-    fill: #fff;
+    fill: var(--accent-ink);
     font-weight: 700;
     font-size: 12px;
     text-anchor: middle;

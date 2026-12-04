@@ -242,11 +242,7 @@
     background: var(--accent-soft);
     color: var(--accent);
     font:
-      700 13px/1 ui-monospace,
-      'SF Mono',
-      Menlo,
-      Consolas,
-      monospace;
+      500 12.5px/1 var(--font-mono);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
   }
@@ -290,7 +286,7 @@
     place-items: center;
     width: 28px;
     height: 28px;
-    border-radius: 7px;
+    border-radius: var(--r-sm);
     background: var(--accent-soft);
     color: var(--accent);
     margin-top: -1px;
@@ -308,13 +304,13 @@
     letter-spacing: 0.02em;
     color: var(--ok);
     background: var(--ok-soft);
-    border-radius: 99px;
+    border-radius: var(--r-sm);
     padding: 1px 9px;
     align-self: center;
     white-space: nowrap;
   }
   .pname {
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 15px;
     font-weight: 600;
     color: var(--ink);
@@ -344,7 +340,7 @@
     padding: 0;
     margin-left: 2px;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--r-sm);
     background: none;
     color: var(--faint);
     opacity: 0;
@@ -462,7 +458,7 @@
 
   /* Inline code: soft pills that may wrap. Code blocks: their own box, scroll inside. */
   .md :global(code) {
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
   }
   .md :global(:not(pre) > code) {
     font-size: 0.84em;
@@ -479,7 +475,7 @@
     padding: 16px 18px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     overflow-x: auto;
     font-size: 13.5px;
     line-height: 1.65;
@@ -496,7 +492,7 @@
   .md :global(.table-wrap) {
     margin: 0 0 1.4em;
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     overflow-x: auto;
     background: var(--panel);
     scrollbar-width: thin;
@@ -538,7 +534,7 @@
     margin: 0 0 1.3em;
     padding: 14px 18px 14px 46px;
     background: var(--accent-soft);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     color: var(--ink);
   }
   .md :global(blockquote::before) {
@@ -560,7 +556,7 @@
   .md :global(img) {
     max-width: 100%;
     height: auto;
-    border-radius: 8px;
+    border-radius: var(--r);
   }
 
   @media (max-width: 900px) {

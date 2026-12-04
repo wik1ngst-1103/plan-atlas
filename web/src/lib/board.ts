@@ -55,7 +55,7 @@ export function columnsFor(
   labels: Record<string, string>,
 ): Column[] {
   if (group === 'status')
-    return STATUSES.map((s) => ({ key: s, label: `${STATUS_ICON[s]} ${t(`status.${s}`)}` }));
+    return STATUSES.map((s) => ({ key: s, label: t(`status.${s}`) }));
   if (group === 'model') {
     const cols: Column[] = (['haiku', 'sonnet', 'opus'] as const).map((m) => ({
       key: m,

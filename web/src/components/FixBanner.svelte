@@ -34,7 +34,7 @@
     align-items: baseline;
     border: 1px solid var(--line);
     background: var(--ok-soft);
-    border-radius: 8px;
+    border-radius: var(--r);
     padding: 8px 14px;
     margin-bottom: 14px;
     font-size: 13px;
@@ -43,7 +43,7 @@
     font-weight: 600;
   }
   a {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     color: var(--accent);
   }
 </style>

@@ -93,7 +93,7 @@
   summary:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
   }
   .tm-label {
     flex: none;
@@ -130,7 +130,7 @@
     padding: 4px 16px 14px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
-    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.18);
+    box-shadow: var(--shadow);
   }
   @media (prefers-reduced-motion: reduce) {
     .tm-chev {

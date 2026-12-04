@@ -63,7 +63,7 @@
   .topics {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--r-lg);
     padding: 12px;
     align-self: start;
     display: flex;
@@ -72,8 +72,7 @@
   h5 {
     margin: 10px 6px 4px;
     font-size: 11px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+    font-weight: 500;
     color: var(--faint);
   }
   .topic {
@@ -82,7 +81,7 @@
     gap: 8px;
     padding: 5px 8px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: none;
     text-align: left;
     font-size: 13px;
@@ -91,18 +90,13 @@
     background: var(--accent-soft);
   }
   .topic.on {
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-strong);
+    color: var(--accent-ink);
   }
   .n {
     opacity: 0.7;
     font-size: 12px;
     white-space: nowrap;
-  }
-  @media (prefers-color-scheme: dark) {
-    .topic.on {
-      color: #141413;
-    }
   }
   @media (max-width: 900px) {
     .topics {
