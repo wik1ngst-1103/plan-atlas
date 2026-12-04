@@ -1801,3 +1801,110 @@ fn get_doc_does_not_follow_symlinks_out_of_the_feature() {
         assert!(!out.to_string().contains("SECRET"), "{path}: {out}");
     }
 }
+
+// ------------------------------------------- token diet: start_task / complete_task view
+
+#[test]
+fn start_task_default_returns_the_whole_plan() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let fix = fix_target(&env);
+    mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "fixes": [fix] }),
+    );
+    let (err, out) = mcp.call(
+        "start_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001" }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["id"], PID);
+    assert!(out["sections"].is_array(), "{out}");
+    assert_eq!(out["tasks"][0]["status"], "in_progress");
+}
+
+#[test]
+fn start_task_summary_returns_only_the_task_with_its_body() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let fix = fix_target(&env);
+    mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "fixes": [fix] }),
+    );
+    let (err, out) = mcp.call(
+        "start_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001", "view": "summary" }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["plan_id"], PID);
+    assert_eq!(out["task"]["id"], "TASK-001");
+    assert_eq!(out["task"]["status"], "in_progress");
+    assert!(
+        out["task"]["body_md"]
+            .as_str()
+            .unwrap()
+            .contains("Build it."),
+        "{out}"
+    );
+    assert_eq!(out["progress"], json!({ "done": 0, "total": 1 }));
+    assert!(
+        out.get("sections").is_none() && out.get("tasks").is_none(),
+        "{out}"
+    );
+}
+
+#[test]
+fn complete_task_summary_keeps_level_and_hints() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let store = started(&env, &mut mcp);
+    ran(&store, "s1", "cargo test", true);
+    let (err, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001", "view": "summary",
+                "evidence": { "checks": ["cargo test"] } }),
+    );
+    assert!(!err, "{out}");
+    assert_eq!(out["plan_id"], PID);
+    assert_eq!(out["task_id"], "TASK-001");
+    assert_eq!(out["status"], "done");
+    assert_eq!(out["level"], "verified");
+    assert!(out["hints"].is_array(), "{out}");
+    assert_eq!(out["progress"], json!({ "done": 1, "total": 1 }));
+    assert!(out.get("plan").is_none(), "{out}");
+}
+
+#[test]
+fn complete_task_summary_is_still_refused_on_a_failed_check() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let store = started(&env, &mut mcp);
+    ran(&store, "s1", "cargo test --lib", false);
+    let (err, out) = mcp.call(
+        "complete_task",
+        json!({ "plan_id": PID, "task_id": "TASK-001", "view": "summary",
+                "evidence": { "checks": ["cargo test --lib"] } }),
+    );
+    assert!(err, "{out}");
+    assert!(out.as_str().unwrap().contains("cargo test --lib"), "{out}");
+}
+
+#[test]
+fn task_tools_reject_unknown_view() {
+    let env = Env::new();
+    let mut mcp = Mcp::start(&env);
+    let fix = fix_target(&env);
+    mcp.call(
+        "create_plan",
+        json!({ "markdown": FULL_PLAN, "fixes": [fix] }),
+    );
+    for tool in ["start_task", "complete_task"] {
+        let resp = mcp.request(
+            "tools/call",
+            json!({ "name": tool, "arguments": { "plan_id": PID, "task_id": "TASK-001", "view": "compact" } }),
+        );
+        let refused = resp.get("error").is_some() || resp["result"]["isError"] == true;
+        assert!(refused, "{tool}: {resp}");
+    }
+}

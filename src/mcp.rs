@@ -138,6 +138,9 @@ pub struct TaskArgs {
     pub plan_id: String,
     /// Task id within the plan, e.g. TASK-001.
     pub task_id: String,
+    /// "full" (default): the updated plan. "summary": only this task (with
+    /// its description) and the plan's progress.
+    pub view: Option<View>,
 }
 
 /// What the agent declares when completing a task (spec §7.3).
@@ -163,6 +166,9 @@ pub struct CompleteTaskArgs {
     pub task_id: String,
     /// Optional evidence that the task was done.
     pub evidence: Option<EvidenceArgs>,
+    /// "full" (default): the updated plan with level and hints. "summary":
+    /// the task's status, level and hints and the plan's progress.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +176,76 @@ struct CompleteTaskOut {
     plan: Plan,
     level: TaskLevel,
     hints: Vec<String>,
+}
+
+/// Done and total tasks of a plan.
+#[derive(Debug, Serialize)]
+struct Progress {
+    done: usize,
+    total: usize,
+}
+
+fn progress(plan: &Plan) -> Progress {
+    Progress {
+        done: plan
+            .tasks
+            .iter()
+            .filter(|t| t.status == TaskStatus::Done)
+            .count(),
+        total: plan.tasks.len(),
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct StartTaskSummary {
+    plan_id: String,
+    task: crate::plan::Task,
+    progress: Progress,
+}
+
+#[derive(Debug, Serialize)]
+struct CompleteTaskSummary {
+    plan_id: String,
+    task_id: String,
+    status: TaskStatus,
+    level: TaskLevel,
+    hints: Vec<String>,
+    progress: Progress,
+}
+
+/// `start_task` result in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum StartTaskOut {
+    Full(Box<Plan>),
+    Summary(Box<StartTaskSummary>),
+}
+
+/// `complete_task` result in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum CompleteTaskViewOut {
+    Full(Box<CompleteTaskOut>),
+    Summary(Box<CompleteTaskSummary>),
+}
+
+fn start_task_out(plan: Plan, task_id: &str, view: View) -> Result<StartTaskOut, OpError> {
+    Ok(match view {
+        View::Full => StartTaskOut::Full(Box::new(plan)),
+        View::Summary => {
+            let progress = progress(&plan);
+            let task = plan
+                .tasks
+                .into_iter()
+                .find(|t| t.id == task_id)
+                .ok_or_else(|| OpError::NotFound(format!("task not found: {task_id}")))?;
+            StartTaskOut::Summary(Box::new(StartTaskSummary {
+                plan_id: plan.id,
+                task,
+                progress,
+            }))
+        }
+    })
 }
 
 const COMPLETE_TASK_DESC: &str = "Mark a task as done. Call this when the task is finished; \
@@ -181,7 +257,8 @@ since the task was started: `level` is `verified` (a declared check was seen pas
 `implemented` (a verified commit or observed file edits) or `claimed` (nothing it could check). \
 If the latest observed run of a declared check failed, the call is refused and nothing changes: \
 fix the problem, run the check again, then call complete_task again (do not drop the check). \
-Evidence is optional and never required to close a task.";
+Evidence is optional and never required to close a task. With `view: \"summary\"` it returns \
+{ plan_id, task_id, status, level, hints, progress } instead of the whole plan. Prefer it.";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CreateFeatureArgs {
@@ -243,15 +320,15 @@ pub struct FeatureIdArgs {
     pub feature_id: String,
 }
 
-/// How much of a feature `get_feature` returns.
+/// How much a reading or task tool returns (`get_feature`, `start_task`,
+/// `complete_task`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum FeatureView {
-    /// Everything, including section bodies, checklist items, document
-    /// contents and task bodies (the default, unchanged since 0.2).
+pub enum View {
+    /// Everything, as before the view existed (the default).
     #[default]
     Full,
-    /// The same shape with outlines and counts only.
+    /// Only what the agent needs next: see each tool's description.
     Summary,
 }
 
@@ -261,7 +338,7 @@ pub struct GetFeatureArgs {
     pub feature_id: String,
     /// "full" (default) or "summary": without section bodies, checklist
     /// items, document contents or task bodies.
-    pub view: Option<FeatureView>,
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -341,20 +418,16 @@ struct FeatureBriefOut {
 /// `get_feature` result: `{feature, plan}` in either view.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
-enum FeatureViewOut {
+enum ViewOut {
     Full(Box<FeatureOut>),
     Summary(Box<FeatureBriefOut>),
 }
 
-fn get_feature_view(
-    ctx: &Ctx,
-    feature_id: &str,
-    view: FeatureView,
-) -> Result<FeatureViewOut, OpError> {
+fn get_feature_view(ctx: &Ctx, feature_id: &str, view: View) -> Result<ViewOut, OpError> {
     let out = get_feature(ctx, feature_id)?;
     Ok(match view {
-        FeatureView::Full => FeatureViewOut::Full(Box::new(out)),
-        FeatureView::Summary => FeatureViewOut::Summary(Box::new(FeatureBriefOut {
+        View::Full => ViewOut::Full(Box::new(out)),
+        View::Summary => ViewOut::Summary(Box::new(FeatureBriefOut {
             feature: crate::feature::brief::feature_brief(&out.feature),
             plan: out.plan.as_ref().map(crate::feature::brief::plan_brief),
         })),
@@ -1248,14 +1321,15 @@ once per project; a project with a constitution should enable the analyze step."
 
     #[tool(
         description = "Mark a task as in_progress. Call this right before you start working on \
-the task; returns the updated plan."
+the task; returns the updated plan. With `view: \"summary\"` it returns only {plan_id, task, \
+progress}: the task with its description, and done/total for the plan. Prefer it."
     )]
     async fn start_task(
         &self,
         Parameters(args): Parameters<TaskArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         self.blocking(move |ctx| {
-            set_task_status_op(
+            let plan = set_task_status_op(
                 &ctx.store,
                 &ctx.tax,
                 &ctx.paths,
@@ -1263,7 +1337,8 @@ the task; returns the updated plan."
                 &args.task_id,
                 TaskStatus::InProgress,
                 crate::evidence::Via::Mcp,
-            )
+            )?;
+            start_task_out(plan, &args.task_id, args.view.unwrap_or_default())
         })
         .await
     }
@@ -1289,10 +1364,25 @@ the task; returns the updated plan."
                 Via::Mcp,
                 Some(&ctx.cwd),
             )
-            .map(|o| CompleteTaskOut {
-                plan: o.plan,
-                level: o.level,
-                hints: o.hints,
+            .map(|o| match args.view.unwrap_or_default() {
+                View::Full => CompleteTaskViewOut::Full(Box::new(CompleteTaskOut {
+                    plan: o.plan,
+                    level: o.level,
+                    hints: o.hints,
+                })),
+                View::Summary => CompleteTaskViewOut::Summary(Box::new(CompleteTaskSummary {
+                    progress: progress(&o.plan),
+                    status: o
+                        .plan
+                        .tasks
+                        .iter()
+                        .find(|t| t.id == args.task_id)
+                        .map_or(TaskStatus::Done, |t| t.status),
+                    plan_id: o.plan.id,
+                    task_id: args.task_id.clone(),
+                    level: o.level,
+                    hints: o.hints,
+                })),
             })
         })
         .await
