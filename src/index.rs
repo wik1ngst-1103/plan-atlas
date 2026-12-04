@@ -77,6 +77,14 @@ fn watched_root<'a>(roots: &'a [PathBuf], path: &Path) -> Option<&'a PathBuf> {
     roots.iter().find(|r| path.starts_with(r))
 }
 
+/// `path` re-rooted onto the configured plans root (`roots[0]`), the form
+/// `full_scan` stores: a removal reported through the canonical root must
+/// still find the plan indexed under the configured one.
+fn configured_path(roots: &[PathBuf], path: &Path) -> Option<PathBuf> {
+    let root = watched_root(roots, path)?;
+    Some(roots[0].join(path.strip_prefix(root).ok()?))
+}
+
 /// `<root>/<project>/<NNN-slug>` for a visible path at or below such a dir,
 /// whether or not it (still) contains `spec.md`.
 fn feature_dir_candidate(root: &Path, path: &Path) -> Option<PathBuf> {
@@ -229,12 +237,14 @@ impl Indexer {
                         continue;
                     }
                     for path in &ev.paths {
+                        let Some(path) = configured_path(&roots, path) else {
+                            continue;
+                        };
                         if !seen.insert(path.clone()) {
                             continue;
                         }
-                        let Some(root) = watched_root(&roots, path) else {
-                            continue;
-                        };
+                        let root = &roots[0];
+                        let path = &path;
                         let dir = feature_dir_candidate(root, path);
                         if let Some(dir) = &dir {
                             let plan = *path == dir.join(PLAN_FILE);
@@ -480,5 +490,27 @@ mod tests {
         ));
         assert!(!is_watched_plan_file(&roots, &canon.join("proj/a.txt")));
         assert!(!is_watched_plan_file(&roots, Path::new("/elsewhere/a.md")));
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+
+    #[test]
+    fn events_under_the_canonical_root_map_to_the_configured_root() {
+        let configured = PathBuf::from("/var/home/plans");
+        let roots = vec![configured.clone(), PathBuf::from("/private/var/home/plans")];
+        // macOS FSEvents reports `/private/var/...`; the store keeps the
+        // configured form that `full_scan` wrote.
+        assert_eq!(
+            configured_path(&roots, Path::new("/private/var/home/plans/shop/fix.md")),
+            Some(configured.join("shop/fix.md"))
+        );
+        assert_eq!(
+            configured_path(&roots, Path::new("/var/home/plans/shop/fix.md")),
+            Some(configured.join("shop/fix.md"))
+        );
+        assert_eq!(configured_path(&roots, Path::new("/elsewhere/a.md")), None);
     }
 }
