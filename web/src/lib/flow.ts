@@ -10,8 +10,12 @@ import type { Task } from './generated/Task';
  */
 
 export type FlowWarning = { code: 'cycle' | 'unknown_dep'; task: string; dep: string };
-/** `wave` is 1-based, `row` is 0-based within its wave. */
-export type FlowNode = { id: string; wave: number; row: number; critical: boolean };
+/**
+ * `wave` is 1-based, `row` is 0-based within its wave. `group` is the wave in
+ * dependency terms: it equals `wave` unless a wide wave was split over several
+ * lines (`maxPerWave`), whose tasks all keep the same group.
+ */
+export type FlowNode = { id: string; wave: number; group: number; row: number; critical: boolean };
 /**
  * `from` is the dependency, `to` the task that depends on it. An edge that skips
  * waves passes through one reserved slot per skipped wave (`via`, in wave order),
@@ -27,6 +31,8 @@ export type FlowEdge = {
 export type FlowLayout = {
   /** Number of wave columns (0 when every task is independent). */
   waves: number;
+  /** Group (dependency wave) of each wave, by wave index (0-based). */
+  waveGroup: number[];
   /** Connected tasks only, in plan order. */
   nodes: FlowNode[];
   edges: FlowEdge[];
@@ -37,7 +43,14 @@ export type FlowLayout = {
 
 const SWEEPS = 4;
 
-export function layoutFlow(tasks: Pick<Task, 'id' | 'depends_on'>[]): FlowLayout {
+/**
+ * `maxPerWave` splits a wave with more tasks into consecutive lines of at most
+ * that many (they still form one group: no task in it depends on another).
+ */
+export function layoutFlow(
+  tasks: Pick<Task, 'id' | 'depends_on'>[],
+  { maxPerWave = Infinity }: { maxPerWave?: number } = {},
+): FlowLayout {
   // 1. Dedupe tasks (first wins) and each task's dependencies.
   const order: string[] = [];
   const deps = new Map<string, string[]>();
@@ -96,20 +109,34 @@ export function layoutFlow(tasks: Pick<Task, 'id' | 'depends_on'>[]): FlowLayout
     succs.get(e.from)!.push(e.to);
   }
 
-  // 4. Wave = longest chain of dependencies leading to the task.
-  const wave = new Map<string, number>();
-  const waveOf = (id: string): number => {
-    const known = wave.get(id);
+  // 4. Depth = longest chain of dependencies leading to the task.
+  const depth = new Map<string, number>();
+  const depthOf = (id: string): number => {
+    const known = depth.get(id);
     if (known !== undefined) return known;
-    const w = 1 + Math.max(0, ...preds.get(id)!.map(waveOf));
-    wave.set(id, w);
+    const w = 1 + Math.max(0, ...preds.get(id)!.map(depthOf));
+    depth.set(id, w);
     return w;
   };
 
   const touched = new Set(edges.flatMap((e) => [e.from, e.to]));
   const connected = order.filter((id) => touched.has(id));
   const independent = order.filter((id) => !touched.has(id));
-  const waves = Math.max(0, ...connected.map(waveOf));
+  const groups = Math.max(0, ...connected.map(depthOf));
+
+  // Wave = depth, unless a wide depth is split over several lines (plan order).
+  const wave = new Map<string, number>();
+  const waveGroup: number[] = [];
+  for (let g = 1; g <= groups; g++) {
+    const ids = connected.filter((id) => depthOf(id) === g);
+    const k = Math.max(1, Math.floor(maxPerWave));
+    for (let i = 0; i < ids.length; i += k) {
+      waveGroup.push(g);
+      for (const id of ids.slice(i, i + k)) wave.set(id, waveGroup.length);
+    }
+  }
+  const waveOf = (id: string) => wave.get(id)!;
+  const waves = waveGroup.length;
 
   // 5. Rows: plan order, then barycenter sweeps to reduce crossings. Edges that
   // skip waves get one placeholder per skipped wave, ordered like a task.
@@ -170,13 +197,13 @@ export function layoutFlow(tasks: Pick<Task, 'id' | 'depends_on'>[]): FlowLayout
   // 6. Critical path: the longest chain, ties broken by plan order.
   const onPath = new Set<string>();
   const criticalEdges = new Set<string>();
-  if (waves >= 2) {
+  if (groups >= 2) {
     const earliest = (ids: string[]) =>
       ids.reduce((a, b) => (index.get(b)! < index.get(a)! ? b : a));
-    let cur = earliest(connected.filter((id) => waveOf(id) === waves));
+    let cur = earliest(connected.filter((id) => depthOf(id) === groups));
     onPath.add(cur);
-    while (waveOf(cur) > 1) {
-      const prev = earliest(preds.get(cur)!.filter((p) => waveOf(p) === waveOf(cur) - 1));
+    while (depthOf(cur) > 1) {
+      const prev = earliest(preds.get(cur)!.filter((p) => depthOf(p) === depthOf(cur) - 1));
       criticalEdges.add(key(prev, cur));
       onPath.add(prev);
       cur = prev;
@@ -186,9 +213,11 @@ export function layoutFlow(tasks: Pick<Task, 'id' | 'depends_on'>[]): FlowLayout
 
   return {
     waves,
+    waveGroup,
     nodes: connected.map((id) => ({
       id,
       wave: waveOf(id),
+      group: depthOf(id),
       row: row.get(id)!,
       critical: onPath.has(id),
     })),
