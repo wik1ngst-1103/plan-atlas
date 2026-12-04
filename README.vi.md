@@ -14,7 +14,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/plan-document.png" alt="Một plan hiển thị dạng tài liệu trong Plan Atlas" width="900">
+  <img src="docs/images/overview.vi.png" alt="Trang tổng quan của Plan Atlas: thanh bên có ô chuyển dự án, bảng dự án, tính năng và plan, cùng khung hoạt động trực tiếp cho thấy Claude và hai trợ lý đang làm việc" width="900">
 </p>
 
 Plan Atlas giữ spec, plan và bằng chứng đằng sau công việc Claude Code làm trong các dự án của bạn, và buộc công việc đó theo hai nguyên tắc:
@@ -23,6 +23,14 @@ Plan Atlas giữ spec, plan và bằng chứng đằng sau công việc Claude C
 - **Xong hay chưa là do bằng chứng, không do lời agent.** Mỗi yêu cầu có trạng thái suy ra từ bằng chứng (commit có thật, lệnh kiểm tra thấy chạy qua, xác nhận của chính bạn), không từ lời agent nói đã xong.
 
 Trong lúc Claude làm việc, Plan Atlas cho biết việc nào đang được thực hiện và từng trợ lý (subagent) đang làm gì, bằng ngôn ngữ dễ hiểu cả với người không chuyên kỹ thuật. Khi một session dừng giữa chừng, session sau hỏi Plan Atlas việc đang ở đâu thay vì dựa vào trí nhớ. Toàn bộ chạy trên máy của bạn, từ một file thực thi duy nhất.
+
+### Xem trong 40 giây
+
+<p align="center">
+  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/video-poster.png" alt="Video giới thiệu: một yêu cầu đi từ chỉ khai, không bằng chứng, tới đã xác minh, trên màn hình thật của Plan Atlas. Bấm để xem." width="900"></a>
+</p>
+
+<p align="center"><sub>Xem trên <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">trang web</a> hoặc tải <a href="site/assets/video/plan-atlas-intro.mp4">file MP4</a> (2 MB, không có tiếng).</sub></p>
 
 ## Mục lục
 
@@ -51,10 +59,11 @@ Trong lúc Claude làm việc, Plan Atlas cho biết việc nào đang được 
 - **Plan dạng tài liệu.** Cấu trúc thống nhất (Tổng quan, Yêu cầu & phạm vi, Phân tích kỹ thuật, Chia nhỏ công việc, Rủi ro & phương án lùi), kèm mục lục theo sát vị trí đang đọc.
 - **Theo dõi công việc.** Mỗi việc có trạng thái, độ khó từ 1 đến 5, model và mức suy nghĩ được khuyến nghị. Cập nhật bằng kéo thả trên bảng công việc.
 - **Sơ đồ luồng.** Mỗi plan có tab Luồng cho thấy việc nào phụ thuộc việc nào, việc nào chạy song song được và chuỗi dài nhất.
-- **Hoạt động trực tiếp.** Biết Claude đang làm việc nào và từng trợ lý đang làm gì, hiển thị ngay dưới plan tương ứng. Lệnh gốc có thể xem khi cần.
+- **Không gian làm việc theo dự án.** Chọn một dự án ở ô chuyển dự án trên thanh bên, mọi màn hình (tổng quan, tính năng, plan, bảng công việc, bản đồ) đều là của dự án đó; *Tất cả dự án* gom lại toàn bộ. Dự án, tính năng và plan hiển thị dạng bảng nên hàng trăm plan vẫn dễ đọc.
+- **Hoạt động trực tiếp.** Một khung bên cạnh trang cho biết Claude đang làm việc nào và từng trợ lý đang làm gì, xếp theo dự án và plan, trong lúc bạn vẫn đọc tiếp. Lệnh gốc có thể xem khi cần.
 - **Bản đồ kiến thức.** Chủ đề lấy từ một bộ phân loại dùng chung, có thể chỉnh sửa. Đồ thị thể hiện quan hệ phụ thuộc và chủ đề chung giữa các plan.
 - **Tìm kiếm.** Tìm toàn văn trong plan, việc và chủ đề, không phân biệt dấu tiếng Việt.
-- **Giao diện song ngữ.** Tiếng Anh và tiếng Việt, tự chọn theo ngôn ngữ trình duyệt.
+- **Giao diện song ngữ.** Tiếng Anh và tiếng Việt, tự chọn theo ngôn ngữ trình duyệt và đổi được ở cuối thanh bên. Mặc định giao diện tối; giao diện sáng theo cài đặt của hệ điều hành.
 - **Gọn nhẹ.** Một file khoảng 9 MB, dùng khoảng 16 MB bộ nhớ khi rảnh với 1.000 plan.
 
 ## Cài đặt
@@ -119,7 +128,7 @@ Chạy lại lệnh khi Plan Atlas đang chạy sẽ mở thêm một tab trình
 
 Plan lưu ngoài `~/.claude/plans` có thể nhập từ giao diện hoặc dòng lệnh. Nhập lại một file không thay đổi sẽ không có tác dụng gì.
 
-- **Giao diện:** chọn **Import plans** bên dưới danh sách dự án, chọn file Markdown hoặc một thư mục, chọn dự án đích rồi xác nhận.
+- **Giao diện:** chọn **Nhập plan** ở cuối thanh bên, chọn file Markdown hoặc một thư mục, chọn dự án đích rồi xác nhận.
 - **Dòng lệnh:**
 
   ```sh
@@ -246,13 +255,23 @@ File Markdown vẫn là nguồn dữ liệu gốc; chỉ mục SQLite xoá đi d
 
 ### Trên ứng dụng web
 
+Thanh bên chứa ô chuyển dự án và các màn hình của dự án đang chọn: **Tổng quan** (việc đang mở, tính năng, plan), **Tính năng**, **Plan**, **Bảng công việc** và **Bản đồ kiến thức**. Thanh trên cùng có đường dẫn, ô tìm kiếm (`/`) và nút bật khung hoạt động trực tiếp; khung này nằm cạnh trang trên màn hình từ 1280 px trở lên và mở dạng ngăn kéo trên màn hình nhỏ hơn. Trang nào cũng mở đầu bằng cùng một phần đầu: tiêu đề, một dòng thông tin, rồi các tab.
+
 <p align="center">
-  <img src="docs/images/feature-flow.png" alt="Tab Luồng của một tính năng: mỗi bước của quy trình một ô, kèm tài liệu bước đó sinh ra" width="900">
+  <img src="docs/images/feature-flow.vi.png" alt="Tab Luồng của một tính năng: mỗi bước của quy trình một ô kèm tài liệu bước đó sinh ra, và bước xác nhận lộ trình" width="900">
 </p>
 
 Trang tính năng có các tab **Luồng**, **Độ phủ**, **Đặc tả**, **Kế hoạch**, **Checklist** và **Tài liệu**. Tab Luồng là bản đồ của quy trình: tính năng đang ở bước nào, bước nào đã xong, bị bỏ qua hay đang chờ, tài liệu mỗi bước sinh ra (tài liệu viết trong lúc làm một việc được treo dưới việc đó), các vòng converge và số chỗ thiếu. Bấm một mã yêu cầu như `FR-003` để tô sáng các việc đáp ứng nó; yêu cầu chưa có việc nào sẽ được đánh dấu. Tab Độ phủ liệt kê mọi yêu cầu kèm trạng thái, các việc cover nó và bằng chứng của chúng (gắn nhãn quan sát được hoặc tự khai), lệnh kiểm tra hiện nguyên văn. Mỗi yêu cầu còn liệt kê các plan sửa lỗi trỏ tới nó (ghi *đang sửa lỗi* khi còn mở) và ngày nội dung của nó đổi gần nhất; tab Đặc tả liệt kê các thay đổi sau khi spec được chốt.
 
-Tính năng chưa hội tụ có dải **Làm tiếp** phía trên các tab: dòng vị trí, những gì cần kiểm lại, plan sửa lỗi cần làm trước, và nút **Sao chép câu lệnh** chép một câu như `Làm tiếp FEAT-shop-003 trong Plan Atlas` để dán vào agent. Trang dự án mở đầu bằng các việc đang mở (**Đang làm dở**) và tách riêng các plan chưa gắn spec. Trang của plan sửa lỗi ghi rõ các yêu cầu nó sửa, liên kết tới chúng trên tab Độ phủ của tính năng, và spec nhỏ mang nhãn *Spec nhỏ*.
+Tính năng chưa hội tụ có dải **Làm tiếp** bên dưới các tab: dòng vị trí, những gì cần kiểm lại, plan sửa lỗi cần làm trước, và nút **Sao chép câu lệnh** chép một câu như `Làm tiếp FEAT-shop-003 trong Plan Atlas` để dán vào agent. Trang dự án mở đầu bằng các việc đang mở (**Đang làm dở**) và tách riêng các plan chưa gắn spec. Trang của plan sửa lỗi ghi rõ các yêu cầu nó sửa, liên kết tới chúng trên tab Độ phủ của tính năng, và spec nhỏ mang nhãn *Spec nhỏ*.
+
+<p align="center">
+  <img src="docs/images/coverage.vi.png" alt="Tab Độ phủ: mỗi yêu cầu kèm trạng thái, các việc cover nó, bằng chứng và nút Xác nhận" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/images/plan-document.vi.png" alt="Một plan đọc dạng tài liệu: dòng thông tin, chủ đề, plan nó phụ thuộc, các mục đánh số và mục lục theo vị trí đang đọc" width="900">
+</p>
 
 Web chỉ có vài thao tác nhanh, ngoài ra không sửa được gì:
 
@@ -288,7 +307,7 @@ Khi đã tích hợp, Claude tạo plan qua MCP server, ghi nhận tiến độ 
 | Thư mục dữ liệu | `~/.plan-atlas` | Biến môi trường `PLAN_ATLAS_HOME` |
 | Cổng | `7420`, tự lùi tới `7430` | `--port` hoặc `PLAN_ATLAS_PORT` |
 | Thư mục Claude Code | `~/.claude` | `CLAUDE_CONFIG_DIR` |
-| Ngôn ngữ giao diện | Theo trình duyệt (tiếng Anh hoặc tiếng Việt) | Nút đổi ngôn ngữ trên thanh trên cùng |
+| Ngôn ngữ giao diện | Theo trình duyệt (tiếng Anh hoặc tiếng Việt) | Nút EN / VI ở cuối thanh bên |
 | Bộ phân loại chủ đề | `~/.plan-atlas/taxonomy.toml` | Sửa file rồi chạy `plan-atlas setup` để cập nhật Skill |
 
 ## Định dạng plan

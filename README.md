@@ -14,7 +14,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/plan-document.png" alt="A plan rendered as a document in Plan Atlas" width="900">
+  <img src="docs/images/overview.png" alt="Plan Atlas overview: a sidebar with a project switcher, tables of projects, features and plans, and a live panel showing Claude and two subagents at work" width="900">
 </p>
 
 Plan Atlas keeps the specs, plans and evidence behind the work Claude Code does in your projects, and holds that work to two principles:
@@ -23,6 +23,14 @@ Plan Atlas keeps the specs, plans and evidence behind the work Claude Code does 
 - **Done is shown by evidence, not by the agent's word.** Each requirement gets a state derived from evidence (commits that exist, check commands seen passing, your own confirmation), not from the agent saying it is done.
 
 While Claude works, Plan Atlas shows which task is in progress and what each subagent is doing, in plain language that non-developers can follow. When a session stops halfway, the next one asks Plan Atlas where the work stands instead of relying on memory. Everything runs on your machine from a single binary.
+
+### See it in 40 seconds
+
+<p align="center">
+  <a href="https://wik1ngst-1103.github.io/plan-atlas/#film"><img src="docs/images/video-poster.png" alt="Intro film: one requirement goes from claimed with no evidence to verified, in the real Plan Atlas screens. Click to watch." width="900"></a>
+</p>
+
+<p align="center"><sub>Watch on the <a href="https://wik1ngst-1103.github.io/plan-atlas/#film">website</a> or download the <a href="site/assets/video/plan-atlas-intro.mp4">MP4</a> (2 MB, no sound).</sub></p>
 
 ## Contents
 
@@ -51,10 +59,11 @@ While Claude works, Plan Atlas shows which task is in progress and what each sub
 - **Plans as documents.** A consistent structure (Overview, Requirements & Scope, Technical Analysis, Task Breakdown, Risks & Rollback) with a section outline that follows your reading position.
 - **Task tracking.** Each task carries a status, a complexity score from 1 to 5 and a recommended model and effort level. Update tasks from a board by drag and drop.
 - **Flow view.** Each plan has a Flow tab showing which tasks depend on each other, which can run in parallel and the critical path.
-- **Live activity.** See which task Claude is working on and what each subagent is doing, nested under the relevant plan. Raw tool calls are available on demand.
+- **Workspace by project.** Pick a project in the sidebar switcher and every view (overview, features, plans, board, map) is that project's; *All projects* gathers them. Projects, features and plans are listed as tables, so hundreds of plans stay readable.
+- **Live activity.** A panel beside the page shows which task Claude is working on and what each subagent is doing, grouped by project and plan, while you keep reading. Raw tool calls are available on demand.
 - **Knowledge map.** Topics come from a shared, editable taxonomy. A graph shows how plans relate through dependencies and shared topics.
 - **Search.** Full-text search across plans, tasks and topics, insensitive to diacritics.
-- **Bilingual interface.** English and Vietnamese, selected from the browser language.
+- **Bilingual interface.** English and Vietnamese, selected from the browser language and switchable at the bottom of the sidebar. Dark by default; light follows your system setting.
 - **Lightweight.** A single binary of about 9 MB that uses roughly 16 MB of memory at idle with 1,000 plans.
 
 ## Installation
@@ -119,7 +128,7 @@ Running the command again while Plan Atlas is already running opens a new browse
 
 Plans kept outside `~/.claude/plans` can be imported from the interface or the command line. Imports are idempotent: importing an unchanged file again has no effect.
 
-- **Interface:** select **Import plans** below the project list, choose Markdown files or a folder, select a target project and confirm.
+- **Interface:** select **Import plans** at the bottom of the sidebar, choose Markdown files or a folder, select a target project and confirm.
 - **Command line:**
 
   ```sh
@@ -246,13 +255,23 @@ Markdown files stay the source of truth; the SQLite index can be deleted and reb
 
 ### In the web app
 
+The sidebar holds the project switcher and the views of the chosen project: **Overview** (open work, features, plans), **Features**, **Plans**, **Task board** and **Knowledge map**. The header has breadcrumbs, search (`/`) and a switch for the live-activity panel, which stays beside the page on screens 1280 px and wider and opens as a drawer on smaller ones. Every page starts with the same header: title, a line of facts, then its tabs.
+
 <p align="center">
-  <img src="docs/images/feature-flow.png" alt="The Flow tab of a feature: one box per workflow step with the documents it produced" width="900">
+  <img src="docs/images/feature-flow.png" alt="The Flow tab of a feature: one box per workflow step with the documents it produced, and the step to confirm the track" width="900">
 </p>
 
 A feature page has the tabs **Flow**, **Coverage**, **Spec**, **Plan**, **Checklists** and **Documents**. The Flow tab is a map of the workflow: which step the feature is in now, which steps are done, skipped or waiting, the documents each step produced (documents written during a task hang under that task), the converge rounds and their gaps. Click a requirement code such as `FR-003` to highlight the tasks that cover it; requirements no task covers are marked. The Coverage tab lists every requirement with its state, the covering tasks and their evidence labelled observed or declared, with check commands shown verbatim. A requirement also lists the fix plans pointing at it (marked *being fixed* while open) and the date its text last changed; the Spec tab lists the changes made after the spec was locked.
 
-A feature that is not converged shows a **Continue** strip above its tabs: the position line, what needs checking again, the open fix plan to do first, and a **Copy prompt** button that copies a sentence such as `Continue FEAT-shop-003 in Plan Atlas` to paste into your agent. The project page starts with the open work (**In progress**) and lists plans with no spec separately. A fix plan's page names the requirements it fixes, linking to them on the feature's Coverage tab, and small specs carry a *Small spec* label.
+A feature that is not converged shows a **Continue** strip below its tabs: the position line, what needs checking again, the open fix plan to do first, and a **Copy prompt** button that copies a sentence such as `Continue FEAT-shop-003 in Plan Atlas` to paste into your agent. The project page starts with the open work (**In progress**) and lists plans with no spec separately. A fix plan's page names the requirements it fixes, linking to them on the feature's Coverage tab, and small specs carry a *Small spec* label.
+
+<p align="center">
+  <img src="docs/images/coverage.png" alt="The Coverage tab: each requirement with its state, the tasks that cover it, their evidence and a Confirm button" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/images/plan-document.png" alt="A plan read as a document: facts, topics, the plan it depends on, numbered sections and an outline that follows the reading position" width="900">
+</p>
 
 A few quick actions are available, and nothing else is editable on the web:
 
@@ -288,7 +307,7 @@ With the integration in place, Claude creates plans through the MCP server, reco
 | Data directory | `~/.plan-atlas` | `PLAN_ATLAS_HOME` environment variable |
 | Port | `7420`, falling back up to `7430` | `--port` or `PLAN_ATLAS_PORT` |
 | Claude Code directory | `~/.claude` | `CLAUDE_CONFIG_DIR` |
-| Interface language | Browser language (English or Vietnamese) | Language switch in the top bar |
+| Interface language | Browser language (English or Vietnamese) | EN / VI switch at the bottom of the sidebar |
 | Topic taxonomy | `~/.plan-atlas/taxonomy.toml` | Edit the file, then run `plan-atlas setup` to update the Skill |
 
 ## Plan format

@@ -94,6 +94,11 @@ section { padding-block: var(--section-gap) 0; }
 
 /* ---------- overview ---------- */
 .showcase { padding-top: var(--space-2xl); }
+.film { padding-top: var(--space-2xl); }
+.film .lead { margin-top: var(--space-md); }
+.film__shot { margin-top: var(--space-xl); }
+.film__shot video { display: block; width: 100%; height: auto; }
+.film__shot video:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .showcase .shot--wide { margin-top: 0; }
 .showcase__under { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap-columns); row-gap: var(--space-xl); margin-top: var(--space-2xl); align-items: start; }
 .showcase__text { grid-column: 1 / 9; min-width: 0; }
