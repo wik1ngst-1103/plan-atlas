@@ -195,9 +195,7 @@ Mỗi dự án còn có thể có một **constitution** (nguyên tắc cốt l�
 
 **Bug.** Khi một bug làm hỏng một yêu cầu đã có, Claude mở plan sửa lỗi ghi rõ yêu cầu đó (`fixes`). Yêu cầu tụt về `planned` (xác nhận tay bị thu hồi, tính năng đã hội tụ quay lại đang làm) và giữ nguyên như vậy khi plan sửa lỗi còn mở; trong thời gian đó không xác nhận tay được. Khi plan sửa lỗi xong, các việc của nó được tính cho yêu cầu nó sửa, cùng với các việc vốn đã cover yêu cầu đó, nên yêu cầu trở lại `verified` khi tất cả đều đạt (hoặc khi bạn xác nhận), rồi Claude chạy converge lại cho tính năng:
 
-```
-verified ──► mở plan sửa lỗi ──► planned ──► việc sửa xong kèm bằng chứng ──► verified ──► converge lại
-```
+<p align="center"><img src="docs/images/bug-fix.vi.svg" alt="Sửa một bug làm hỏng yêu cầu: yêu cầu đã xác minh tụt về planned khi plan sửa lỗi ghi tên nó được mở, trở lại verified khi các việc sửa xong kèm bằng chứng, rồi tính năng chạy converge lại." width="900"></p>
 
 **Đổi spec.** Khi tính năng chưa có plan, spec đổi thoải mái. Từ lúc có plan, `update_spec` phải kèm `reason` (lý do). Mỗi lần đổi được ghi vào spec (thời điểm, lý do, các yêu cầu được thêm, bỏ hoặc đổi); yêu cầu bị đổi hoặc bỏ mất xác nhận tay, và bằng chứng ghi trước lần đổi gần nhất của một yêu cầu không còn được tính cho yêu cầu đó.
 
@@ -387,12 +385,7 @@ changes:
 
 ## Kiến trúc
 
-```
-Claude Code ── MCP (stdio) ── plan-atlas mcp ──┐
-Claude Code ── hooks ──────── plan-atlas hook ─┼──► chỉ mục SQLite ◄── plan-atlas server (127.0.0.1)
-~/.plan-atlas/plans/**/*.md ◄ theo dõi file ──┘                              ▲
-                                                                          trình duyệt
-```
+<p align="center"><img src="docs/images/architecture.vi.svg" alt="Kiến trúc Plan Atlas: Claude Code gọi plan-atlas mcp qua MCP stdio và plan-atlas hook qua hook; cả hai cập nhật chỉ mục SQLite, bộ theo dõi file giữ chỉ mục khớp với các plan Markdown trong ~/.plan-atlas/plans, và plan-atlas server ở 127.0.0.1 đọc chỉ mục rồi đẩy cập nhật tới trình duyệt qua SSE. Ba phần plan-atlas là một file thực thi Rust." width="900"></p>
 
 - Một file thực thi Rust đảm nhận web server, MCP server, xử lý hook và trình cài đặt. Giao diện Svelte được nhúng sẵn bên trong.
 - File Markdown là nguồn dữ liệu gốc. Cơ sở dữ liệu SQLite chỉ là chỉ mục, có thể xoá và dựng lại bất cứ lúc nào.

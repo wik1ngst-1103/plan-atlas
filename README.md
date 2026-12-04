@@ -195,9 +195,7 @@ A project can also have a **constitution** (core principles and governance, once
 
 **Bugs.** When a bug breaks a requirement that already exists, Claude opens a fix plan naming it (`fixes`). The requirement drops to `planned` (your confirmation of it is revoked, and a converged feature becomes active again) and stays there while the fix plan is open; it cannot be confirmed by hand in that time. Once the fix plan is done, its tasks count for the requirement it fixes next to the tasks that already covered it, so the requirement becomes `verified` again when all of them are (or when you confirm it), and Claude then runs converge for the feature again:
 
-```
-verified ──► fix plan opened ──► planned ──► fix tasks done with evidence ──► verified ──► converge again
-```
+<p align="center"><img src="docs/images/bug-fix.svg" alt="Fixing a bug against a requirement: a verified requirement drops to planned when a fix plan naming it opens, becomes verified again when the fix tasks are done with evidence, and the feature then runs converge again." width="900"></p>
 
 **Spec changes.** Before a feature has a plan, its spec changes freely. After that, `update_spec` needs a `reason`. The change is logged in the spec (time, reason, and the requirements added, removed or changed); changed and removed requirements lose your confirmation, and evidence recorded before a requirement's last change no longer counts for it.
 
@@ -387,12 +385,7 @@ changes:
 
 ## Architecture
 
-```
-Claude Code ── MCP (stdio) ── plan-atlas mcp ──┐
-Claude Code ── hooks ──────── plan-atlas hook ─┼──► SQLite index ◄── plan-atlas server (127.0.0.1)
-~/.plan-atlas/plans/**/*.md ◄── file watcher ────┘                            ▲
-                                                                        browser
-```
+<p align="center"><img src="docs/images/architecture.svg" alt="Plan Atlas architecture: Claude Code talks to plan-atlas mcp over MCP stdio and to plan-atlas hook through hooks; both feed the SQLite index, a file watcher keeps it in step with the Markdown plans in ~/.plan-atlas/plans, and plan-atlas server on 127.0.0.1 reads it and streams updates to the browser over SSE. The three plan-atlas parts are one Rust binary." width="900"></p>
 
 - A single Rust binary provides the web server, MCP server, hook handler and installer. The Svelte interface is embedded in it.
 - Markdown files are the source of truth. The SQLite database is an index that can be deleted and rebuilt at any time.

@@ -16,7 +16,7 @@ const snap = (v) => { if (v % 4) throw new Error(`off-grid value ${v}`); return 
 const textW = (s, size, mono) => [...s].length * size * (mono ? 0.62 : 0.6);
 
 function Canvas(slug, w, h) {
-  const edges = [], nodes = [], extra = [];
+  const zones = [], edges = [], nodes = [], extra = [];
   const fit = (label, s, size, mono, box) => {
     const tw = textW(s, size, mono) + 32;
     if (tw > box) throw new Error(`${slug}: "${s}" needs ${Math.ceil(tw)}px, box ${label} is ${box}px`);
@@ -82,6 +82,16 @@ ${sub ? `    <text x="${cx}" y="${(subC + R.sub * 0.35).toFixed(1)}" fill="${sub
     <path d="${d}" fill="none" stroke="${color}" stroke-width="1.6"${dash ? ' stroke-dasharray="5,4"' : ''}${marker ? ` marker-end="url(#${slug}-${mk})"` : ''}/>${lab}
   </g>`);
     },
+    // dashed boundary drawn first; eyebrow label on a paper mask over the top border
+    zone({ x, y, w: zw, h: zh, label }) {
+      [x, y, zw, zh].forEach(snap);
+      const size = 14, lw = Math.ceil((textW(label, size, true) + 16) / 4) * 4;
+      zones.push(`  <g id="${slug}-zone">
+    <rect x="${x}" y="${y}" width="${zw}" height="${zh}" rx="8" fill="rgba(238,240,243,0.02)" stroke="${SK.soft}" stroke-width="1" stroke-dasharray="4,4"/>
+    <rect x="${x + zw / 2 - lw / 2}" y="${y - 10}" width="${lw}" height="20" rx="2" fill="${SK.paper}"/>
+    <text x="${x + zw / 2}" y="${y + 5}" fill="${SK.soft}" font-size="${size}" font-family="${MONO}" text-anchor="middle" letter-spacing="0.14em">${esc(label)}</text>
+  </g>`);
+    },
     legend(y, items) {
       const parts = [`  <g id="${slug}-legend">`, `    <line x1="32" y1="${y}" x2="${w - 32}" y2="${y}" stroke="${SK.rule}" stroke-width="1"/>`];
       let x = 32;
@@ -108,6 +118,7 @@ ${sub ? `    <text x="${cx}" y="${(subC + R.sub * 0.35).toFixed(1)}" fill="${sub
     ${m('arrow-bad', SK.bad)}
   </defs>
   <rect width="100%" height="100%" fill="${SK.paper}"/>
+${zones.join('\n')}
 ${edges.join('\n')}
 ${nodes.join('\n')}
 ${extra.join('\n')}
@@ -126,6 +137,11 @@ const L = {
       rows: [['commit f6df3db', 'git log', 'found in repo', 'observed'], ['check: cargo test', 'hook record', 'passed, seen', 'observed'], ['check, no record', '', '', 'declared']], lk: 'LOOK UP', mt: 'MATCH' },
     arch: { t: 'Plan Atlas architecture', d: 'Claude Code reaches one Rust binary over MCP stdio and hooks; it writes a SQLite index kept in step with the Markdown files and streams live updates to the browser.',
       cc: ['Claude Code', 'agent session'], bin: ['plan-atlas', 'one Rust binary'], br: ['Browser', '127.0.0.1'], idx: ['SQLite index', 'rusqlite'], md: ['Markdown files', 'source of truth'], mcp: 'MCP STDIO', hooks: 'HOOKS', wr: 'WRITES', watch: 'FILE WATCHER', sse: 'SSE' },
+    fix: { t: 'Fixing a bug against a requirement', d: 'A verified requirement drops to planned while a fix plan naming it is open, becomes verified again once the fix tasks are done with evidence, and the feature then runs converge again.',
+      s: [['verified', 'requirement met'], ['planned', 'fix plan open'], ['verified', 'with evidence'], ['converge', 'run again']], open: 'FIX PLAN OPENS', done: 'FIX TASKS DONE', lg: ['requirement state', 'feature step'] },
+    sys: { t: 'Plan Atlas architecture', d: 'Claude Code reaches plan-atlas mcp over stdio and plan-atlas hook through hooks; both feed the SQLite index, a file watcher keeps it in step with the Markdown plans, and plan-atlas server reads it and streams updates to the browser.',
+      cc: ['Claude Code', 'agent session'], mcp: ['plan-atlas mcp', 'MCP server'], hook: ['plan-atlas hook', 'hook handler'], idx: ['SQLite index', 'can be rebuilt'], md: ['~/.plan-atlas/plans', '**/*.md, source of truth'], srv: ['plan-atlas server', '127.0.0.1'], br: ['Browser', 'web app'],
+      zone: 'ONE RUST BINARY', e: { mcp: 'MCP STDIO', hooks: 'HOOKS', watch: 'FILE WATCHER', rd: 'READS', sse: 'SSE' }, lg: ['in the binary', 'source of truth', 'index', 'outside'] },
     rs: { t: 'Resuming work', d: 'A new session calls resume and continues from the files and the evidence.', a: ['Session stops', 'halfway'], b: ['Next session', 'resume'], c: ['Files + evidence', 'not memory'] },
   },
   vi: {
@@ -137,6 +153,11 @@ const L = {
       rows: [['commit f6df3db', 'git log', 'có trong repo', 'quan sát được'], ['check: cargo test', 'hook ghi lại', 'thấy chạy qua', 'quan sát được'], ['check, không ghi', '', '', 'tự khai']], lk: 'TRA', mt: 'ĐỐI CHIẾU' },
     arch: { t: 'Kiến trúc Plan Atlas', d: 'Claude Code gọi một file thực thi Rust qua MCP stdio và hook; nó ghi chỉ mục SQLite khớp với file Markdown và đẩy cập nhật trực tiếp tới trình duyệt.',
       cc: ['Claude Code', 'phiên agent'], bin: ['plan-atlas', 'một file Rust'], br: ['Trình duyệt', '127.0.0.1'], idx: ['Chỉ mục SQLite', 'rusqlite'], md: ['File Markdown', 'nguồn gốc'], mcp: 'MCP STDIO', hooks: 'HOOK', wr: 'GHI', watch: 'THEO DÕI', sse: 'SSE' },
+    fix: { t: 'Sửa một bug làm hỏng yêu cầu', d: 'Yêu cầu đã xác minh tụt về planned khi plan sửa lỗi ghi tên nó còn mở, trở lại verified khi các việc sửa xong kèm bằng chứng, rồi tính năng chạy converge lại.',
+      s: [['verified', 'đạt yêu cầu'], ['planned', 'plan sửa lỗi mở'], ['verified', 'kèm bằng chứng'], ['converge', 'chạy lại']], open: 'MỞ PLAN SỬA', done: 'SỬA XONG', lg: ['trạng thái yêu cầu', 'bước của tính năng'] },
+    sys: { t: 'Kiến trúc Plan Atlas', d: 'Claude Code gọi plan-atlas mcp qua stdio và plan-atlas hook qua hook; cả hai cập nhật chỉ mục SQLite, bộ theo dõi file giữ chỉ mục khớp với các plan Markdown, và plan-atlas server đọc chỉ mục rồi đẩy cập nhật tới trình duyệt.',
+      cc: ['Claude Code', 'phiên agent'], mcp: ['plan-atlas mcp', 'MCP server'], hook: ['plan-atlas hook', 'xử lý hook'], idx: ['Chỉ mục SQLite', 'dựng lại được'], md: ['~/.plan-atlas/plans', '**/*.md, nguồn gốc'], srv: ['plan-atlas server', '127.0.0.1'], br: ['Trình duyệt', 'web app'],
+      zone: 'MỘT FILE RUST', e: { mcp: 'MCP STDIO', hooks: 'HOOK', watch: 'THEO DÕI FILE', rd: 'ĐỌC', sse: 'SSE' }, lg: ['trong file thực thi', 'nguồn gốc', 'chỉ mục', 'bên ngoài'] },
     rs: { t: 'Làm tiếp công việc', d: 'Session mới gọi resume và làm tiếp từ file và bằng chứng.', a: ['Session dừng', 'giữa chừng'], b: ['Session sau', 'resume'], c: ['File + bằng chứng', 'không dựa trí nhớ'] },
   },
 };
@@ -215,6 +236,39 @@ export function build(name, lang, suffix = '') {
     c.node({ id: 'md', x: 32, y: 268, w: 200, h: 72, name: t.md[0], sub: t.md[1], kind: 'store' });
     return { svg: c.svg(t.t, t.d), w: W, h: H, title: t.t };
   }
+  if (name === 'bugfix') {
+    // state machine: one requirement's state while a bug against it is fixed
+    const t = T.fix, W = 1000, H = 328, c = Canvas(slug, W, H);
+    const X = (i) => 32 + i * 368, Y = 32, BW = 200, BH = 80, MID = Y + 40;
+    c.edge({ id: 'open', pts: [[X(0) + BW, MID], [X(1), MID]], label: t.open });
+    c.edge({ id: 'done', pts: [[X(1) + BW, MID], [X(2), MID]], color: SK.ok, label: t.done });
+    c.edge({ id: 'conv', pts: [[X(2) + BW / 2, Y + BH], [X(2) + BW / 2, 168]], color: SK.accent });
+    [0, 1, 2].forEach((i) => c.node({ id: `s${i}`, x: X(i), y: Y, w: BW, h: BH, name: t.s[i][0], sub: t.s[i][1], monoName: true, kind: i === 1 ? 'warn' : 'ok' }));
+    c.node({ id: 'conv', x: X(2), y: 168, w: BW, h: 64, name: t.s[3][0], sub: t.s[3][1], kind: 'focal', monoName: true });
+    c.legend(264, [{ color: SK.ok, text: t.lg[0] }, { color: SK.accent, fill: SK.accentTint, text: t.lg[1] }]);
+    return { svg: c.svg(t.t, t.d), w: W, h: H, title: t.t };
+  }
+  if (name === 'system') {
+    // architecture: who talks to whom; the binary's three entry points sit in one zone
+    const t = T.sys, W = 1000, H = 480, c = Canvas(slug, W, H);
+    c.zone({ x: 288, y: 28, w: 304, h: 376, label: t.zone });
+    c.edge({ id: 'mcp', pts: [[204, 100], [316, 100]], label: t.e.mcp });
+    c.edge({ id: 'hooks', pts: [[204, 220], [316, 220]], label: t.e.hooks });
+    c.edge({ id: 'm2i', pts: [[564, 100], [604, 100], [604, 140], [648, 140]] });
+    c.edge({ id: 'h2i', pts: [[564, 220], [616, 220], [616, 160], [648, 160]] });
+    c.edge({ id: 'rd', pts: [[648, 180], [632, 180], [632, 340], [564, 340]], label: t.e.rd, seg: 1, side: 'right' });
+    c.edge({ id: 'watch', pts: [[808, 304], [808, 196]], color: SK.accent, label: t.e.watch, side: 'right' });
+    c.edge({ id: 'sse', pts: [[316, 340], [204, 340]], label: t.e.sse });
+    c.node({ id: 'cc', x: 32, y: 64, w: 172, h: 192, name: t.cc[0], sub: t.cc[1], kind: 'external' });
+    c.node({ id: 'br', x: 32, y: 304, w: 172, h: 72, name: t.br[0], sub: t.br[1], kind: 'external' });
+    c.node({ id: 'mcp', x: 316, y: 64, w: 248, h: 72, name: t.mcp[0], sub: t.mcp[1], monoName: true });
+    c.node({ id: 'hook', x: 316, y: 184, w: 248, h: 72, name: t.hook[0], sub: t.hook[1], monoName: true });
+    c.node({ id: 'srv', x: 316, y: 304, w: 248, h: 72, name: t.srv[0], sub: t.srv[1], monoName: true });
+    c.node({ id: 'idx', x: 648, y: 124, w: 320, h: 72, name: t.idx[0], sub: t.idx[1], kind: 'store' });
+    c.node({ id: 'md', x: 648, y: 304, w: 320, h: 72, name: t.md[0], sub: t.md[1], kind: 'focal', monoName: true });
+    c.legend(424, [{ color: SK.ruleSolid, text: t.lg[0] }, { color: SK.accent, fill: SK.accentTint, text: t.lg[1] }, { color: SK.ruleSolid, text: t.lg[2] }, { color: SK.soft, fill: SK.paper, text: t.lg[3] }]);
+    return { svg: c.svg(t.t, t.d), w: W, h: H, title: t.t };
+  }
   if (name === 'resume') {
     const t = T.rs, W = 1000, H = 160, c = Canvas(slug, W, H);
     c.edge({ id: 'a', pts: [[296, 80], [356, 80]] });
@@ -227,7 +281,7 @@ export function build(name, lang, suffix = '') {
   throw new Error('unknown diagram ' + name);
 }
 
-export const NAMES = ['workflow', 'paths', 'roots', 'evidence', 'arch', 'resume'];
+export const NAMES = ['workflow', 'paths', 'roots', 'evidence', 'arch', 'resume', 'bugfix', 'system'];
 
 // HTML wrapper per the dark template, fonts from the repo so Vietnamese renders offline
 export function html(d, fontDir) {
