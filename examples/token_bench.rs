@@ -6,7 +6,7 @@
 //! cargo run --example token_bench -- --bin target/debug/plan-atlas \
 //!     --scenario baseline --out /tmp/tb [--tasks 20] [--doc-bytes 3000]
 //! cargo run --example token_bench -- --bin <PATH> --seed-only \
-//!     --home <DIR> --repo <DIR> [--tasks 5]
+//!     --home <DIR> --repo <DIR> [--tasks 5] [--no-checklist]
 //! ```
 //!
 //! Writes `<out>/calls.jsonl`, `<out>/payloads/<seq>-<tool>.txt` (result text
@@ -35,6 +35,7 @@ struct Opts {
     tasks: usize,
     doc_bytes: usize,
     seed_only: bool,
+    no_checklist: bool,
     home: Option<PathBuf>,
     repo: Option<PathBuf>,
 }
@@ -47,6 +48,7 @@ fn parse_opts() -> Result<Opts, String> {
         tasks: 20,
         doc_bytes: 3000,
         seed_only: false,
+        no_checklist: false,
         home: None,
         repo: None,
     };
@@ -62,6 +64,7 @@ fn parse_opts() -> Result<Opts, String> {
                 o.doc_bytes = val()?.parse().map_err(|e| format!("--doc-bytes: {e}"))?
             }
             "--seed-only" => o.seed_only = true,
+            "--no-checklist" => o.no_checklist = true,
             "--home" => o.home = Some(PathBuf::from(val()?)),
             "--repo" => o.repo = Some(PathBuf::from(val()?)),
             other => return Err(format!("unknown argument {other}")),
@@ -345,8 +348,10 @@ fn seed(mcp: &mut Mcp, o: &Opts) -> Seeded {
     let feature_id = f["meta"]["id"].as_str().expect("feature id").to_string();
     mcp.must(
         "set_track",
-        &json!({ "feature_id": feature_id, "proposed": ["checklist", "analyze"],
-                 "reasons": { "clarify": "spec is clear", "checklist": "touches data",
+        &json!({ "feature_id": feature_id,
+                 "proposed": if o.no_checklist { json!(["analyze"]) } else { json!(["checklist", "analyze"]) },
+                 "reasons": { "clarify": "spec is clear",
+                              "checklist": if o.no_checklist { "no security, API or data surface" } else { "touches data" },
                               "analyze": "3 user stories" },
                  "confirmed": true }),
     );
@@ -368,10 +373,12 @@ fn seed(mcp: &mut Mcp, o: &Opts) -> Seeded {
                      "markdown": format!("# {title}\n\n{}\n", filler(&format!("doc{i}"), o.doc_bytes)) }),
         );
     }
-    mcp.must(
-        "write_checklist",
-        &json!({ "feature_id": feature_id, "domain": "security", "markdown": checklist_markdown() }),
-    );
+    if !o.no_checklist {
+        mcp.must(
+            "write_checklist",
+            &json!({ "feature_id": feature_id, "domain": "security", "markdown": checklist_markdown() }),
+        );
+    }
     Seeded {
         feature_id,
         plan_id,
@@ -439,9 +446,6 @@ fn scenario(name: &str, s: &Seeded, tasks: usize) -> Vec<Step> {
             out.push(st("implement", "get_feature", &full));
         }
         out.push(st("implement", "complete_task", &t));
-    }
-    if optimized {
-        out.push(st("converge", "get_feature", &summary));
     }
     out.push(st("converge", "get_feature", &full));
     out.push(st("converge", "get_plan", &plan));
