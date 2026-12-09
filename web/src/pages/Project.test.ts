@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureSummary } from '../lib/generated/FeatureSummary';
 import { setLocale } from '../lib/i18n';
@@ -18,6 +18,45 @@ const feature: FeatureSummary = {
   proposal_pending: false,
   coverage: { uncovered: 0, planned: 0, claimed: 0, implemented: 0, verified: 0 },
 };
+
+const plan = (id: string, fixes: string[]) => ({
+  id,
+  project: 'shop',
+  title: `Title ${id}`,
+  tags: [],
+  created: null,
+  task_count: 1,
+  done_count: 0,
+  structured: true,
+  warnings_count: 0,
+  feature: null,
+  fixes,
+  tasks: [],
+});
+const open = [
+  {
+    id: 'PLAN-shop-021',
+    kind: 'fix',
+    title: 'Title PLAN-shop-021',
+    step: null,
+    done: 0,
+    total: 1,
+    last_activity: null,
+  },
+];
+function stubPlans() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const body = url.startsWith('/api/features')
+        ? [feature]
+        : url.startsWith('/api/resume')
+          ? { project: 'shop', open, selected: null, instructions: [] }
+          : [plan('PLAN-shop-007', []), plan('PLAN-shop-021', ['FEAT-shop-001/FR-001'])];
+      return new Response(JSON.stringify(body));
+    }),
+  );
+}
 
 afterEach(() => {
   cleanup();
@@ -42,48 +81,30 @@ describe('Project', () => {
     expect(container.querySelectorAll('.grid').length).toBe(1);
   });
 
-  it('shows the open work and groups plans without a spec', async () => {
+  it('overview shows the open work and the newest plans first', async () => {
     setLocale('en');
     location.hash = '#/project/shop';
-    const plan = (id: string, fixes: string[]) => ({
-      id,
-      project: 'shop',
-      title: `Title ${id}`,
-      tags: [],
-      created: null,
-      task_count: 1,
-      done_count: 0,
-      structured: true,
-      warnings_count: 0,
-      feature: null,
-      fixes,
-      tasks: [],
-    });
-    const open = [
-      {
-        id: 'PLAN-shop-021',
-        kind: 'fix',
-        title: 'Title PLAN-shop-021',
-        step: null,
-        done: 0,
-        total: 1,
-        last_activity: null,
-      },
-    ];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        const body = url.startsWith('/api/features')
-          ? [feature]
-          : url.startsWith('/api/resume')
-            ? { project: 'shop', open, selected: null, instructions: [] }
-            : [plan('PLAN-shop-021', ['FEAT-shop-001/FR-001']), plan('PLAN-shop-007', [])];
-        return new Response(JSON.stringify(body));
-      }),
-    );
+    stubPlans();
     const { container } = render(Project);
-    expect(await screen.findByText('No spec (1)')).toBeTruthy();
+    expect(await screen.findByText('Newest plans')).toBeTruthy();
     expect(container.querySelector('.open-work h2')!.textContent).toBe('In progress');
     expect(container.querySelector('.open-work li')!.textContent).toContain('PLAN-shop-021');
+    const rows = [...container.querySelectorAll('a.tr .id')].map((e) => e.textContent);
+    expect(rows).toEqual(['PLAN-shop-021', 'PLAN-shop-007']);
+  });
+
+  it('plans tab filters plans without a spec and by text', async () => {
+    setLocale('en');
+    location.hash = '#/project/shop/plans';
+    stubPlans();
+    const { container } = render(Project);
+    const noSpec = await screen.findByText('No spec (1)');
+    const ids = () => [...container.querySelectorAll('a.tr .id')].map((e) => e.textContent);
+    expect(ids()).toEqual(['PLAN-shop-021', 'PLAN-shop-007']);
+    await fireEvent.click(noSpec);
+    expect(ids()).toEqual(['PLAN-shop-007']);
+    await fireEvent.click(noSpec);
+    await fireEvent.input(container.querySelector('input.search')!, { target: { value: '021' } });
+    expect(ids()).toEqual(['PLAN-shop-021']);
   });
 });

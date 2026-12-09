@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Plan tables sort, newest first.** Every plan table opens with the newest plan on top (frontmatter date, then the id's number) and sorts by title, status or progress from the column headers or the sort menu; the choice is remembered per browser.
+- **Project page tabs have distinct jobs.** *Overview* is the project's state: plan and task counts, open work, the five newest plans and the topics the project covers (each opens on the knowledge map). *Plans* lists every plan with search and status / no-spec filters. *Features* lists the specs.
+- **Knowledge map rebuilt.** The force-directed graph of every plan is replaced by two views scoped to a project: *By topic* (one card per topic with its plans, newest first, and task progress) and *Linked plans* (only plans that declare `depends_on` / `extends` / `relates_to`, drawn as small dependency diagrams). Plans with no link are counted, not drawn. `d3-force` is no longer a dependency.
+- **Flow diagram fits the page.** The plan Flow tab follows the diagram-design rules: orthogonal connectors with rounded elbows, one attach point per connector, flat boxes, the accent kept for the critical path. It runs left to right while the waves fit and otherwise top to bottom, splitting a wide wave over several lines under one label, so it reads by scrolling the page instead of a horizontal scrollbar; a switch forces either direction.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

@@ -55,7 +55,7 @@
   const doneTotal = $derived(plans.reduce((n, p) => n + p.done_count, 0));
   const running = $derived(runningCount($activity));
   const live = $derived(new Set($activity.filter((a) => a.agents.length).map((a) => a.plan_id)));
-  const allPlans = $derived(liveFirst(plans, $activity));
+  const allPlans = $derived(plans);
 </script>
 
 <div class="page">

@@ -11,6 +11,7 @@ describe('layoutFlow', () => {
   it('empty_plan', () => {
     expect(layoutFlow([])).toEqual({
       waves: 0,
+      waveGroup: [],
       nodes: [],
       edges: [],
       independent: [],
@@ -108,5 +109,23 @@ describe('layoutFlow', () => {
     const l = layoutFlow([t('T1'), t('T2', 'T1'), t('T3', 'T1'), t('T4', 'T2', 'T3')]);
     expect(lineage(l, 'T2')).toEqual(new Set(['T1', 'T2', 'T4']));
     expect(lineage(l, 'T4')).toEqual(new Set(['T1', 'T2', 'T3', 'T4']));
+  });
+});
+
+describe('layoutFlow maxPerWave', () => {
+  it('splits a wide wave into lines of one group and routes through them', () => {
+    const tasks = [
+      { id: 'A', depends_on: [] },
+      ...['B', 'C', 'D'].map((id) => ({ id, depends_on: ['A'] })),
+      { id: 'E', depends_on: ['B', 'C', 'D'] },
+    ];
+    const l = layoutFlow(tasks, { maxPerWave: 2 });
+    expect(l.waves).toBe(4);
+    expect(l.waveGroup).toEqual([1, 2, 2, 3]);
+    const at = Object.fromEntries(l.nodes.map((n) => [n.id, [n.wave, n.group]]));
+    expect(at).toEqual({ A: [1, 1], B: [2, 2], C: [2, 2], D: [3, 2], E: [4, 3] });
+    // A → D passes the first line through a slot; the critical path still counts groups.
+    expect(l.edges.find((e) => e.from === 'A' && e.to === 'D')!.via).toHaveLength(1);
+    expect(l.nodes.filter((n) => n.critical).map((n) => n.id)).toEqual(['A', 'B', 'E']);
   });
 });
