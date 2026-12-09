@@ -49,7 +49,7 @@ While Claude works, Plan Atlas shows which task is in progress and what each sub
 - [Claude Code integration](#claude-code-integration)
 - [Configuration](#configuration)
 - [Plan format](#plan-format)
-- [Benchmarks](#benchmarks)
+- [Showcase](#showcase)
 - [Architecture](#architecture)
 - [Security and privacy](#security-and-privacy)
 - [Contributing](#contributing)
@@ -399,49 +399,29 @@ changes:
 
 </details>
 
-## Benchmarks
+## Showcase
 
-Measured 2026-12-09; the full data, scoring code and commands to reproduce them are in [`docs/benchmarks/`](docs/benchmarks/).
+Spec Kit and Plan Atlas on the same feature, used the way a person would use each, in Claude Code with Claude Opus 5.5 (measured 2026-12-09, 2 runs each). Plan Atlas adapts Spec Kit's workflow; the difference is that with Spec Kit you type every command, and with Plan Atlas you send the request once and it runs the steps.
 
-### Plan Atlas against a plain session, Spec Kit and superpowers
+**The feature:** a shopping cart, discount coupons and checkout for a small Python library ([`bench/showcase/request.md`](bench/showcase/request.md)). The request fixes the API but leaves 8 business rules open (case-insensitive codes, rounding, expiry boundary, when stock is checked, ...). A simulated product owner holds the answers and gives them only when the agent asks.
 
-Every run gets the same input: a copy of the same small Python repository ([`bench/compare/fixture`](bench/compare/fixture)), the same feature request ([`bench/compare/request.md`](bench/compare/request.md)) and the same instruction to work to the end without asking. The only difference is one sentence naming the method, and each method is installed into the run's repository only. Runs happen inside Claude Code: 6 of Plan Atlas and 2 of each other method, per model.
-
-**Completeness** (out of 100): 21 hidden acceptance tests the agent never sees (50 points), how many of 10 deliberately broken implementations the agent's own tests catch (25), the agent's own test suite passing (10), and a written spec, plan and task list (15). **Overall** = 0.6 × completeness + 0.4 × token efficiency (completeness per weighted token, relative to the best method).
-
-| method | Opus 5.5: completeness | Opus 5.5: cost | DeepSeek V4.1 Flash: completeness | DeepSeek: weighted tokens | overall (Opus / DeepSeek) |
-|---|---:|---:|---:|---:|---:|
-| plain Claude Code | 85.0 | $0.25 | 83.8 | 66,933 | 91.0 / 90.2 |
-| Spec Kit 1.4.10 | 100.0 | $0.86 | 100.0 | 257,738 | 72.7 / 72.4 |
-| Plan Atlas | 100.0 | $1.00 | 100.0 | 355,865 | 69.5 / 69.0 |
-| superpowers 7.0.2 | 96.2 | $0.93 | 98.8 | 437,202 | 68.8 / 66.5 |
-
-Medians. Weighted tokens = input + 1.25 × cache write + 0.1 × cache read + 5 × output.
-
-- Every run passed all 21 hidden tests: on a small, precise request the model alone gets the behavior right, and a plain session is by far the cheapest.
-- Spec Kit scored 100 in every run and Plan Atlas in all but one (97.5, its tests missed one broken version): a spec, plan and task list, and tests that caught the broken versions. superpowers missed one or two broken versions in three of four runs.
-- Plan Atlas ranks third on both models. It takes the most turns of the workflows (Opus 35–50, DeepSeek 52–72), which is what drives its cost. What it adds and this benchmark does not score: evidence-based coverage, resuming across sessions, and the web app. Details and limits: [compare-methods](docs/benchmarks/2026-12-compare-methods.md).
-
-### Fewer tokens in this release
-
-Two changes: read-only steps read a compact plan once and `record_converge` returns a summary, and the write tools (`create_feature`, `update_spec`, `set_track`, `write_doc`, `write_checklist`) answer with a summary instead of the whole feature.
-
-The whole workflow from a feature request (same input as above), Plan Atlas before and after these changes, medians:
-
-| model | Plan Atlas tool output | weighted tokens | cost |
-|---|---:|---:|---:|
-| Claude Opus 5.5 | 59,262 → 19,744 B (−67%) | 349,584 → 284,329 (−19%) | $1.25 → $1.00 (−20%) |
-| DeepSeek V4.1 Flash | 157,386 → 57,678 B (−63%) | 505,189 → 355,865 (−30%) | – |
-
-Every run kept all 21 hidden tests passing. The compact reads alone, on a seeded feature (analyze → implement 3 tasks → one converge round, 3 runs each), also tried with OpenAI gpt-5 through a small agent loop over the same tools and skills:
-
-| model | Plan Atlas tool output | weighted tokens |
+| | Spec Kit (`/speckit-specify` … `/speckit-converge`, 10 commands) | Plan Atlas (one request) |
 |---|---:|---:|
-| Claude Opus 5.5 | −33% | −8% |
-| DeepSeek V4.1 Flash | −26% | −11% |
-| OpenAI gpt-5 | −4% | +4% (noise) |
+| messages you type | 20 / 23 | **3 / 8** |
+| cost | $6.32 / $5.66 | **$1.65 / $2.44** |
+| time | 19.1 / 20.8 min | **4.7 / 7.4 min** |
+| hidden tests, stated behavior | 19/19, 19/19 | 19/19, 19/19 |
+| hidden tests, rules a question had to settle | 8/9, 8/9 | 7/9, 8/9 |
+| broken versions caught by the agent's tests | 7/12, 8/12 | 5/12, 8/12 |
+| completeness (out of 100) | 87.8 / 89.9 | 81.8 / 89.9 |
 
-Replaying the tool calls of the whole workflow on a 20-task feature: 102,509 → 68,489 estimated tokens for the write summaries, and −91% against the workflow before the first token diet (0.4.0). Details: [token diet](docs/benchmarks/2026-12-token-diet.md).
+Run 1 / run 2. Both wrote a spec, plan and task list and passed their own tests.
+
+- **Same result on what was asked, at about a third of the cost and time.** Plan Atlas picks the optional steps from the request (it ran a checklist in one run and analyze in the other) instead of running all of them. It also collects the open points as assumptions in the spec and confirms them in one message, where Spec Kit's clarify asks one question per turn, and it works in one continuous flow instead of ten commands that each re-read the conversation.
+- **The trade-off:** batching the questions only covers the gaps the agent notices. In one run Plan Atlas left two open rules unasked, and its tests caught fewer broken versions. That is where its lower score in run 1 comes from.
+- Two runs each: the difference in completeness is within the spread, while the 3–4× difference in cost, time and typing held in both runs.
+
+Full method, per-run process and how to reproduce it: [showcase](docs/benchmarks/2026-12-showcase-speckit-vs-plan-atlas.md). Earlier measurements (comparison with a plain session and superpowers, token use per release) are in [`docs/benchmarks/`](docs/benchmarks/).
 
 ## Architecture
 

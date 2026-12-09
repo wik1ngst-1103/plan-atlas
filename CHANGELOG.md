@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/showcase-bench.py` and `bench/showcase/`: Spec Kit and Plan Atlas on one feature with 8 open business rules, driven the way a person uses each (every Spec Kit command typed; one request to Plan Atlas) with a simulated product owner who answers only what is asked; scored with hidden acceptance tests and 12 mutants. Results in `docs/benchmarks/2026-12-showcase-speckit-vs-plan-atlas.md`; the README's Benchmarks section is now this showcase.
+
 ## [0.7.0] - 2026-12-09
 
 ### Changed
