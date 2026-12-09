@@ -1,8 +1,8 @@
 # Four ways to build the same feature: plain, Spec Kit, superpowers, Plan Atlas
 
-Measured 2026-12-09 with `scripts/compare-bench.sh`, 2 runs per method and model.
-Plan Atlas is this branch (token diet round 3); Spec Kit is `specify-cli` 1.4.10.dev0;
-superpowers is plugin 7.0.2; Claude Code 2.1.340.
+Measured 2026-12-09 with `scripts/compare-bench.sh`: 6 runs of Plan Atlas and 2 runs of each
+other method, per model. Plan Atlas is commit `379f475` (the version to be released as 0.7.0);
+Spec Kit is `specify-cli` 1.4.10.dev0; superpowers is plugin 7.0.2; Claude Code 2.1.340.
 
 ## Same input for every run
 
@@ -48,12 +48,12 @@ completeness + 0.4 × efficiency relative to the most efficient method of the sa
 
 ## Results: Claude Opus 5.5
 
-| rank | method | completeness | cost USD | weighted tokens | minutes | points per $ | overall |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | plain | 85.0 | 0.25 | 57,175 | 0.8 | 342.0 | 91.0 |
-| 2 | Spec Kit | 100.0 | 0.86 | 212,420 | 2.2 | 116.6 | 72.7 |
-| 3 | superpowers | 96.2 | 0.93 | 233,749 | 2.4 | 103.3 | 68.8 |
-| 4 | Plan Atlas | 100.0 | 1.25 | 349,584 | 2.4 | 79.8 | 67.7 |
+| rank | method | completeness | cost USD | weighted tokens | minutes | turns | points per $ | overall |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | plain | 85.0 | 0.25 | 57,175 | 0.8 | 6.5 | 342.0 | 91.0 |
+| 2 | Spec Kit | 100.0 | 0.86 | 212,420 | 2.2 | 27 | 116.6 | 72.7 |
+| 3 | Plan Atlas | 100.0 | 1.00 | 284,329 | 2.2 | 46 | 99.7 | 69.5 |
+| 4 | superpowers | 96.2 | 0.93 | 233,749 | 2.4 | 24.5 | 103.3 | 68.8 |
 
 | method | run | cost USD | input | cache write | cache read | output | turns | min | hidden tests | mutants killed | own suite | spec/plan/tasks | completeness |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|
@@ -63,17 +63,21 @@ completeness + 0.4 × efficiency relative to the most efficient method of the sa
 | Spec Kit | 2 | 0.87 | 32 | 51,696 | 666,834 | 16,355 | 31 | 2.3 | 21/21 | 10/10 | pass | SPT | 100.0 |
 | superpowers | 1 | 0.90 | 40 | 61,654 | 738,471 | 15,650 | 23 | 2.3 | 21/21 | 8/10 | pass | SPT | 95.0 |
 | superpowers | 2 | 0.96 | 36 | 68,869 | 665,903 | 17,116 | 26 | 2.5 | 21/21 | 9/10 | pass | SPT | 97.5 |
-| Plan Atlas | 1 | 1.23 | 54 | 72,719 | 1,547,051 | 17,002 | 47 | 2.4 | 21/21 | 10/10 | pass | SPT | 100.0 |
-| Plan Atlas | 2 | 1.28 | 64 | 68,788 | 2,020,319 | 16,084 | 48 | 2.4 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 1 | 1.09 | 62 | 56,963 | 1,558,994 | 16,263 | 50 | 2.4 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 2 | 1.11 | 68 | 55,208 | 1,744,139 | 15,986 | 48 | 2.4 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 3 | 0.96 | 58 | 52,149 | 1,384,641 | 13,452 | 43 | 2.0 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 4 | 1.04 | 60 | 53,464 | 1,542,446 | 15,311 | 46 | 2.3 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 5 | 0.74 | 34 | 44,373 | 737,082 | 11,986 | 35 | 1.6 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 6 | 0.96 | 52 | 52,882 | 1,235,464 | 14,575 | 46 | 2.1 | 21/21 | 10/10 | pass | SPT | 100.0 |
 
 ## Results: DeepSeek V4.1 Flash
 
-| rank | method | completeness | weighted tokens | minutes | points per 1M weighted tokens | overall |
-|---:|---|---:|---:|---:|---:|---:|
-| 1 | plain | 83.8 | 66,933 | 0.5 | 1,251.3 | 90.2 |
-| 2 | Spec Kit | 100.0 | 257,738 | 1.6 | 388.0 | 72.4 |
-| 3 | superpowers | 98.8 | 437,202 | 2.6 | 225.9 | 66.5 |
-| 4 | Plan Atlas | 100.0 | 505,189 | 2.1 | 197.9 | 66.3 |
+| rank | method | completeness | weighted tokens | minutes | turns | points per 1M weighted tokens | overall |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | plain | 83.8 | 66,933 | 0.5 | 12.5 | 1,251.3 | 90.2 |
+| 2 | Spec Kit | 100.0 | 257,738 | 1.6 | 45 | 388.0 | 72.4 |
+| 3 | Plan Atlas | 100.0 | 355,865 | 2.1 | 61 | 281.0 | 69.0 |
+| 4 | superpowers | 98.8 | 437,202 | 2.6 | 54.5 | 225.9 | 66.5 |
 
 | method | run | input | cache read | output | turns | min | hidden tests | mutants killed | own suite | spec/plan/tasks | completeness |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|
@@ -83,25 +87,29 @@ completeness + 0.4 × efficiency relative to the most efficient method of the sa
 | Spec Kit | 2 | 48,506 | 1,184,128 | 19,261 | 47 | 1.5 | 21/21 | 10/10 | pass | SPT | 100.0 |
 | superpowers | 1 | 67,600 | 1,865,344 | 26,192 | 52 | 2.4 | 21/21 | 9/10 | pass | SPT | 97.5 |
 | superpowers | 2 | 89,976 | 2,323,584 | 33,395 | 57 | 2.9 | 21/21 | 10/10 | pass | SPT | 100.0 |
-| Plan Atlas | 1 | 77,318 | 2,681,088 | 24,274 | 70 | 2.1 | 21/21 | 10/10 | pass | SPT | 100.0 |
-| Plan Atlas | 2 | 86,091 | 3,446,400 | 22,570 | 71 | 2.1 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 1 | 55,495 | 1,581,184 | 19,844 | 54 | 1.7 | 21/21 | 9/10 | pass | SPT | 97.5 |
+| Plan Atlas | 2 | 48,206 | 1,499,008 | 21,953 | 55 | 1.9 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 3 | 55,211 | 2,147,200 | 25,793 | 72 | 2.4 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 4 | 51,997 | 1,616,256 | 18,712 | 52 | 1.8 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 5 | 61,955 | 2,965,888 | 38,922 | 67 | 3.4 | 21/21 | 10/10 | pass | SPT | 100.0 |
+| Plan Atlas | 6 | 63,592 | 2,307,712 | 24,892 | 72 | 2.2 | 21/21 | 10/10 | pass | SPT | 100.0 |
 
 DeepSeek reports no cache writes; no price is applied to it.
 
 ## What the numbers say
 
-- **Every method delivered working code.** All 16 runs passed all 21 hidden acceptance
-  tests. On a small, precisely written request the model alone gets the behavior right.
-- **The workflows buy documentation and test discipline, at 3.7–7.5× the weighted tokens of a plain
-  run.** Spec Kit and Plan Atlas scored 100 in all four runs: a spec, plan and task list, and
-  tests that caught every mutant. superpowers missed 1–2 mutants in three of four runs. Plain
-  runs wrote good tests (9–10 mutants) but no written trail.
-- **Plan Atlas is the most expensive of the four** here: 1.45× Spec Kit's cost on Opus and
-  about 2× its weighted tokens on DeepSeek. Its runs take 47–71 turns against 23–47 for
-  Spec Kit; each turn re-reads the conversation from cache, so the number of turns, not the
-  size of any one tool result, drives the bill. Within Plan Atlas the largest results are
-  the write tools (`write_doc`, `set_track`, `update_spec`, `create_feature`), which return
-  the whole feature: the next token diet round.
+- **Every method delivered working code.** All 24 runs passed all 21 hidden acceptance tests.
+  On a small, precisely written request the model alone gets the behavior right, and a plain
+  session is by far the cheapest.
+- **The workflows buy documentation and test discipline, at 3.7–6.5× the weighted tokens of
+  a plain run.** Spec Kit scored 100 in all 4 runs and Plan Atlas in 11 of 12 (one 97.5: its
+  own tests missed one broken version): a spec, plan and task list, and tests that caught the
+  broken versions. superpowers missed 1–2 broken versions in three of four runs. Plain runs
+  wrote good tests (9–10 mutants) but no written trail.
+- **Plan Atlas ranks third on both models**, between Spec Kit and superpowers: on Opus it
+  costs $1.00 against $0.86 for Spec Kit and $0.93 for superpowers. It takes the most turns
+  of the workflows (Opus 35–50, DeepSeek 52–72), and each turn re-reads the conversation from
+  cache, so the number of turns is now what drives its cost.
 - **What this benchmark does not score:** Plan Atlas's evidence and coverage tracking (which
   requirement is verified by which check), resuming work across sessions, the web app, or a
   large or ambiguous request where a spec and a plan pay for themselves. A one-file feature
@@ -120,22 +128,3 @@ DEEPSEEK_API_KEY=... scripts/compare-bench.sh --provider deepseek --model deepse
 Each run keeps the repository and Plan Atlas home it produced in `<out>/<method>-<run>-work/`
 and its transcript in `<out>/<method>-<run>.jsonl`; `bench/compare/report.py` rebuilds the
 report and `bench/compare/score.py` rescores a kept repository.
-
-## Update: Plan Atlas after token diet round 4
-
-The tables above are Plan Atlas with round 3. Round 4 (summary results of the write tools,
-see `2026-12-token-diet.md`) was measured on the same input with the same script, 6 runs on
-Opus and 3 on DeepSeek, all passing 21/21 hidden tests. Ranked again with the other methods'
-runs above (overall = 0.6 × completeness + 0.4 × efficiency relative to plain):
-
-| model | method | completeness | cost USD | weighted tokens | points per $ | overall | rank |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Opus 5.5 | Spec Kit | 100.0 | 0.86 | 212,420 | 116.6 | 72.7 | 2 |
-| Opus 5.5 | **Plan Atlas, round 4** | 100.0 | 0.99 | 278,141 | 100.6 | 69.7 | **3** (was 4) |
-| Opus 5.5 | superpowers | 96.2 | 0.93 | 233,749 | 103.3 | 68.8 | 4 |
-| DeepSeek V4.1 Flash | Spec Kit | 100.0 | – | 257,738 | – | 72.4 | 2 |
-| DeepSeek V4.1 Flash | **Plan Atlas, round 4** | 100.0 | – | 312,833 | – | 70.2 | **3** (was 4) |
-| DeepSeek V4.1 Flash | superpowers | 98.8 | – | 437,202 | – | 66.5 | 4 |
-
-Plain stays first on both (91.0 / 90.2). The round-4 runs were a separate batch on the same
-day; run-to-run spread on Opus was $0.92–1.11.
