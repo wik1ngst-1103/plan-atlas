@@ -49,6 +49,7 @@ Trong lúc Claude làm việc, Plan Atlas cho biết việc nào đang được 
 - [Tích hợp Claude Code](#tích-hợp-claude-code)
 - [Cấu hình](#cấu-hình)
 - [Định dạng plan](#định-dạng-plan)
+- [Benchmark](#benchmark)
 - [Kiến trúc](#kiến-trúc)
 - [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư)
 - [Đóng góp](#đóng-góp)
@@ -397,6 +398,48 @@ changes:
 ```
 
 </details>
+
+## Benchmark
+
+Đo ngày 09-12-2026; dữ liệu đầy đủ, mã chấm điểm và lệnh để chạy lại nằm trong [`docs/benchmarks/`](docs/benchmarks/).
+
+### Plan Atlas so với chạy thường, Spec Kit và superpowers
+
+Mọi lượt chạy có cùng đầu vào: bản sao của cùng một repo Python nhỏ ([`bench/compare/fixture`](bench/compare/fixture)), cùng yêu cầu tính năng ([`bench/compare/request.md`](bench/compare/request.md)) và cùng lời dặn làm đến hết, không hỏi lại. Khác biệt duy nhất là một câu chỉ định cách làm, và mỗi cách chỉ được cài vào repo của chính lượt chạy đó. Mỗi cách chạy 2 lần trên mỗi model, trong Claude Code.
+
+**Độ hoàn thiện** (trên 100): 21 test chấp nhận ẩn mà agent không thấy (50 điểm), số bản cài đặt cố tình sai trong 10 bản bị test của agent bắt được (25), bộ test của agent chạy đạt (10), và có spec, plan, danh sách task viết ra (15). **Điểm tổng** = 0,6 × độ hoàn thiện + 0,4 × hiệu quả token (độ hoàn thiện trên mỗi token quy đổi, so với cách tốt nhất).
+
+| cách làm | Opus 5.5: hoàn thiện | Opus 5.5: chi phí | DeepSeek V4.1 Flash: hoàn thiện | DeepSeek: token quy đổi | điểm tổng (Opus / DeepSeek) |
+|---|---:|---:|---:|---:|---:|
+| Claude Code chạy thường | 85,0 | $0,25 | 83,8 | 66.933 | 91,0 / 90,2 |
+| Spec Kit 1.4.10 | 100,0 | $0,86 | 100,0 | 257.738 | 72,7 / 72,4 |
+| superpowers 7.0.2 | 96,2 | $0,93 | 98,8 | 437.202 | 68,8 / 66,5 |
+| Plan Atlas | 100,0 | $0,99 | 100,0 | 312.833 | 69,7 / 70,2 |
+
+Trung vị của 2 lượt (Plan Atlas: 6 lượt trên Opus, 3 trên DeepSeek, đã có bản tóm tắt của tool ghi ở vòng 4). Token quy đổi = input + 1,25 × cache write + 0,1 × cache read + 5 × output.
+
+- Mọi lượt đều đạt đủ 21 test ẩn: với yêu cầu nhỏ và rõ, chỉ riêng model đã làm đúng hành vi, và chạy thường rẻ hơn hẳn.
+- Spec Kit đạt 100 ở mọi lượt, Plan Atlas ở mọi lượt trừ một (97,5, test của nó bỏ sót một bản sai): có spec, plan, danh sách task, và test bắt được các bản sai; superpowers bỏ sót một hoặc hai bản sai ở ba trong bốn lượt.
+- Plan Atlas xếp thứ ba, sau Spec Kit, với $0,99 trên Opus: các tool ghi không còn trả lại cả feature (vòng 4 bên dưới), giảm từ $1,25. Nó vẫn cần nhiều lượt trao đổi hơn Spec Kit (43–72 so với 23–47). Những gì nó thêm vào mà benchmark này không chấm: độ phủ dựa trên bằng chứng, làm tiếp qua nhiều session, và ứng dụng web. Chi tiết và giới hạn: [compare-methods](docs/benchmarks/2026-12-compare-methods.md).
+
+### Giảm token (bản này)
+
+Các bước chỉ đọc đọc plan dạng gọn một lần, và `record_converge` trả về bản tóm tắt. Cùng một tính năng seed sẵn (analyze → implement 3 task → một vòng converge), main so với nhánh này, mỗi bên 3 lượt; mọi lượt đều làm xong.
+
+| model | output của tool Plan Atlas | token quy đổi | chi phí |
+|---|---:|---:|---:|
+| Claude Opus 5.5 (Claude Code) | −33% | −8% | $1,155 → $1,012 (−12%) |
+| DeepSeek V4.1 Flash (Claude Code) | −26% | −11% | – |
+| OpenAI gpt-5 (vòng agent tối giản, cùng tool và skill) | −4% | +4% (nhiễu) | – |
+
+Tool ghi trả về bản tóm tắt (vòng 4): cả quy trình từ một yêu cầu tính năng, cùng đầu vào như trên.
+
+| model | output của tool Plan Atlas | token quy đổi | chi phí |
+|---|---:|---:|---:|
+| Claude Opus 5.5 | −67% | −20% | $1,254 → $0,994 (−21%) |
+| DeepSeek V4.1 Flash | −62% | −40% | – |
+
+Phát lại các lời gọi tool của cả quy trình trên một tính năng 20 task: 108.702 → 72.254 token ước tính (−34%), và −91% so với quy trình trước đợt giảm token đầu tiên. Chi tiết: [token diet](docs/benchmarks/2026-12-token-diet.md).
 
 ## Kiến trúc
 

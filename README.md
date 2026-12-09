@@ -49,6 +49,7 @@ While Claude works, Plan Atlas shows which task is in progress and what each sub
 - [Claude Code integration](#claude-code-integration)
 - [Configuration](#configuration)
 - [Plan format](#plan-format)
+- [Benchmarks](#benchmarks)
 - [Architecture](#architecture)
 - [Security and privacy](#security-and-privacy)
 - [Contributing](#contributing)
@@ -397,6 +398,48 @@ changes:
 ```
 
 </details>
+
+## Benchmarks
+
+Measured 2026-12-09; the full data, scoring code and commands to reproduce them are in [`docs/benchmarks/`](docs/benchmarks/).
+
+### Plan Atlas against a plain session, Spec Kit and superpowers
+
+Every run gets the same input: a copy of the same small Python repository ([`bench/compare/fixture`](bench/compare/fixture)), the same feature request ([`bench/compare/request.md`](bench/compare/request.md)) and the same instruction to work to the end without asking. The only difference is one sentence naming the method, and each method is installed into the run's repository only. Two runs per method and model, inside Claude Code.
+
+**Completeness** (out of 100): 21 hidden acceptance tests the agent never sees (50 points), how many of 10 deliberately broken implementations the agent's own tests catch (25), the agent's own test suite passing (10), and a written spec, plan and task list (15). **Overall** = 0.6 × completeness + 0.4 × token efficiency (completeness per weighted token, relative to the best method).
+
+| method | Opus 5.5: completeness | Opus 5.5: cost | DeepSeek V4.1 Flash: completeness | DeepSeek: weighted tokens | overall (Opus / DeepSeek) |
+|---|---:|---:|---:|---:|---:|
+| plain Claude Code | 85.0 | $0.25 | 83.8 | 66,933 | 91.0 / 90.2 |
+| Spec Kit 1.4.10 | 100.0 | $0.86 | 100.0 | 257,738 | 72.7 / 72.4 |
+| superpowers 7.0.2 | 96.2 | $0.93 | 98.8 | 437,202 | 68.8 / 66.5 |
+| Plan Atlas | 100.0 | $0.99 | 100.0 | 312,833 | 69.7 / 70.2 |
+
+Medians of 2 runs (Plan Atlas: 6 runs on Opus, 3 on DeepSeek, with the round-4 write summaries). Weighted tokens = input + 1.25 × cache write + 0.1 × cache read + 5 × output.
+
+- Every run passed all 21 hidden tests: on a small, precise request the model alone gets the behavior right, and a plain session is by far the cheapest.
+- Spec Kit scored 100 in every run and Plan Atlas in all but one (97.5, its tests missed one broken version): a spec, plan and task list, and tests that caught the broken versions; superpowers missed one or two broken versions in three of four runs.
+- Plan Atlas ranks third, after Spec Kit, at $0.99 on Opus: the write tools no longer echo the whole feature back (round 4 below), which cut it from $1.25. It still takes more turns than Spec Kit (43–72 against 23–47). What it adds and this benchmark does not score: evidence-based coverage, resuming across sessions, and the web app. Details and limits: [compare-methods](docs/benchmarks/2026-12-compare-methods.md).
+
+### Token diet (this release)
+
+Read-only steps read a compact plan once, and `record_converge` returns a summary. Same seeded feature (analyze → implement 3 tasks → one converge round), main against this branch, 3 runs each; every run finished the work.
+
+| model | Plan Atlas tool output | weighted tokens | cost |
+|---|---:|---:|---:|
+| Claude Opus 5.5 (Claude Code) | −33% | −8% | $1.155 → $1.012 (−12%) |
+| DeepSeek V4.1 Flash (Claude Code) | −26% | −11% | – |
+| OpenAI gpt-5 (small agent loop, same tools and skills) | −4% | +4% (noise) | – |
+
+Write tools answer with a summary (round 4): the whole workflow from a feature request, same input as above.
+
+| model | Plan Atlas tool output | weighted tokens | cost |
+|---|---:|---:|---:|
+| Claude Opus 5.5 | −67% | −20% | $1.254 → $0.994 (−21%) |
+| DeepSeek V4.1 Flash | −62% | −40% | – |
+
+Replaying the tool calls of the whole workflow on a 20-task feature: 108,702 → 72,254 estimated tokens (−34%), and −91% against the workflow before the first token diet. Details: [token diet](docs/benchmarks/2026-12-token-diet.md).
 
 ## Architecture
 
