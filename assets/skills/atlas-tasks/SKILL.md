@@ -11,7 +11,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Inputs
 
-`mcp__plan-atlas__get_feature` (`feature_id`, `view: "summary"`) → `feature.spec` (stories with priority, FR/SC ids and text), `feature.docs` (paths only), and `plan` (its id and task list). Read the design docs you need (`data-model.md`, `contracts/*.md`, `research.md`) with `mcp__plan-atlas__get_doc` (`feature_id`, `path`) and the full plan with `get_plan`.
+`mcp__plan-atlas__get_feature` (`feature_id`, `view: "summary"`) → `feature.spec` (stories with priority, FR/SC ids and text), `feature.docs` (paths only), and `plan` (its id and task list). Read the design docs you need (`data-model.md`, `contracts/*.md`, `research.md`) with `mcp__plan-atlas__get_doc` (`feature_id`, `path`) and the full plan with `get_plan` (default full view: you rewrite the whole plan with `update_plan`).
 
 ## Write the tasks
 
@@ -38,7 +38,7 @@ Order: setup → foundational (blocks every story) → one group per user story 
 ## Tool calls
 
 1. Rebuild the full plan Markdown (frontmatter and sections 01–05 unchanged), put the tasks under `## 04. Task Breakdown`, and save with `mcp__plan-atlas__update_plan` (`plan_id`, `markdown`). Fix any `warnings` with another `update_plan`.
-2. Re-check the analyze signal: if there are more than 15 tasks and `analyze` is not in `feature.meta.track.proposed`, call `mcp__plan-atlas__set_track` with `proposed` = the current steps plus `"analyze"`, `reasons` = the existing `feature.meta.track.reasons` with `analyze` set to `"<N> tasks"` (`set_track` replaces the whole map, so keep the clarify and checklist reasons), and `confirmed: false`. Ask the user; on a yes call `set_track` again with `confirmed: true`. Do not continue until the track is confirmed again.
+2. Re-check the analyze signal: if there are more than 15 tasks and `analyze` is not in `feature.meta.track.proposed`, call `mcp__plan-atlas__set_track` with `proposed` = the current steps plus `"analyze"`, `reasons` = the existing `feature.meta.track.reasons` with `analyze` set to `"<N> tasks"` (`set_track` replaces the whole map, so keep the clarify and checklist reasons), `confirmed: false` and `view: "summary"`. Ask the user; on a yes call `set_track` again with `confirmed: true`. Do not continue until the track is confirmed again.
 
 ## Exit and next
 

@@ -24,7 +24,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 4. After each accepted answer:
    - add `- Q: <question> → A: <answer>` under `## Clarifications` / `### Session YYYY-MM-DD` (today's date; create the headings if missing, reuse today's session if it exists);
    - apply the answer to the right section (requirement, story, edge case, entity, success criterion) and remove the marker it resolves; replace contradicted text instead of adding a duplicate;
-   - save the full spec Markdown with `mcp__plan-atlas__update_spec` (`feature_id`, `spec_markdown`) — save after every answer so nothing is lost.
+   - save the full spec Markdown with `mcp__plan-atlas__update_spec` (`feature_id`, `spec_markdown`, `view: "summary"`) — save after every answer so nothing is lost.
 5. Stop when every critical ambiguity is resolved, the user says done, or 5 questions were asked.
 
 ## Output

@@ -16,8 +16,8 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 ## Steps
 
 1. Read the spec (`feature.spec`), the codebase, and the constitution (`mcp__plan-atlas__get_constitution`). Note every constitution principle the design must satisfy; justify any violation in section 03.
-2. Research unknowns (libraries, patterns, integrations). For each decision record: Decision, Rationale, Alternatives considered. Save with `mcp__plan-atlas__write_doc` (`feature_id`, `path: "research.md"`, `markdown`, `step: "plan"`).
-3. As needed, save more design docs with `write_doc` and `step: "plan"`:
+2. Research unknowns (libraries, patterns, integrations). For each decision record: Decision, Rationale, Alternatives considered. Save with `mcp__plan-atlas__write_doc` (`feature_id`, `path: "research.md"`, `markdown`, `step: "plan"`, `view: "summary"`).
+3. As needed, save more design docs with `write_doc`, `step: "plan"` and `view: "summary"`:
    - `data-model.md` — entities, fields, relations, validation rules, state transitions (from Key Entities);
    - `contracts/<name>.md` — one per interface (API endpoint, CLI command, event, MCP tool), `<name>` matching `[a-z0-9][a-z0-9-]*`;
    - `quickstart.md` — how to run and check the feature end to end.

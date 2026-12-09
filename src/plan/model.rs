@@ -145,3 +145,28 @@ pub struct Plan {
     pub content_hash: String,
     pub warnings: Vec<Warning>,
 }
+
+impl Plan {
+    /// The same plan without the text it carries twice: each `### TASK-NNN`
+    /// section under `04. Task Breakdown` keeps its heading but loses its
+    /// body, which is also in `tasks[].body_md` (with the metadata parsed).
+    /// Only sections whose task was parsed lose their body.
+    #[must_use]
+    pub fn compact(mut self) -> Plan {
+        let tasks = &self.tasks;
+        for s in self
+            .sections
+            .iter_mut()
+            .filter(|s| s.level == 2 && super::parse::is_task_section(&s.title))
+        {
+            for c in &mut s.children {
+                let parsed = super::parse::parse_task_heading(&c.title)
+                    .is_some_and(|(id, _)| tasks.iter().any(|t| t.id == id));
+                if parsed {
+                    c.body_md.clear();
+                }
+            }
+        }
+        self
+    }
+}

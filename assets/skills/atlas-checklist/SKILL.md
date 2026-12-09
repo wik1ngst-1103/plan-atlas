@@ -13,7 +13,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Inputs
 
-`mcp__plan-atlas__get_feature` (`feature_id`) → `feature.spec` (stories, FR/SC, sections), `feature.checklists` (existing items), `plan`, and `feature.meta.track.reasons.checklist` (which domains were meant). Ask the user about focus or depth only if the domains are unclear (at most 3 short questions).
+`mcp__plan-atlas__get_feature` (`feature_id`, `view: "compact"`) → `feature.spec` (stories, FR/SC, sections), `feature.checklists` (existing items), `plan`, and `feature.meta.track.reasons.checklist` (which domains were meant). Ask the user about focus or depth only if the domains are unclear (at most 3 short questions).
 
 ## Item format
 
@@ -33,7 +33,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Tool call
 
-`mcp__plan-atlas__write_checklist` (`feature_id`, `domain`, `markdown`) for each domain. Items are appended to `checklists/<domain>.md` and renumbered after the existing ones; existing items are never removed or ticked. Generate every item unchecked.
+`mcp__plan-atlas__write_checklist` (`feature_id`, `domain`, `markdown`, `view: "summary"`) for each domain. Items are appended to `checklists/<domain>.md` and renumbered after the existing ones; existing items are never removed or ticked. Generate every item unchecked.
 
 ## Exit and next
 

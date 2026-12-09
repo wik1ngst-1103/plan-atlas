@@ -11,7 +11,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Preconditions
 
-`mcp__plan-atlas__get_feature` (`feature_id`; the full view, once per round: this step walks the whole spec): every task in `plan` must be `done`. If not, go back to `atlas-implement`. The round number is `len(feature.meta.converge) + 1`.
+`mcp__plan-atlas__get_feature` (`feature_id`, `view: "compact"`, once per round: this step walks the whole spec; the plan and its tasks are in this result, so do not call `get_plan` to read them): every task in `plan` must be `done`. If not, go back to `atlas-implement`. The round number is `len(feature.meta.converge) + 1`.
 
 ## Steps
 
@@ -22,7 +22,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
    - `partial` — implemented incompletely;
    - `contradicts` — implemented differently from the spec;
    - `unrequested` — implemented but not in the spec (remove it, or with the user's agreement add it to the spec with `update_spec`; the spec is locked once the feature has a plan, so pass a `reason` — the change is logged, and changed or removed requirements lose their confirmation and older evidence).
-4. If there are gaps, append one task per gap at the end of `## 04. Task Breakdown`, numbering on from the last task, and save the full plan with `mcp__plan-atlas__update_plan`:
+4. If there are gaps, read the plan's full Markdown with `mcp__plan-atlas__get_plan` (`plan_id`, default view: the compact view leaves out the task sections you must send back), append one task per gap at the end of `## 04. Task Breakdown`, numbering on from the last task, and save the full plan with `mcp__plan-atlas__update_plan`:
 
 ```markdown
 ### TASK-014: Reject reviews longer than 2000 characters
@@ -35,7 +35,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 <What is wrong, evidence, and the acceptance criteria.>
 ```
 
-5. Record the round: `mcp__plan-atlas__record_converge` (`feature_id`, `gaps` = number of gaps found). Optionally save the round's evidence with `mcp__plan-atlas__write_doc` (`path: "docs/converge-round-<N>.md"`, `step: "converge"`).
+5. Record the round: `mcp__plan-atlas__record_converge` (`feature_id`, `gaps` = number of gaps found, `view: "summary"`). Optionally save the round's evidence with `mcp__plan-atlas__write_doc` (`path: "docs/converge-round-<N>.md"`, `step: "converge"`, `view: "summary"`).
 
 ## After a fix plan
 

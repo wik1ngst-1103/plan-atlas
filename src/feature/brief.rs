@@ -112,16 +112,7 @@ pub fn feature_brief(f: &Feature) -> FeatureBrief {
             warnings: f.spec.warnings.clone(),
         },
         plan_id: f.plan_id.clone(),
-        checklists: f
-            .checklists
-            .iter()
-            .map(|c| ChecklistCount {
-                domain: c.domain.clone(),
-                title: c.title.clone(),
-                total: c.items.len() as u32,
-                ticked: c.items.iter().filter(|i| i.checked).count() as u32,
-            })
-            .collect(),
+        checklists: feature_brief_checklists(f),
         docs: f
             .docs
             .iter()
@@ -168,4 +159,63 @@ pub fn plan_brief(p: &Plan) -> PlanBrief {
         tasks: p.tasks.iter().map(task_ref).collect(),
         warnings: p.warnings.clone(),
     }
+}
+
+/// What a write tool (`create_feature`, `update_spec`, `set_track`,
+/// `write_doc`, `write_checklist`) returns with `view: "summary"`: enough to
+/// carry on (ids, state, track, warnings, what exists), without the texts
+/// the agent has just sent.
+#[derive(Debug, Serialize)]
+pub struct WriteSummary {
+    pub feature_id: String,
+    pub project: String,
+    pub title: String,
+    pub kind: super::model::FeatureKind,
+    pub status: super::model::FeatureStatus,
+    pub step: Option<Step>,
+    pub gate_open: bool,
+    pub track: super::model::Track,
+    pub plan_id: Option<String>,
+    /// Requirement ids of the spec, in order.
+    pub requirements: Vec<String>,
+    pub needs_clarification: u32,
+    /// Spec warnings (e.g. small_spec_no_scope).
+    pub warnings: Vec<Warning>,
+    /// The newest logged change of a locked spec.
+    pub last_change: Option<super::model::SpecChange>,
+    pub checklists: Vec<ChecklistCount>,
+    /// Paths of the feature's documents.
+    pub docs: Vec<String>,
+}
+
+pub fn write_summary(f: &Feature) -> WriteSummary {
+    WriteSummary {
+        feature_id: f.meta.id.clone(),
+        project: f.meta.project.clone(),
+        title: f.meta.title.clone(),
+        kind: f.meta.kind,
+        status: f.meta.status,
+        step: f.derived.current,
+        gate_open: f.derived.gate_open,
+        track: f.meta.track.clone(),
+        plan_id: f.plan_id.clone(),
+        requirements: f.spec.requirements.iter().map(|r| r.id.clone()).collect(),
+        needs_clarification: f.spec.needs_clarification,
+        warnings: f.spec.warnings.clone(),
+        last_change: f.meta.changes.last().cloned(),
+        checklists: feature_brief_checklists(f),
+        docs: f.docs.iter().map(|d| d.path.clone()).collect(),
+    }
+}
+
+fn feature_brief_checklists(f: &Feature) -> Vec<ChecklistCount> {
+    f.checklists
+        .iter()
+        .map(|c| ChecklistCount {
+            domain: c.domain.clone(),
+            title: c.title.clone(),
+            total: c.items.len() as u32,
+            ticked: c.items.iter().filter(|i| i.checked).count() as u32,
+        })
+        .collect()
 }

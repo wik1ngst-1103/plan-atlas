@@ -226,7 +226,7 @@ pub fn parse_plan(bytes: &[u8], path: &Path) -> Plan {
     }
 }
 
-fn is_task_section(title: &str) -> bool {
+pub(crate) fn is_task_section(title: &str) -> bool {
     title.trim_start().starts_with("04.")
 }
 
@@ -352,7 +352,7 @@ fn extract_tasks(body: &str, headings: &[Heading], warnings: &mut Vec<Warning>) 
 }
 
 /// `TASK-001: Name` -> ("TASK-001", "Name")
-fn parse_task_heading(title: &str) -> Option<(&str, &str)> {
+pub(crate) fn parse_task_heading(title: &str) -> Option<(&str, &str)> {
     let digits = title.strip_prefix("TASK-")?.get(..3)?;
     if !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
