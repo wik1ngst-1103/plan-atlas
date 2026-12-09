@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
 ### Changed
 
 - **Plan tables sort, newest first.** Every plan table opens with the newest plan on top (frontmatter date, then the id's number) and sorts by title, status or progress from the column headers or the sort menu; the choice is remembered per browser.
