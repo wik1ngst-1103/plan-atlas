@@ -267,10 +267,22 @@ A feature page has the tabs **Flow**, **Coverage**, **Spec**, **Plan**, **Checkl
 A feature that is not converged shows a **Continue** strip below its tabs: the position line, what needs checking again, the open fix plan to do first, and a **Copy prompt** button that copies a sentence such as `Continue FEAT-shop-003 in Plan Atlas` to paste into your agent. A project page has the tabs **Overview**, **Plans** and **Features**. *Overview* is the project's state: plan and task counts, the open work (**In progress**), the five newest plans and the topics the project covers, each opening on the knowledge map. *Plans* lists every plan with search, status and no-spec filters, and sorting; plans with no spec are listed separately. A fix plan's page names the requirements it fixes, linking to them on the feature's Coverage tab, and small specs carry a *Small spec* label.
 
 <p align="center">
+  <img src="docs/images/project-plans.png" alt="The Plans tab of a project: search, status filters and a sort menu above a table of plans, newest first, with status, progress and topics" width="900">
+</p>
+
+<p align="center">
   <img src="docs/images/coverage.png" alt="The Coverage tab: each requirement with its state, the tasks that cover it, their evidence and a Confirm button" width="900">
 </p>
 
 A plan's **Flow** tab draws its tasks in waves: tasks in the same wave can run in parallel, and the accent colour marks the critical path. It runs left to right while the waves fit and otherwise top to bottom, splitting a wide wave over several lines; a switch forces either direction. The **Knowledge map** has two views of the chosen project: *By topic*, one card per topic with its plans (newest first) and task progress, and *Linked plans*, the chains of plans that declare links to each other. Plans with no link are counted, not drawn.
+
+<p align="center">
+  <img src="docs/images/plan-flow.png" alt="The Flow tab of a plan: ten tasks drawn in five waves from top to bottom, connectors between dependent tasks, the critical path in the accent colour" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/images/map.png" alt="The knowledge map by topic: one card per topic with its plans, newest first, and a bar of the tasks done" width="900">
+</p>
 
 <p align="center">
   <img src="docs/images/plan-document.png" alt="A plan read as a document: facts, topics, the plan it depends on, numbered sections and an outline that follows the reading position" width="900">

@@ -267,10 +267,22 @@ Trang tính năng có các tab **Luồng**, **Độ phủ**, **Đặc tả**, **
 Tính năng chưa hội tụ có dải **Làm tiếp** bên dưới các tab: dòng vị trí, những gì cần kiểm lại, plan sửa lỗi cần làm trước, và nút **Sao chép câu lệnh** chép một câu như `Làm tiếp FEAT-shop-003 trong Plan Atlas` để dán vào agent. Trang dự án có các tab **Tổng quan**, **Plan** và **Tính năng**. *Tổng quan* là tình hình dự án: số plan và số việc, các việc đang mở (**Đang làm dở**), năm plan mới nhất và các chủ đề dự án đang làm, mỗi chủ đề mở ra trên bản đồ kiến thức. *Plan* liệt kê toàn bộ plan, có ô tìm kiếm, lọc theo trạng thái và plan chưa gắn spec, và sắp xếp; plan chưa gắn spec được tách riêng. Trang của plan sửa lỗi ghi rõ các yêu cầu nó sửa, liên kết tới chúng trên tab Độ phủ của tính năng, và spec nhỏ mang nhãn *Spec nhỏ*.
 
 <p align="center">
+  <img src="docs/images/project-plans.vi.png" alt="Tab Plan của một dự án: ô tìm kiếm, bộ lọc trạng thái và menu sắp xếp phía trên bảng plan, mới nhất trước, kèm trạng thái, tiến độ và chủ đề" width="900">
+</p>
+
+<p align="center">
   <img src="docs/images/coverage.vi.png" alt="Tab Độ phủ: mỗi yêu cầu kèm trạng thái, các việc cover nó, bằng chứng và nút Xác nhận" width="900">
 </p>
 
 Tab **Luồng** của plan vẽ các việc theo từng đợt: việc cùng đợt chạy song song được, màu nhấn đánh dấu chuỗi dài nhất (critical path). Sơ đồ vẽ từ trái sang phải khi các đợt vừa bề ngang, không thì từ trên xuống, và đợt nào quá rộng thì chia thành nhiều dòng; có nút chọn hướng **Ngang** hoặc **Dọc**. **Bản đồ kiến thức** có hai kiểu xem cho dự án đang chọn: *Theo chủ đề*, mỗi chủ đề một thẻ kèm các plan (mới nhất trước) và tiến độ, và *Chuỗi plan liên kết*, các chuỗi plan có khai báo liên kết với nhau. Plan không có liên kết chỉ được đếm, không vẽ.
+
+<p align="center">
+  <img src="docs/images/plan-flow.vi.png" alt="Tab Luồng của một plan: mười việc vẽ thành năm đợt từ trên xuống, đường nối giữa các việc phụ thuộc nhau, chuỗi dài nhất tô màu nhấn" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/images/map.vi.png" alt="Bản đồ kiến thức theo chủ đề: mỗi chủ đề một thẻ kèm các plan, mới nhất trước, và thanh tiến độ việc đã xong" width="900">
+</p>
 
 <p align="center">
   <img src="docs/images/plan-document.vi.png" alt="Một plan đọc dạng tài liệu: dòng thông tin, chủ đề, plan nó phụ thuộc, các mục đánh số và mục lục theo vị trí đang đọc" width="900">
