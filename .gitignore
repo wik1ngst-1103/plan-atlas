@@ -6,3 +6,4 @@ web/dist/
 .DS_Store
 *.log
 .hallmark/
+__pycache__/

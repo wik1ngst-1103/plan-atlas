@@ -21,7 +21,7 @@ Every piece of work goes through one of three paths. Decide at the start, in thi
 | Fixing behavior that departs from a requirement already in a spec | **Fix plan** | `mcp__plan-atlas__create_plan` + `fixes: ["FEAT-…/FR-…"]` |
 | Everything else: a bug where no requirement exists yet, config, a dependency bump, cleanup | **Small spec** | `mcp__plan-atlas__create_feature` + `kind: "small"` (see `atlas-specify`) |
 
-- **Search first.** Before choosing, look for a matching requirement with `mcp__plan-atlas__list_features` and `mcp__plan-atlas__search_plans` (read candidates with `get_feature`). Then state your proposal to the user — "this matches `FEAT-shop-003/FR-002`, I'll open a fix plan" or "no requirement matches, I'll write a small spec" — and create nothing until they agree.
+- **Search first.** Before choosing, look for a matching requirement with `mcp__plan-atlas__list_features` and `mcp__plan-atlas__search_plans` (read candidates with `get_feature` `view: "summary"`, and the text of the requirements that might match with `get_requirements`; the full view is not needed to decide). Then state your proposal to the user — "this matches `FEAT-shop-003/FR-002`, I'll open a fix plan" or "no requirement matches, I'll write a small spec" — and create nothing until they agree.
 - A fix plan's `fixes` all point at requirements of **one** feature. Opening it revokes the manual confirmation of those requirements and reopens a converged feature; when the fix plan is done, run `atlas-converge` for that feature.
 - `create_plan` with neither `feature_id` nor `fixes` is **refused**: there is no unlinked path for new plans. Plans imported from files (`plan-atlas import`) stay as they are, as plans with no spec.
 
@@ -61,8 +61,9 @@ When superpowers skills fire, they map onto the steps: brainstorming → `atlas-
 - Every plan MUST be registered with `mcp__plan-atlas__create_plan`, linked to a spec (`feature_id`) or to the requirements it fixes (`fixes`); a small spec's plan is created by `create_feature` itself. Plan Atlas stores its own copy under `~/.plan-atlas`; do not write files there yourself.
 - Plan mode: while in plan mode, follow plan mode (write the plan file it asks for and call ExitPlanMode). After the plan is approved, pick its path (see "Which path?") and register it: `create_plan` with `feature_id` or `fixes`, or a small spec first. Do this before starting work.
 - Before `create_plan`: call `get_taxonomy` (tags must come from it) and `search_plans` with the plan's topic and likely tags. List every relevant plan you find under `related`.
-- Revise an existing plan with `update_plan` (send the full Markdown). Use `list_plans` / `get_plan` to read plans.
+- Revise an existing plan with `update_plan` (send the full Markdown). Use `list_plans` / `get_plan` to read plans: `view: "compact"` when you only read, the default full view when you are about to rewrite the plan with `update_plan`.
 - If a tool returns `warnings`, fix them with `update_plan`.
+- Pass `view: "summary"` to the write tools (`create_feature`, `update_spec`, `set_track`, `write_doc`, `write_checklist`): the result keeps the ids, state, track and warnings you need, without echoing the whole feature back.
 - Only use tags from the taxonomy. If none fits, do not invent one: propose it in the plan text as `new/<tag>` (for example in the Overview) and leave it out of `tags`.
 
 ## Required structure

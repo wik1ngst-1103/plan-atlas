@@ -101,3 +101,101 @@ Round-2 spend ≈ $0.09; both rounds ≈ $0.25.
 The analyze, checklist and converge steps still read the full feature (checklist and
 analyze need every requirement's text; converge walks the whole spec). The remaining
 fixed cost in a small real run is Claude Code's own context, not Plan Atlas.
+
+## Round 3: compact plan for read-only steps, summary converge
+
+`get_plan` and `get_feature` take `view: "compact"` (the `### TASK-NNN` sections under
+`04. Task Breakdown` lose their bodies, which `tasks[].body_md` already carries) and
+`record_converge` takes `view: "summary"`. `atlas-analyze` and `atlas-converge` read the
+compact feature once instead of the full feature plus `get_plan` again; `atlas-checklist`
+reads the compact feature; `atlas-converge` reads the full plan only when it appends gap
+tasks with `update_plan` (rewriting a plan from parsed task metadata could lose lines).
+Defaults are unchanged. Measured 2026-12-09 against `main` at `91eb679`.
+
+### A. Replayed tool calls (est. tokens; `--before round2`, compat 0 payloads differ at every size)
+
+`scripts/token-bench.sh --base main --before round2 --tasks N`: before = the skills after
+rounds 1 and 2, after = round 3.
+
+| step | 5 tasks | 20 tasks | 40 tasks |
+|---|---|---|---|
+| tasks | 6,893 → 6,893 (0%) | 13,692 → 13,692 (0%) | 22,767 → 22,767 (0%) |
+| checklist | 11,934 → 11,143 (−6.6%) | 17,652 → 14,487 (−17.9%) | 25,282 → 18,952 (−25.0%) |
+| analyze | 14,677 → 11,144 (−24.1%) | 26,032 → 14,488 (−44.3%) | 41,182 → 18,953 (−54.0%) |
+| implement | 4,870 → 4,870 (0%) | 13,193 → 13,193 (0%) | 24,934 → 24,934 (0%) |
+| converge | 25,162 → 12,212 (−51.5%) | 38,133 → 16,394 (−57.0%) | 55,363 → 21,899 (−60.4%) |
+| **total** | **63,536 → 46,262 (−27.2%)** | **108,702 → 72,254 (−33.5%)** | **169,528 → 107,505 (−36.6%)** |
+
+Against the original baseline (before round 1), 20 tasks: 823,868 → 72,254 est. tokens (−91%).
+
+### B. Real runs on three models (analyze → implement → one converge round)
+
+`scripts/e2e-bench.sh --flow full --runs 3`: a seeded feature of 3 tasks, the binary and
+skills of `main` (before) and of this branch (after). Every one of the 18 runs finished all
+3 tasks, rewrote `analysis.md` and recorded one converge round. Medians of 3 runs.
+
+| model (harness) | plan-atlas result bytes | weighted tokens¹ | cost USD |
+|---|---|---|---|
+| Claude Opus 5.5 (Claude Code) | 140,858 → 93,765 (−33%) | 288,166 → 265,913 (−8%) | 1.155 → 1.012 (−12%) |
+| DeepSeek V4.1 Flash (`deepseek-flash`, Claude Code via DeepSeek's Anthropic API) | 180,759 → 132,900 (−26%) | 262,028 → 232,906 (−11%) | n/a² |
+| OpenAI gpt-5 (`scripts/agent-bench.py`) | 139,294 → 133,076 (−4%) | 134,609 → 140,404 (+4%) | n/a² |
+
+¹ input + 1.25 × cache write + 0.1 × cache read + 5 × output (the ratios of Anthropic's list
+prices). ² No price table is applied to non-Anthropic models; Claude Code's own figure for
+them is not a real price.
+
+What the runs show:
+
+- Opus and DeepSeek follow the skills closely, and the savings land where A predicts:
+  `record_converge` fell from about 40 KB to 2.3–2.9 KB and the second `get_plan` is gone.
+- gpt-5 with the old skills skipped the full `get_feature` in converge that the skill asks
+  for; with the new skills it reads the compact feature as asked, which uses up most of the
+  `record_converge` saving. Its weighted tokens move within run-to-run noise (OpenAI's prompt
+  cache hit rate varies between runs).
+- The biggest result left is now a **write**: `write_doc` returns the whole feature
+  (34–40 KB per call), as do `set_track`, `update_spec` and `create_feature`. A summary result
+  for the write tools is the next lever.
+
+## Round 4: summary results of the write tools
+
+`create_feature`, `update_spec`, `set_track`, `write_doc` and `write_checklist` take
+`view: "summary"` (ids, status, step, track, plan id, requirement ids, warnings, last spec
+change, checklist counts, document paths) instead of echoing the whole feature back; every
+skill passes it. Default unchanged.
+
+### A. Replayed tool calls (same binary; `round3` scenario vs round 4)
+
+A `writes` step replays `set_track` twice and `write_doc` twice on the seeded feature.
+
+| step | 5 tasks | 20 tasks | 40 tasks |
+|---|---|---|---|
+| writes (4 calls) | 34,468 → 772 (−97.8%) | 34,792 → 772 (−97.8%) | 35,232 → 772 (−97.8%) |
+| other steps | unchanged | unchanged | unchanged |
+| **total** | **76,194 → 42,498 (−44.2%)** | **102,509 → 68,489 (−33.2%)** | **138,200 → 103,740 (−24.9%)** |
+
+### B. Real runs: the whole workflow from a request (`scripts/compare-bench.sh --methods plan-atlas`)
+
+Same input as the method comparison (`bench/compare/`): specify → plan → tasks → implement →
+converge from a feature request, scored with the hidden acceptance tests. Medians.
+
+| model | runs (round 3 / round 4) | write-tool result bytes | all Plan Atlas result bytes | weighted tokens | turns | cost USD |
+|---|---|---:|---:|---:|---:|---:|
+| Claude Opus 5.5 | 2 / 6 | 51,658 → 2,926 (−94%) | 59,262 → 19,436 (−67%) | 349,584 → 278,141 (−20%) | 47.5 → 46 | 1.254 → 0.994 (−21%) |
+| DeepSeek V4.1 Flash | 5 / 3 | 78,646 → 3,344 (−96%) | 146,172 → 56,154 (−62%) | 525,269 → 312,833 (−40%) | 71 → 55 | n/a |
+
+Every run passed all 21 hidden acceptance tests; completeness stayed 100 except one DeepSeek
+round-4 run at 97.5 (its own tests missed one of the 10 mutants).
+
+How the baselines were taken, and one surprise:
+
+- The A/B was run on one binary with two skill sets (round-3 skills rebuilt by undoing the
+  round-4 edits, `--skills`). With the round-3 skills **Opus passed `view: "summary"` on every
+  write call anyway**: the tool descriptions (part of the binary) now recommend it. Those 3
+  runs are therefore round-4 runs and are pooled with the other 3; the Opus round-3 baseline
+  is the 2 Plan Atlas runs of the method comparison (same script and input, same day, binary
+  without the new descriptions).
+- DeepSeek, given the round-3 skills, mostly kept the full view (12 of 16 write calls), so its
+  round-3 baseline pools those 3 runs with the 2 of the method comparison; it understates the
+  saving slightly.
+- DeepSeek's median turns fell 71 → 55, but turn counts vary widely between runs (54–78), so
+  part of its −40% may be run-to-run spread rather than the change.

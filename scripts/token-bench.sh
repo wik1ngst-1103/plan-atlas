@@ -5,16 +5,19 @@
 #   before = baseline scenario on the base binary   (skills as they were)
 #   after  = optimized scenario on the current binary (skills as they are)
 #   compat = baseline scenario on the current binary (must equal before)
-# Usage: scripts/token-bench.sh [--base origin/main] [--tasks 20] [--doc-bytes 3000]
-#                               [--exact] [--out target/token-bench]
+# --before <scenario> replays another scenario as before/compat, e.g. round2
+# (the skills after the first two diet rounds) to measure only round 3.
+# Usage: scripts/token-bench.sh [--base origin/main] [--before baseline] [--tasks 20]
+#                               [--doc-bytes 3000] [--exact] [--out target/token-bench]
 # Exits 1 when a run failed or compat differs from before.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BASE=origin/main TASKS=20 DOC=3000 EXACT=0 OUT="$ROOT/target/token-bench"
+BASE=origin/main BEFORE=baseline TASKS=20 DOC=3000 EXACT=0 OUT="$ROOT/target/token-bench"
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE="$2"; shift 2 ;;
+    --before) BEFORE="$2"; shift 2 ;;
     --tasks) TASKS="$2"; shift 2 ;;
     --doc-bytes) DOC="$2"; shift 2 ;;
     --exact) EXACT=1; shift ;;
@@ -46,9 +49,9 @@ run() { # run <name> <bin> <scenario>
     echo failed
   fi
 }
-S_BEFORE=$(run before "$BASE_BIN" baseline)
+S_BEFORE=$(run before "$BASE_BIN" "$BEFORE")
 S_AFTER=$(run after "$CUR_BIN" optimized)
-S_COMPAT=$(run compat "$CUR_BIN" baseline)
+S_COMPAT=$(run compat "$CUR_BIN" "$BEFORE")
 
 if [ "$EXACT" = 1 ]; then
   for r in before after compat; do
@@ -82,7 +85,7 @@ fi
 {
   echo "# Token bench: base \`$BASE\` ($(git rev-parse --short "$BASE")) vs working tree ($(git rev-parse --short HEAD)$(git diff --quiet || echo '+dirty'))"
   echo
-  echo "$TASKS tasks, $DOC B per doc. Runs: before=$S_BEFORE, after=$S_AFTER, compat=$S_COMPAT."
+  echo "$TASKS tasks, $DOC B per doc, before scenario \`$BEFORE\`. Runs: before=$S_BEFORE, after=$S_AFTER, compat=$S_COMPAT."
   echo
   jq -rn --argjson b "$B" --argjson a "$A" '
     def pct(x; y): if x > 0 then (((y - x) * 1000 / x | round) / 10 | tostring) + "%" else "n/a" end;
@@ -91,7 +94,7 @@ fi
                  exact: (if ([o[].exact] | all(. != null)) and (o | length) > 0 then ([o[].exact] | add) else null end)};
     "| step | calls before | calls after | est. tokens before | est. tokens after | Δ est. | exact before | exact after | Δ exact |",
     "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
-    (["tasks","checklist","analyze","implement","converge"][] as $s | row($s; $b[$s] // {}; $a[$s] // {})),
+    (["writes","tasks","checklist","analyze","implement","converge"][] as $s | row($s; $b[$s] // {}; $a[$s] // {})),
     row("**total**"; sum($b); sum($a))'
   echo
   echo "est. tokens = ceil(bytes / 4); exact = count_tokens minus the per-request overhead (only with --exact)."

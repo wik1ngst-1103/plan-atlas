@@ -110,6 +110,27 @@ pub struct PlanIdArgs {
     pub plan_id: String,
 }
 
+/// How much `get_plan` returns.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PlanView {
+    /// Everything, as before the view existed (the default).
+    #[default]
+    Full,
+    /// The same plan without the task text it carries twice: the `### TASK-NNN`
+    /// sections under `04. Task Breakdown` keep their headings, and each task's
+    /// body stays in `tasks[].body_md`.
+    Compact,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GetPlanArgs {
+    /// Plan id, e.g. PLAN-my-project-001.
+    pub plan_id: String,
+    /// "full" (default) or "compact": without the duplicated task sections.
+    pub view: Option<PlanView>,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct CreatePlanArgs {
     /// The full plan Markdown, including YAML frontmatter.
@@ -276,6 +297,10 @@ pub struct CreateFeatureArgs {
     /// "feature" (default) or "small": a small spec skips clarify, checklist
     /// and analyze and gets a one-task plan.md in the same call.
     pub kind: Option<FeatureKind>,
+    /// "full" (default): the whole feature. "summary": ids, status, step,
+    /// track, plan id, requirement ids, warnings, last spec change,
+    /// checklist counts and document paths.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -296,6 +321,10 @@ pub struct UpdateSpecArgs {
     /// Why the spec changes. Required once the feature has a plan (the spec is
     /// then locked and every change is logged with its reason).
     pub reason: Option<String>,
+    /// "full" (default): the whole feature. "summary": ids, status, step,
+    /// track, plan id, requirement ids, warnings, last spec change,
+    /// checklist counts and document paths.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -312,6 +341,10 @@ pub struct SetTrackArgs {
     /// true only after the user confirmed the track (default false).
     #[serde(default)]
     pub confirmed: bool,
+    /// "full" (default): the whole feature. "summary": ids, status, step,
+    /// track, plan id, requirement ids, warnings, last spec change,
+    /// checklist counts and document paths.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -332,13 +365,28 @@ pub enum View {
     Summary,
 }
 
+/// How much `get_feature` returns.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum FeatureView {
+    /// Everything, as before the view existed (the default).
+    #[default]
+    Full,
+    /// Outlines and counts only: no section bodies, checklist items,
+    /// document contents or task bodies.
+    Summary,
+    /// The full feature with the plan as `get_plan` `view: "compact"` gives it.
+    Compact,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct GetFeatureArgs {
     /// Feature id, e.g. FEAT-my-project-003.
     pub feature_id: String,
-    /// "full" (default) or "summary": without section bodies, checklist
-    /// items, document contents or task bodies.
-    pub view: Option<View>,
+    /// "full" (default); "summary": without section bodies, checklist
+    /// items, document contents or task bodies; "compact": everything, with
+    /// the plan's duplicated task sections left out.
+    pub view: Option<FeatureView>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -359,6 +407,10 @@ pub struct WriteDocArgs {
     pub task_id: Option<String>,
     /// Workflow step it belongs to, e.g. "implement" (recorded in its frontmatter).
     pub step: Option<Step>,
+    /// "full" (default): the whole feature. "summary": ids, status, step,
+    /// track, plan id, requirement ids, warnings, last spec change,
+    /// checklist counts and document paths.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -386,6 +438,10 @@ pub struct WriteChecklistArgs {
     pub domain: String,
     /// Markdown with `- [ ] CHKnnn <question>` items; they are renumbered and appended.
     pub markdown: String,
+    /// "full" (default): the whole feature. "summary": ids, status, step,
+    /// track, plan id, requirement ids, warnings, last spec change,
+    /// checklist counts and document paths.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -394,6 +450,10 @@ pub struct RecordConvergeArgs {
     pub feature_id: String,
     /// Number of gaps found between spec and implementation in this round.
     pub gaps: u32,
+    /// "full" (default): the feature plus `unverified` and
+    /// `open_requirements`. "summary": the feature id, status, step, this
+    /// round, `unverified` and `open_requirements`.
+    pub view: Option<View>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -424,11 +484,15 @@ enum ViewOut {
     Summary(Box<FeatureBriefOut>),
 }
 
-fn get_feature_view(ctx: &Ctx, feature_id: &str, view: View) -> Result<ViewOut, OpError> {
+fn get_feature_view(ctx: &Ctx, feature_id: &str, view: FeatureView) -> Result<ViewOut, OpError> {
     let out = get_feature(ctx, feature_id)?;
     Ok(match view {
-        View::Full => ViewOut::Full(Box::new(out)),
-        View::Summary => ViewOut::Summary(Box::new(FeatureBriefOut {
+        FeatureView::Full => ViewOut::Full(Box::new(out)),
+        FeatureView::Compact => ViewOut::Full(Box::new(FeatureOut {
+            plan: out.plan.map(Plan::compact),
+            feature: out.feature,
+        })),
+        FeatureView::Summary => ViewOut::Summary(Box::new(FeatureBriefOut {
             feature: crate::feature::brief::feature_brief(&out.feature),
             plan: out.plan.as_ref().map(crate::feature::brief::plan_brief),
         })),
@@ -635,6 +699,14 @@ fn write_and_index(ctx: &Ctx, path: &Path, bytes: &[u8]) -> Result<WriteResult, 
         plan_id: id,
         path: path.to_path_buf(),
         warnings: plan.warnings,
+    })
+}
+
+fn get_plan_view(ctx: &Ctx, plan_id: &str, view: PlanView) -> Result<Plan, OpError> {
+    let plan = get_plan(ctx, plan_id)?;
+    Ok(match view {
+        PlanView::Full => plan,
+        PlanView::Compact => plan.compact(),
     })
 }
 
@@ -900,6 +972,58 @@ fn next_step(state: ReqState) -> &'static str {
     }
 }
 
+/// A write tool's result in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum WriteOut {
+    Full(Box<Feature>),
+    Summary(Box<crate::feature::brief::WriteSummary>),
+}
+
+fn write_view(feature: Feature, view: Option<View>) -> WriteOut {
+    match view.unwrap_or_default() {
+        View::Full => WriteOut::Full(Box::new(feature)),
+        View::Summary => {
+            WriteOut::Summary(Box::new(crate::feature::brief::write_summary(&feature)))
+        }
+    }
+}
+
+/// `record_converge` with `view: "summary"`: the round just recorded and
+/// what is still open, without the feature itself.
+#[derive(Debug, Serialize)]
+struct ConvergeSummaryOut {
+    feature_id: String,
+    status: crate::feature::model::FeatureStatus,
+    step: Option<Step>,
+    round: Option<crate::feature::model::ConvergeRound>,
+    unverified: u32,
+    open_requirements: Vec<OpenRequirement>,
+}
+
+/// `record_converge` result in either view.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum ConvergeViewOut {
+    Full(Box<ConvergeOut>),
+    Summary(ConvergeSummaryOut),
+}
+
+fn converge_view(feature: Feature, view: View) -> ConvergeViewOut {
+    let out = converge_out(feature);
+    match view {
+        View::Full => ConvergeViewOut::Full(Box::new(out)),
+        View::Summary => ConvergeViewOut::Summary(ConvergeSummaryOut {
+            feature_id: out.feature.meta.id.clone(),
+            status: out.feature.meta.status,
+            step: out.feature.derived.current,
+            round: out.feature.meta.converge.last().cloned(),
+            unverified: out.unverified,
+            open_requirements: out.open_requirements,
+        }),
+    }
+}
+
 /// `record_converge` result: the feature plus every requirement not verified.
 fn converge_out(feature: Feature) -> ConvergeOut {
     let cov = &feature.derived.coverage;
@@ -991,14 +1115,17 @@ counts, warning count), optionally for one project.",
 
     #[tool(
         description = "Get one plan in full: frontmatter fields, sections, tasks (id, name, \
-complexity, model, effort, depends_on, status, tags, body) and structure warnings.",
+complexity, model, effort, depends_on, status, tags, body) and structure warnings. \
+`view: \"compact\"` leaves out the bodies of the `### TASK-NNN` sections, which repeat \
+`tasks[].body_md`: prefer it.",
         annotations(read_only_hint = true)
     )]
     async fn get_plan(
         &self,
-        Parameters(args): Parameters<PlanIdArgs>,
+        Parameters(args): Parameters<GetPlanArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        self.blocking(move |ctx| get_plan(ctx, &args.plan_id)).await
+        self.blocking(move |ctx| get_plan_view(ctx, &args.plan_id, args.view.unwrap_or_default()))
+            .await
     }
 
     #[tool(
@@ -1037,7 +1164,7 @@ requirement uses create_plan with `fixes` instead. Allocates the next NNN number
 folder and writes spec.md (frontmatter is assigned by the server). Write the spec for the WHAT \
 and WHY, not the how; mark unknowns with [NEEDS CLARIFICATION]. `requirements_checklist` \
 optionally writes checklists/requirements.md. Returns the feature (meta.id is the feature_id). \
-Next: call set_track to propose the optional steps."
+Next: call set_track to propose the optional steps. `view: \"summary\"` returns {feature_id, status, step, track, plan_id, requirement ids, warnings, last_change, checklist counts, doc paths} instead of the whole feature: prefer it."
     )]
     async fn create_feature(
         &self,
@@ -1057,6 +1184,7 @@ Next: call set_track to propose the optional steps."
                 args.kind.unwrap_or_default(),
                 &ctx.today(),
             )
+            .map(|f| write_view(f, args.view))
         })
         .await
     }
@@ -1067,7 +1195,7 @@ Next: call set_track to propose the optional steps."
 active again. Once the feature has a plan, the spec is locked: `reason` is required, and the \
 change is logged in the spec's `changes` (time, reason, requirement ids added / removed / \
 changed). A changed or removed requirement loses the user's confirmation, and evidence recorded \
-before the change no longer counts for it."
+before the change no longer counts for it. `view: \"summary\"` returns {feature_id, status, step, track, plan_id, requirement ids, warnings, last_change, checklist counts, doc paths} instead of the whole feature: prefer it."
     )]
     async fn update_spec(
         &self,
@@ -1082,6 +1210,7 @@ before the change no longer counts for it."
                 &args.spec_markdown,
                 args.reason.as_deref(),
             )
+            .map(|f| write_view(f, args.view))
         })
         .await
     }
@@ -1093,7 +1222,7 @@ checklist when it touches security, API, UI, performance or data (one checklist 
 analyze when there are 2+ user stories, more than ~15 tasks, or the project has a constitution. \
 Call it right after the spec with confirmed=false, then ask the user; call it again with \
 confirmed=true once they agree. Do not start the plan step until the track is confirmed. \
-Re-proposing (e.g. enabling analyze after the tasks step) resets confirmed to false."
+Re-proposing (e.g. enabling analyze after the tasks step) resets confirmed to false. `view: \"summary\"` returns {feature_id, status, step, track, plan_id, requirement ids, warnings, last_change, checklist counts, doc paths} instead of the whole feature: prefer it."
     )]
     async fn set_track(
         &self,
@@ -1110,6 +1239,7 @@ Re-proposing (e.g. enabling analyze after the tasks step) resets confirmed to fa
                 args.confirmed,
                 &ctx.today(),
             )
+            .map(|f| write_view(f, args.view))
         })
         .await
     }
@@ -1121,7 +1251,8 @@ Returns {feature, plan} (plan is null until create_plan with feature_id). Before
 check that every checklist is fully ticked; if not, stop and ask the user whether to continue. \
 `view: \"summary\"` returns the same shape without section bodies, checklist items, document \
 contents or task bodies (outlines and counts only): prefer it, and read the text you need with \
-get_requirements, get_doc or get_plan.",
+get_requirements, get_doc or get_plan. `view: \"compact\"` returns the full feature with the \
+plan as get_plan `view: \"compact\"` gives it: use it when you need every text.",
         annotations(read_only_hint = true)
     )]
     async fn get_feature(
@@ -1185,7 +1316,7 @@ counts, whether a checklist is pending), optionally for one project.",
 one of research.md, data-model.md, quickstart.md, analysis.md, contracts/*.md, docs/*.md (no \
 `..`, no absolute paths). `task_id` and `step` are recorded in the document's frontmatter. \
 analysis.md also records the hash of the current task set, so it is flagged stale when tasks \
-change. Overwrites an existing file."
+change. Overwrites an existing file. `view: \"summary\"` returns {feature_id, status, step, track, plan_id, requirement ids, warnings, last_change, checklist counts, doc paths} instead of the whole feature: prefer it."
     )]
     async fn write_doc(
         &self,
@@ -1202,6 +1333,7 @@ change. Overwrites an existing file."
                 args.task_id.as_deref(),
                 args.step,
             )
+            .map(|f| write_view(f, args.view))
         })
         .await
     }
@@ -1247,7 +1379,7 @@ domain: security, api, ui, ...). Items are \"unit tests for requirements writing
 whether a requirement is complete, clear, consistent and measurable (e.g. \"Is the error \
 state specified for X?\"), never whether the code works. Write them as `- [ ] CHKnnn <question>`; \
 all items are generated unchecked and renumbered to continue after existing ones. Existing \
-items are never removed or ticked; the user ticks them in the web app."
+items are never removed or ticked; the user ticks them in the web app. `view: \"summary\"` returns {feature_id, status, step, track, plan_id, requirement ids, warnings, last_change, checklist counts, doc paths} instead of the whole feature: prefer it."
     )]
     async fn write_checklist(
         &self,
@@ -1262,6 +1394,7 @@ items are never removed or ticked; the user ticks them in the web app."
                 &args.domain,
                 &args.markdown,
             )
+            .map(|f| write_view(f, args.view))
         })
         .await
     }
@@ -1272,8 +1405,9 @@ items are never removed or ticked; the user ticks them in the web app."
 `verified` by evidence (`unverified`). The feature becomes converged only when gaps=0 and \
 unverified=0; otherwise it stays active (create tasks for the gaps with update_plan). Returns the \
 feature plus `unverified` and `open_requirements` ({id, state, tasks, next}): each requirement \
-not verified, with what to do next. Only run a gaps=0 round once every task is done; after the \
-user confirms requirements on the Coverage tab, call record_converge again."
+not verified, with what to do next. `view: \"summary\"` returns only {feature_id, status, step, \
+round, unverified, open_requirements}: prefer it. Only run a gaps=0 round once every task is done; \
+after the user confirms requirements on the Coverage tab, call record_converge again."
     )]
     async fn record_converge(
         &self,
@@ -1288,7 +1422,7 @@ user confirms requirements on the Coverage tab, call record_converge again."
                 args.gaps,
                 &ctx.today(),
             )
-            .map(converge_out)
+            .map(|f| converge_view(f, args.view.unwrap_or_default()))
         })
         .await
     }

@@ -7,11 +7,11 @@ description: Use when a Plan Atlas feature has spec, plan and tasks and needs a 
 
 Optional step (spec-kit `/analyze`), after `atlas-tasks` and before `atlas-implement`. **Read-only**: do not change the spec, plan or checklists in this step. The only write is the report, `analysis.md`.
 
-Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_plan,mcp__plan-atlas__get_constitution,mcp__plan-atlas__write_doc`).
+Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_feature,mcp__plan-atlas__get_constitution,mcp__plan-atlas__write_doc`).
 
 ## Inputs
 
-`mcp__plan-atlas__get_feature` (`feature_id`) → spec (stories, FR/SC, sections), checklists, docs, `plan`; `mcp__plan-atlas__get_plan` for the tasks (`story`, `covers`, `depends_on`); `mcp__plan-atlas__get_constitution`.
+`mcp__plan-atlas__get_feature` (`feature_id`, `view: "compact"`) → spec (stories, FR/SC, sections), checklists, docs, and `plan` with its tasks (`story`, `covers`, `depends_on`, body). Do not call `get_plan` as well: the plan is already in this result. `mcp__plan-atlas__get_constitution`.
 
 ## Detection passes
 
@@ -50,7 +50,7 @@ Severity: **CRITICAL** (constitution conflict, a P1 story or core requirement wi
 
 ## Tool call
 
-`mcp__plan-atlas__write_doc` (`feature_id`, `path: "analysis.md"`, `markdown`, `step: "analyze"`). It overwrites the previous report and records the current task-set hash, so the report is flagged stale when tasks change.
+`mcp__plan-atlas__write_doc` (`feature_id`, `path: "analysis.md"`, `markdown`, `step: "analyze"`, `view: "summary"`). It overwrites the previous report and records the current task-set hash, so the report is flagged stale when tasks change.
 
 ## Exit and next
 

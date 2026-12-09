@@ -23,7 +23,14 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
-const STEPS: [&str; 5] = ["tasks", "checklist", "analyze", "implement", "converge"];
+const STEPS: [&str; 6] = [
+    "writes",
+    "tasks",
+    "checklist",
+    "analyze",
+    "implement",
+    "converge",
+];
 const FR_COUNT: usize = 12;
 const SC_COUNT: usize = 4;
 const STORIES: usize = 3;
@@ -84,7 +91,7 @@ fn parse_opts() -> Result<Opts, String> {
     if !o.seed_only && o.out.is_none() {
         return Err("--out is required".into());
     }
-    if !["baseline", "optimized"].contains(&o.scenario.as_str()) {
+    if !["baseline", "round2", "round3", "optimized"].contains(&o.scenario.as_str()) {
         return Err(format!("unknown scenario {}", o.scenario));
     }
     Ok(o)
@@ -394,20 +401,56 @@ struct Step {
     args: Value,
 }
 
+/// `baseline`: the skills before any token diet. `round2`: after rounds 1
+/// and 2 (summary get_feature, get_requirements, summary start/complete).
+/// `optimized`: round 3 on top (compact plan for read-only steps, no second
+/// get_plan in analyze and converge, summary record_converge). `round3`:
+/// that alone. `optimized` adds round 4: summary results of the write tools.
+/// `round3` and `optimized` also replay a `writes` step (set_track twice and
+/// write_doc twice on the seeded feature) the older scenarios do not have.
 fn scenario(name: &str, s: &Seeded, tasks: usize) -> Vec<Step> {
     let f = &s.feature_id;
     let p = &s.plan_id;
     let full = json!({ "feature_id": f });
     let summary = json!({ "feature_id": f, "view": "summary" });
+    let compact = json!({ "feature_id": f, "view": "compact" });
     let plan = json!({ "plan_id": p });
     let st = |step, tool, args: &Value| Step {
         step,
         tool,
         args: args.clone(),
     };
-    let optimized = name == "optimized";
+    let dieted = name != "baseline";
+    let round3 = name == "optimized" || name == "round3";
+    let round4 = name == "optimized";
     let mut out = Vec::new();
-    if optimized {
+    if round3 {
+        let with_view = |mut v: Value| {
+            if round4 {
+                v["view"] = json!("summary");
+            }
+            v
+        };
+        for confirmed in [false, true] {
+            out.push(st(
+                "writes",
+                "set_track",
+                &with_view(json!({ "feature_id": f, "proposed": ["analyze"],
+                    "reasons": { "clarify": "spec is clear", "checklist": "touches data",
+                                 "analyze": "3 user stories" },
+                    "confirmed": confirmed })),
+            ));
+        }
+        for (path, step) in [("research.md", "plan"), ("analysis.md", "analyze")] {
+            out.push(st(
+                "writes",
+                "write_doc",
+                &with_view(json!({ "feature_id": f, "path": path, "step": step,
+                    "markdown": format!("# {path}\n\nRewritten by the bench.\n") })),
+            ));
+        }
+    }
+    if dieted {
         out.push(st("tasks", "get_feature", &summary));
         out.push(st("tasks", "get_plan", &plan));
         out.push(st(
@@ -424,23 +467,26 @@ fn scenario(name: &str, s: &Seeded, tasks: usize) -> Vec<Step> {
         out.push(st("tasks", "get_feature", &full));
         out.push(st("tasks", "get_plan", &plan));
     }
-    out.push(st("checklist", "get_feature", &full));
-    out.push(st("analyze", "get_feature", &full));
-    out.push(st("analyze", "get_plan", &plan));
+    let read_feature = if round3 { &compact } else { &full };
+    out.push(st("checklist", "get_feature", read_feature));
+    out.push(st("analyze", "get_feature", read_feature));
+    if !round3 {
+        out.push(st("analyze", "get_plan", &plan));
+    }
     out.push(st("analyze", "get_constitution", &json!({})));
     out.push(st(
         "implement",
         "get_feature",
-        if optimized { &summary } else { &full },
+        if dieted { &summary } else { &full },
     ));
     for i in 0..tasks {
-        let t = if optimized {
+        let t = if dieted {
             json!({ "plan_id": p, "task_id": task_id(i), "view": "summary" })
         } else {
             json!({ "plan_id": p, "task_id": task_id(i) })
         };
         out.push(st("implement", "start_task", &t));
-        if optimized {
+        if dieted {
             out.push(st(
                 "implement",
                 "get_requirements",
@@ -451,12 +497,18 @@ fn scenario(name: &str, s: &Seeded, tasks: usize) -> Vec<Step> {
         }
         out.push(st("implement", "complete_task", &t));
     }
-    out.push(st("converge", "get_feature", &full));
-    out.push(st("converge", "get_plan", &plan));
+    out.push(st("converge", "get_feature", read_feature));
+    if !round3 {
+        out.push(st("converge", "get_plan", &plan));
+    }
     out.push(st(
         "converge",
         "record_converge",
-        &json!({ "feature_id": f, "gaps": 0 }),
+        &if round3 {
+            json!({ "feature_id": f, "gaps": 0, "view": "summary" })
+        } else {
+            json!({ "feature_id": f, "gaps": 0 })
+        },
     ));
     out
 }

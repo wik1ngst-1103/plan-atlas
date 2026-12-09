@@ -17,7 +17,7 @@ Tools may be deferred: load them with ToolSearch (`select:mcp__plan-atlas__get_f
 
 ## Executing tasks
 
-- Take tasks from `plan` in dependency order (`depends_on`), skipping tasks already `done`. The summary `plan` lists tasks without their descriptions: `start_task` returns the description of the task you start (`get_plan` has them all if you need to look ahead). Tasks without mutual dependencies may run in parallel.
+- Take tasks from `plan` in dependency order (`depends_on`), skipping tasks already `done`. The summary `plan` lists tasks without their descriptions: `start_task` returns the description of the task you start (`get_plan` with `view: "compact"` has them all if you need to look ahead). Tasks without mutual dependencies may run in parallel.
 - Right before working on a task: `mcp__plan-atlas__start_task` (`plan_id`, `task_id`, `view: "summary"`), which returns the task with its description and the plan's progress.
 - Before each task, call `mcp__plan-atlas__get_requirements` (`feature_id`, `ids` = the task's `covers`) for the exact current text of its requirements. Work from that text, not from memory: the spec may have changed since you last read it (`changed_at`). Do not call `get_feature` per task.
 - Implement it, following the task's description, `covers` (the FR/SC ids it must satisfy) and the design docs. Write the failing test first when the project uses TDD.
@@ -43,11 +43,11 @@ Only commands run after `start_task`, in the session linked to the task, are obs
 
 Notes, investigation results, reports, decision records, API notes, review summaries — anything worth keeping — go to Plan Atlas, not the repository:
 
-`mcp__plan-atlas__write_doc` (`feature_id`, `path: "docs/<name>.md"`, `markdown`, `task_id`, `step: "implement"`), `<name>` matching `[a-z0-9][a-z0-9-]*`. Never write such files into the repo (for example `docs/superpowers/`). Source code, tests and the project's own docs that the task is meant to change are of course edited in the repo as usual.
+`mcp__plan-atlas__write_doc` (`feature_id`, `path: "docs/<name>.md"`, `markdown`, `task_id`, `step: "implement"`, `view: "summary"`), `<name>` matching `[a-z0-9][a-z0-9-]*`. Never write such files into the repo (for example `docs/superpowers/`). Source code, tests and the project's own docs that the task is meant to change are of course edited in the repo as usual.
 
 ## Stopping in the middle of a task
 
-If you must stop while a task is still `in_progress` (the session ends, the context is about to run out, the user switches work), write a handoff note first: `mcp__plan-atlas__write_doc` with `path: "docs/handoff-<task-id>.md"` (e.g. `docs/handoff-TASK-015.md`), `task_id` set to that task and `step: "implement"`, saying what is done, what remains, and what is uncertain. `resume` returns only the note's path, marked as the agent's own note, not verified fact. A fix plan has no feature folder: put the same content in the `note` of `complete_task` instead.
+If you must stop while a task is still `in_progress` (the session ends, the context is about to run out, the user switches work), write a handoff note first: `mcp__plan-atlas__write_doc` with `path: "docs/handoff-<task-id>.md"` (e.g. `docs/handoff-TASK-015.md`), `task_id` set to that task, `step: "implement"` and `view: "summary"`, saying what is done, what remains, and what is uncertain. `resume` returns only the note's path, marked as the agent's own note, not verified fact. A fix plan has no feature folder: put the same content in the `note` of `complete_task` instead.
 
 ## Exit and next
 

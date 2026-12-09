@@ -64,14 +64,14 @@ Also write a spec-quality checklist (always, not an optional step) and pass it a
 
 ## Tool calls
 
-1. `mcp__plan-atlas__create_feature` with `title`, `short_name` (2–4 words, kebab-case), `spec_markdown`, `requirements_checklist` (and `project` only if not the current repo). The result's `meta.id` is the `feature_id` (e.g. `FEAT-shop-003`).
+1. `mcp__plan-atlas__create_feature` with `title`, `short_name` (2–4 words, kebab-case), `spec_markdown`, `requirements_checklist` (and `project` only if not the current repo) and `view: "summary"`. The result's `feature_id` is the feature id (e.g. `FEAT-shop-003`).
 2. Choose the optional steps with the signals:
    - `clarify` — the spec still has `[NEEDS CLARIFICATION]` or the scope is vague;
    - `checklist` — it touches security, API, UI, performance or data (one checklist per domain);
    - `analyze` — ≥ 2 user stories, or > ~15 tasks expected, or the project has a constitution.
-3. `mcp__plan-atlas__set_track` with `feature_id`, `proposed` (e.g. `["clarify", "checklist"]`), `reasons` with one entry for EACH of `clarify`, `checklist` and `analyze` — why it is enabled or why it is skipped (e.g. `{"clarify": "2 NEEDS CLARIFICATION markers", "checklist": "touches the public API", "analyze": "small feature, no constitution"}`) — and `confirmed: false`.
+3. `mcp__plan-atlas__set_track` with `feature_id`, `proposed` (e.g. `["clarify", "checklist"]`), `reasons` with one entry for EACH of `clarify`, `checklist` and `analyze` — why it is enabled or why it is skipped (e.g. `{"clarify": "2 NEEDS CLARIFICATION markers", "checklist": "touches the public API", "analyze": "small feature, no constitution"}`), `confirmed: false` and `view: "summary"`.
 4. Show the user the spec summary and the proposed track with reasons; ask them to confirm or change it (in chat, or with one click in the Plan Atlas web app).
-5. When they answer in chat, call `set_track` again with the final `proposed`, `reasons` and `confirmed: true`. If they confirmed on the web, `get_feature` shows `track.confirmed: true`.
+5. When they answer in chat, call `set_track` again with the final `proposed`, `reasons`, `confirmed: true` and `view: "summary"`. If they confirmed on the web, `get_feature` shows `track.confirmed: true`.
 
 ## Small spec
 
@@ -91,7 +91,7 @@ Why it is needed, the current state, how to reproduce it if it is a bug.
 - At least one `FR-` requirement is required (`create_feature` refuses otherwise). Keep it to 1–3 requirements; more than 3 requirements or 5 tasks raises `small_spec_grew` — consider a full feature.
 - Without `## Out of scope` you get a warning (`small_spec_no_scope`).
 - **Show the small spec to the user in chat and get their agreement** before creating it. That is the moment the input is fixed.
-- Then `mcp__plan-atlas__create_feature` with `title`, `spec_markdown` and `kind: "small"` (no checklist, no `set_track`). The server writes the spec active and confirmed, skips clarify / checklist / analyze, and creates `plan.md` with one task (`TASK-001`, covering every requirement). The result's `plan_id` is ready: go straight to `start_task`, do the work, `complete_task` with evidence, then `record_converge`. If the work grows, add tasks with `update_plan`.
+- Then `mcp__plan-atlas__create_feature` with `title`, `spec_markdown` and `kind: "small"` and `view: "summary"` (no checklist, no `set_track`). The server writes the spec active and confirmed, skips clarify / checklist / analyze, and creates `plan.md` with one task (`TASK-001`, covering every requirement). The result's `plan_id` is ready: go straight to `start_task`, do the work, `complete_task` with evidence, then `record_converge`. If the work grows, add tasks with `update_plan`.
 
 ## Exit and next
 
