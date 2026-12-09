@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
 ### Changed
 
 - **Smaller reads for analyze, checklist and converge.** `get_plan` takes `view: "compact"`: the `### TASK-NNN` sections under `04. Task Breakdown` keep their headings but not their bodies, which repeat `tasks[].body_md`. `get_feature` takes `view: "compact"`: the full feature with the compact plan. `record_converge` takes `view: "summary"`: `{feature_id, status, step, round, unverified, open_requirements}` instead of the whole feature. Every default stays `full`, unchanged. `atlas-analyze` and `atlas-converge` read the compact feature once and no longer call `get_plan` for the same plan again; `atlas-checklist` reads the compact feature; `atlas-converge` reads the full plan only when it has gaps to append with `update_plan`, and records the round with the summary view. The `plan-atlas` skill reads candidate features with the summary view and `get_requirements` when looking for a matching requirement. Measured in `docs/benchmarks/2026-12-token-diet.md` and the README's Benchmarks section.
