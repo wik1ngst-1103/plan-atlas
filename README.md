@@ -5,6 +5,7 @@
 **Everything your coding agent does traces back to a requirement in a spec, and carries evidence.**
 
 [![CI](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/plan-atlas)](https://www.npmjs.com/package/plan-atlas)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 [![Website](https://img.shields.io/badge/website-wik1ngst--1103.github.io%2Fplan--atlas-3b5bdb)](https://wik1ngst-1103.github.io/plan-atlas/)
@@ -64,10 +65,10 @@ While Claude works, Plan Atlas shows which task is in progress and what each sub
 - **Feature flow map.** A Flow tab for each feature shows the current workflow step, the documents each step produced and the converge rounds. Tick checklist items and confirm the proposed steps on the web.
 - **Plans as documents.** A consistent structure (Overview, Requirements & Scope, Technical Analysis, Task Breakdown, Risks & Rollback) with a section outline that follows your reading position.
 - **Task tracking.** Each task carries a status, a complexity score from 1 to 5 and a recommended model and effort level. Update tasks from a board by drag and drop.
-- **Flow view.** Each plan has a Flow tab showing which tasks depend on each other, which can run in parallel and the critical path.
-- **Workspace by project.** Pick a project in the sidebar switcher and every view (overview, features, plans, board, map) is that project's; *All projects* gathers them. Projects, features and plans are listed as tables, so hundreds of plans stay readable.
+- **Flow view.** Each plan has a Flow tab showing which tasks depend on each other, which can run in parallel and the critical path. The diagram fits the page width: left to right while it fits, otherwise top to bottom, with no horizontal scrollbar.
+- **Workspace by project.** Pick a project in the sidebar switcher and every view (overview, features, plans, board, map) is that project's; *All projects* gathers them. Projects, features and plans are listed as tables, so hundreds of plans stay readable. Plan tables open newest first and sort by title, status or progress; your choice is remembered in the browser.
 - **Live activity.** A panel beside the page shows which task Claude is working on and what each subagent is doing, grouped by project and plan, while you keep reading. Raw tool calls are available on demand.
-- **Knowledge map.** Topics come from a shared, editable taxonomy. A graph shows how plans relate through dependencies and shared topics.
+- **Knowledge map.** Topics come from a shared, editable taxonomy. *By topic* shows one card per topic with its plans and task progress; *Linked plans* draws only the plans that declare `depends_on`, `extends` or `relates_to`, as small dependency chains.
 - **Search.** Full-text search across plans, tasks and topics, insensitive to diacritics.
 - **Bilingual interface.** English and Vietnamese, selected from the browser language and switchable at the bottom of the sidebar. Dark by default; light follows your system setting.
 - **Lightweight.** A single binary of about 9 MB that uses roughly 16 MB of memory at idle with 1,000 plans.
@@ -263,11 +264,13 @@ The sidebar holds the project switcher and the views of the chosen project: **Ov
 
 A feature page has the tabs **Flow**, **Coverage**, **Spec**, **Plan**, **Checklists** and **Documents**. The Flow tab is a map of the workflow: which step the feature is in now, which steps are done, skipped or waiting, the documents each step produced (documents written during a task hang under that task), the converge rounds and their gaps. Click a requirement code such as `FR-003` to highlight the tasks that cover it; requirements no task covers are marked. The Coverage tab lists every requirement with its state, the covering tasks and their evidence labelled observed or declared, with check commands shown verbatim. A requirement also lists the fix plans pointing at it (marked *being fixed* while open) and the date its text last changed; the Spec tab lists the changes made after the spec was locked.
 
-A feature that is not converged shows a **Continue** strip below its tabs: the position line, what needs checking again, the open fix plan to do first, and a **Copy prompt** button that copies a sentence such as `Continue FEAT-shop-003 in Plan Atlas` to paste into your agent. The project page starts with the open work (**In progress**) and lists plans with no spec separately. A fix plan's page names the requirements it fixes, linking to them on the feature's Coverage tab, and small specs carry a *Small spec* label.
+A feature that is not converged shows a **Continue** strip below its tabs: the position line, what needs checking again, the open fix plan to do first, and a **Copy prompt** button that copies a sentence such as `Continue FEAT-shop-003 in Plan Atlas` to paste into your agent. A project page has the tabs **Overview**, **Plans** and **Features**. *Overview* is the project's state: plan and task counts, the open work (**In progress**), the five newest plans and the topics the project covers, each opening on the knowledge map. *Plans* lists every plan with search, status and no-spec filters, and sorting; plans with no spec are listed separately. A fix plan's page names the requirements it fixes, linking to them on the feature's Coverage tab, and small specs carry a *Small spec* label.
 
 <p align="center">
   <img src="docs/images/coverage.png" alt="The Coverage tab: each requirement with its state, the tasks that cover it, their evidence and a Confirm button" width="900">
 </p>
+
+A plan's **Flow** tab draws its tasks in waves: tasks in the same wave can run in parallel, and the accent colour marks the critical path. It runs left to right while the waves fit and otherwise top to bottom, splitting a wide wave over several lines; a switch forces either direction. The **Knowledge map** has two views of the chosen project: *By topic*, one card per topic with its plans (newest first) and task progress, and *Linked plans*, the chains of plans that declare links to each other. Plans with no link are counted, not drawn.
 
 <p align="center">
   <img src="docs/images/plan-document.png" alt="A plan read as a document: facts, topics, the plan it depends on, numbered sections and an outline that follows the reading position" width="900">

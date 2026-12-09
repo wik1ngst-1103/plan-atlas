@@ -5,6 +5,7 @@
 **Mọi việc agent làm đều truy được về một yêu cầu trong spec, và có bằng chứng.**
 
 [![CI](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/wik1ngst-1103/plan-atlas/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/plan-atlas)](https://www.npmjs.com/package/plan-atlas)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 [![Website](https://img.shields.io/badge/website-wik1ngst--1103.github.io%2Fplan--atlas-3b5bdb)](https://wik1ngst-1103.github.io/plan-atlas/)
@@ -64,10 +65,10 @@ Trong lúc Claude làm việc, Plan Atlas cho biết việc nào đang được 
 - **Bản đồ luồng của tính năng.** Mỗi tính năng có tab Luồng cho thấy bước hiện tại, tài liệu mỗi bước sinh ra và các vòng hội tụ. Tick checklist và xác nhận các bước được đề xuất ngay trên web.
 - **Plan dạng tài liệu.** Cấu trúc thống nhất (Tổng quan, Yêu cầu & phạm vi, Phân tích kỹ thuật, Chia nhỏ công việc, Rủi ro & phương án lùi), kèm mục lục theo sát vị trí đang đọc.
 - **Theo dõi công việc.** Mỗi việc có trạng thái, độ khó từ 1 đến 5, model và mức suy nghĩ được khuyến nghị. Cập nhật bằng kéo thả trên bảng công việc.
-- **Sơ đồ luồng.** Mỗi plan có tab Luồng cho thấy việc nào phụ thuộc việc nào, việc nào chạy song song được và chuỗi dài nhất.
-- **Không gian làm việc theo dự án.** Chọn một dự án ở ô chuyển dự án trên thanh bên, mọi màn hình (tổng quan, tính năng, plan, bảng công việc, bản đồ) đều là của dự án đó; *Tất cả dự án* gom lại toàn bộ. Dự án, tính năng và plan hiển thị dạng bảng nên hàng trăm plan vẫn dễ đọc.
+- **Sơ đồ luồng.** Mỗi plan có tab Luồng cho thấy việc nào phụ thuộc việc nào, việc nào chạy song song được và chuỗi dài nhất. Sơ đồ vừa với bề ngang trang: vẽ từ trái sang phải khi đủ chỗ, không thì từ trên xuống, không cần cuộn ngang.
+- **Không gian làm việc theo dự án.** Chọn một dự án ở ô chuyển dự án trên thanh bên, mọi màn hình (tổng quan, tính năng, plan, bảng công việc, bản đồ) đều là của dự án đó; *Tất cả dự án* gom lại toàn bộ. Dự án, tính năng và plan hiển thị dạng bảng nên hàng trăm plan vẫn dễ đọc. Bảng plan mở với plan mới nhất ở trên và sắp xếp được theo tên, trạng thái hoặc tiến độ; trình duyệt nhớ lựa chọn của bạn.
 - **Hoạt động trực tiếp.** Một khung bên cạnh trang cho biết Claude đang làm việc nào và từng trợ lý đang làm gì, xếp theo dự án và plan, trong lúc bạn vẫn đọc tiếp. Lệnh gốc có thể xem khi cần.
-- **Bản đồ kiến thức.** Chủ đề lấy từ một bộ phân loại dùng chung, có thể chỉnh sửa. Đồ thị thể hiện quan hệ phụ thuộc và chủ đề chung giữa các plan.
+- **Bản đồ kiến thức.** Chủ đề lấy từ một bộ phân loại dùng chung, có thể chỉnh sửa. *Theo chủ đề* hiện mỗi chủ đề một thẻ kèm các plan và tiến độ; *Chuỗi plan liên kết* chỉ vẽ các plan có khai báo `depends_on`, `extends` hoặc `relates_to`, thành từng chuỗi phụ thuộc nhỏ.
 - **Tìm kiếm.** Tìm toàn văn trong plan, việc và chủ đề, không phân biệt dấu tiếng Việt.
 - **Giao diện song ngữ.** Tiếng Anh và tiếng Việt, tự chọn theo ngôn ngữ trình duyệt và đổi được ở cuối thanh bên. Mặc định giao diện tối; giao diện sáng theo cài đặt của hệ điều hành.
 - **Gọn nhẹ.** Một file khoảng 9 MB, dùng khoảng 16 MB bộ nhớ khi rảnh với 1.000 plan.
@@ -263,11 +264,13 @@ Thanh bên chứa ô chuyển dự án và các màn hình của dự án đang 
 
 Trang tính năng có các tab **Luồng**, **Độ phủ**, **Đặc tả**, **Kế hoạch**, **Checklist** và **Tài liệu**. Tab Luồng là bản đồ của quy trình: tính năng đang ở bước nào, bước nào đã xong, bị bỏ qua hay đang chờ, tài liệu mỗi bước sinh ra (tài liệu viết trong lúc làm một việc được treo dưới việc đó), các vòng converge và số chỗ thiếu. Bấm một mã yêu cầu như `FR-003` để tô sáng các việc đáp ứng nó; yêu cầu chưa có việc nào sẽ được đánh dấu. Tab Độ phủ liệt kê mọi yêu cầu kèm trạng thái, các việc cover nó và bằng chứng của chúng (gắn nhãn quan sát được hoặc tự khai), lệnh kiểm tra hiện nguyên văn. Mỗi yêu cầu còn liệt kê các plan sửa lỗi trỏ tới nó (ghi *đang sửa lỗi* khi còn mở) và ngày nội dung của nó đổi gần nhất; tab Đặc tả liệt kê các thay đổi sau khi spec được chốt.
 
-Tính năng chưa hội tụ có dải **Làm tiếp** bên dưới các tab: dòng vị trí, những gì cần kiểm lại, plan sửa lỗi cần làm trước, và nút **Sao chép câu lệnh** chép một câu như `Làm tiếp FEAT-shop-003 trong Plan Atlas` để dán vào agent. Trang dự án mở đầu bằng các việc đang mở (**Đang làm dở**) và tách riêng các plan chưa gắn spec. Trang của plan sửa lỗi ghi rõ các yêu cầu nó sửa, liên kết tới chúng trên tab Độ phủ của tính năng, và spec nhỏ mang nhãn *Spec nhỏ*.
+Tính năng chưa hội tụ có dải **Làm tiếp** bên dưới các tab: dòng vị trí, những gì cần kiểm lại, plan sửa lỗi cần làm trước, và nút **Sao chép câu lệnh** chép một câu như `Làm tiếp FEAT-shop-003 trong Plan Atlas` để dán vào agent. Trang dự án có các tab **Tổng quan**, **Plan** và **Tính năng**. *Tổng quan* là tình hình dự án: số plan và số việc, các việc đang mở (**Đang làm dở**), năm plan mới nhất và các chủ đề dự án đang làm, mỗi chủ đề mở ra trên bản đồ kiến thức. *Plan* liệt kê toàn bộ plan, có ô tìm kiếm, lọc theo trạng thái và plan chưa gắn spec, và sắp xếp; plan chưa gắn spec được tách riêng. Trang của plan sửa lỗi ghi rõ các yêu cầu nó sửa, liên kết tới chúng trên tab Độ phủ của tính năng, và spec nhỏ mang nhãn *Spec nhỏ*.
 
 <p align="center">
   <img src="docs/images/coverage.vi.png" alt="Tab Độ phủ: mỗi yêu cầu kèm trạng thái, các việc cover nó, bằng chứng và nút Xác nhận" width="900">
 </p>
+
+Tab **Luồng** của plan vẽ các việc theo từng đợt: việc cùng đợt chạy song song được, màu nhấn đánh dấu chuỗi dài nhất (critical path). Sơ đồ vẽ từ trái sang phải khi các đợt vừa bề ngang, không thì từ trên xuống, và đợt nào quá rộng thì chia thành nhiều dòng; có nút chọn hướng **Ngang** hoặc **Dọc**. **Bản đồ kiến thức** có hai kiểu xem cho dự án đang chọn: *Theo chủ đề*, mỗi chủ đề một thẻ kèm các plan (mới nhất trước) và tiến độ, và *Chuỗi plan liên kết*, các chuỗi plan có khai báo liên kết với nhau. Plan không có liên kết chỉ được đếm, không vẽ.
 
 <p align="center">
   <img src="docs/images/plan-document.vi.png" alt="Một plan đọc dạng tài liệu: dòng thông tin, chủ đề, plan nó phụ thuộc, các mục đánh số và mục lục theo vị trí đang đọc" width="900">
