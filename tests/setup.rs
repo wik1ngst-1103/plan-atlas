@@ -634,13 +634,27 @@ fn cli_setup_refuses_binary_in_temp_dir() {
     let dir = tempfile::tempdir().unwrap();
     let copy = dir.path().join("plan-atlas");
     fs::copy(assert_cmd::cargo::cargo_bin("plan-atlas"), &copy).unwrap();
-    assert_cmd::Command::new(&copy)
-        .args(["setup", "--yes"])
-        .env("CLAUDE_CONFIG_DIR", dir.path().join("claude"))
-        .env("PLAN_ATLAS_HOME", dir.path().join("atlas"))
-        .env("PATH", dir.path().join("empty-path"))
-        .env("TMPDIR", dir.path())
-        .assert()
+    // A test thread that forks while fs::copy holds `copy` open for writing
+    // passes that fd to its child until the child execs, and executing
+    // `copy` meanwhile fails with ETXTBSY. Retry until those children exec.
+    let mut tries = 0;
+    let output = loop {
+        let spawned = std::process::Command::new(&copy)
+            .args(["setup", "--yes"])
+            .env("CLAUDE_CONFIG_DIR", dir.path().join("claude"))
+            .env("PLAN_ATLAS_HOME", dir.path().join("atlas"))
+            .env("PATH", dir.path().join("empty-path"))
+            .env("TMPDIR", dir.path())
+            .output();
+        match spawned {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => break other.unwrap(),
+        }
+    };
+    assert_cmd::assert::OutputAssertExt::assert(output)
         .failure()
         .stderr(predicates::str::contains("npm i -g plan-atlas"));
     assert!(!dir.path().join("claude").exists());
